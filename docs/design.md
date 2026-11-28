@@ -65,6 +65,10 @@ accomplir des objectifs pour fuir avant la fin de la nuit, en repérant les pré
   regardant** (les invites n'apparaissent que sur la cible dans le cône du regard, environ 37°, ou tout près d'elle) ;
   son corps ne la gêne pas : il est caché pour elle seule (voile, suaire, manches, mains, faux, fumée du modèle ; les
   mortels la voient comme avant), l'indicateur ombre/lumière reste.
+- **Vue dans l'ombre** (#69, `Shared.DeathSight`, pour elle seule) : l'ombre est son milieu. La maison s'y lit
+  nettement, teintée de violet ; la lumière des lampes lui paraît rouge-orangé et plus forte (l'ampoule garde sa
+  couleur), elle se lit comme un danger ; exposée, sa vue « brûle » (teinte chaude) le temps de l'exposition. Les mortels en jeu (et en agonie)
+  gardent une silhouette pâle, cachée derrière les murs. Captures : `docs/mort/v69/`.
 - **Mains et faux en première personne** (#74, viewmodel, `src/shared/DeathViewmodelPose.luau`,
   `Client.DeathViewmodel`) : les mains squelettes et la faux du modèle, collées à la caméra, visibles d'elle seule
   pendant la manche. Griffes de la main gauche en bas à gauche, faux tenue par son extrémité basse dans le tiers droit
