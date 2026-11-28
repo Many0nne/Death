@@ -188,7 +188,8 @@ ellipsoïde à demi transparent (0,55) fond le bout sur le poignet. Au repos, la
 panneau du rôle (y 0,67, pente 38°, 0,063 et 0,049) : une entrée par le bas remettait l'autre main du clone droit
 dans le champ (constaté par le calcul). Les manches sont des pièces libres de `Client.Viewmodel`, hors du voile :
 dans l'ombre, transparence 0,6 (mains et faux : voile noir, `Highlight`, remplissage 0,15, transparence 0,35), jamais
-plus lisibles que la main ; à la lumière, pleines. Captures des états : attribut de debug `DebugViewmodel` sur le
+plus lisibles que la main ; à la lumière, pleines. Mesuré dans Studio (salon éclairé, 1611 x 759, différence de captures viewmodel
+affiché / caché) : 4,1 % de l'écran au repos, 0 % au centre ; 4,1 % main tendue vers la bibliothèque, 0 % au centre. Captures des états : attribut de debug `DebugViewmodel` sur le
 Player (Studio : `Rest`, `Reach`, `Blow:<âge>`, `Reap:<avancée>`, `Pull:<part>`) ; l'état affiché est l'attribut
 `State` du modèle `DeathViewmodel` sous la caméra. Armée, au bas du fauchage et pendant la lutte, la lame est
 présentée de face (vue de chant, elle disparaît : constaté). Après (#91, #74) : repos ![](mort/vue-mort.jpg), regard
