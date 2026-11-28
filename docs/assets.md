@@ -169,8 +169,10 @@ groupes de pièces locales, ancrées et inertes, collées à la caméra par `wor
 pas ses os dans un clone (`Bone.Transform` sur `L_Hand`, `L_Forearm`... sans effet, pièces du rig soudées en un seul
 assemblage, `AnimationController` et `Animator` ajoutés, maillage désancré : il reste dans la pose du modèle, rigide
 avec sa pièce). Le maillage est donc **cloné deux fois**, un clone par main : chaque clone est posé de sorte que son
-autre main reste hors du champ (derrière la caméra ou hors du cadre ; contrôlé par les tests Lune, boîte englobante de
-la main cachée échantillonnée finement), et les deux mains bougent chacune de leur côté. Pendant la lutte pour l'âme,
+autre main reste hors du champ (derrière la caméra ou hors du cadre ; contrôlé par les tests Lune sur les sommets réels
+de la main cachée, `tests/lib/DeathHandPoints.luau` généré par `tools/blender/hand_points.py`, grossis de 0,05 stud :
+une boîte englobante trop petite laissait passer une griffe dans le coin de l'écran), et les deux mains bougent chacune
+de leur côté. Pendant la lutte pour l'âme,
 les griffes gauches se referment sur le manche, au-dessus de la main droite (un troisième clone, main serrée en
 seconde prise, laissait toujours son autre main dans le champ : constaté par le calcul). La faux, dans la main droite,
 tourne sur l'**axe de son manche** et y **glisse** (la main fermée reste sur le manche) : tenue par son extrémité basse
@@ -182,8 +184,11 @@ mortels) dans aucun état ; au repos, centre libre, manche visible à x > 0,69, 
 en haut, 66 px de large au plus, griffes gauches sous y 0,62, mains entre 1,6 et 3,2 studs de la caméra. Le maillage
 s'arrête juste derrière les poignets (bout ouvert) : une **manche d'ombre** par bras le couvre, chapelet de six
 ellipsoïdes couleur de la robe qui se chevauchent le long d'une courbe du poignet à l'épaule (sous le cadre) : elle
-suit d'abord l'avant-bras, puis file vers l'épaule ; rayon 0,075 stud au poignet, 0,13 à l'épaule ; un septième
-ellipsoïde à demi transparent (0,55) fond le bout sur le poignet. Au repos, la manche gauche entre par le bord bas
+suit d'abord l'avant-bras, puis file vers l'épaule ; rayon 0,075 stud au poignet, 0,13 à l'épaule ; un ourlet opaque,
+effilé vers la main, couvre la jointure du poignet (un bout à demi transparent se lisait comme un disque gris sur un mur
+clair). Vue à l'écran, une manche ne tourne pas de plus de 60° sur sa partie visible, sans épingle (pendant le
+fauchage, l'épaule droite passe au-dessus du cadre, à droite, et la manche file vers le bord haut droit ; pendant la
+lutte, le repli de l'avant-bras droit reste caché derrière le poing et le manche). Au repos, la manche gauche entre par le bord bas
 (pente 47°, 0,056 d'écran d'épaisseur à l'entrée, 0,048 au poignet), la droite par le bord droit juste au-dessus du
 panneau du rôle (y 0,67, pente 38°, 0,063 et 0,049) : une entrée par le bas remettait l'autre main du clone droit
 dans le champ (constaté par le calcul). Les manches sont des pièces libres de `Client.Viewmodel`, hors du voile :
@@ -192,7 +197,8 @@ plus lisibles que la main ; à la lumière, pleines. Mesuré dans Studio (salon 
 affiché / caché) : 4,1 % de l'écran au repos, 0 % au centre ; 4,1 % main tendue vers la bibliothèque, 0 % au centre. Captures des états : attribut de debug `DebugViewmodel` sur le
 Player (Studio : `Rest`, `Reach`, `Blow:<âge>`, `Reap:<avancée>`, `Pull:<part>`) ; l'état affiché est l'attribut
 `State` du modèle `DeathViewmodel` sous la caméra. Armée, au bas du fauchage et pendant la lutte, la lame est
-présentée de face (vue de chant, elle disparaît : constaté). Après (#91, #74) : repos ![](mort/vue-mort.jpg), regard
+présentée de face (vue de chant, elle disparaît : constaté), mesuré par l'angle entre la normale de la lame et le rayon
+de la caméra vers elle (pas l'axe de la caméra : une lame en haut de l'écran passait le test en restant de chant). Après (#91, #74) : repos ![](mort/vue-mort.jpg), regard
 en bas ![](mort/vue-mort-bas.jpg), en haut ![](mort/vue-mort-haut.jpg), pièce sombre ![](mort/vue-mort-sombre.jpg),
 main tendue vers la bibliothèque ![](mort/vue-mort-piege.jpg), souffle ![](mort/vue-mort-souffle.jpg), bas du fauchage
 ![](mort/vue-mort-fauchage.jpg), lutte ![](mort/vue-mort-traction.jpg).

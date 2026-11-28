@@ -4,6 +4,7 @@
 -- 1611 x 759 (125 % : 1289 x 607 points d'interface).
 local P = require("src/shared/DeathViewmodelPose")
 local M = require("src/shared/ViewmodelMotion")
+local HandPoints = require("tests/lib/DeathHandPoints")
 
 local Framing = {}
 
@@ -32,14 +33,19 @@ local function box(b: { number }, n: number): { Vector3 }
 	return points
 end
 
--- Boîtes englobantes de chaque main du maillage `Hands` (avant-bras court compris, mesurées sur le modèle) :
--- grossières pour une main vue, fines pour une main qui doit rester cachée
+-- Boîtes englobantes de chaque main du maillage `Hands` (avant-bras court compris) : grossières pour une main vue,
+-- échantillonnées finement pour une main qui doit rester cachée
 local LEFT_BOX = { -0.95, -0.6, 0.85, 1.3, -2.95, -1.85 }
 local RIGHT_BOX = { 1.05, 1.65, 0.3, 0.8, -1.45, -0.2 }
+-- Main cachée : sommets réels de chaque main (tests/lib/DeathHandPoints.luau, généré depuis le maillage par
+-- tools/blender/hand_points.py), chacun grossi de MESH_MARGIN stud (au-delà de l'écart entre deux points gardés). La
+-- boîte grossière ignorait le pouce et le bas des griffes gauches (x jusqu'à -0,41, y dès 0,70) : une griffe du
+-- clone droit entrait dans le coin haut droit pendant la lutte (constaté dans Studio, itération 3).
+Framing.MESH_MARGIN = 0.05
 Framing.LEFT_HAND = box(LEFT_BOX, 3)
 Framing.RIGHT_HAND = box(RIGHT_BOX, 3)
-Framing.LEFT_HIDDEN = box(LEFT_BOX, 6)
-Framing.RIGHT_HIDDEN = box(RIGHT_BOX, 6)
+Framing.LEFT_HIDDEN = HandPoints.left
+Framing.RIGHT_HIDDEN = HandPoints.right
 -- Faux (repère de la racine, mesurée sur le modèle) : pommeau, douille, prise, lame (grille sur son plan)
 Framing.POMMEL = Vector3.new(1.63, -3.52, -1.28)
 Framing.HEAD = Vector3.new(1.37, 3.95, -1.07)
@@ -131,8 +137,9 @@ function Framing.visible(frames): { { name: string, point: Vector3 } }
 end
 
 -- Cette méthode permet de mesurer combien une main d'un clone entre dans le champ lorsqu'elle doit rester cachée :
--- chaque point de la boîte (échantillonnée finement) derrière la caméra, ou devant et hors du cadre avec une marge,
--- jamais près du plan de la caméra (coupé par le plan proche, il se verrait) ; 0 si elle est bien cachée.
+-- chaque point (sommet du maillage) derrière la caméra, ou devant et hors du cadre avec une marge (0,02 d'écran plus
+-- MESH_MARGIN stud vu à sa profondeur), jamais près du plan de la caméra (coupé par le plan proche, il se verrait) ;
+-- 0 si elle est bien cachée.
 function Framing.leak(frame: CFrame, points: { Vector3 }): number
 	local worst = 0
 	for _, p in points do
@@ -143,7 +150,9 @@ function Framing.leak(frame: CFrame, points: { Vector3 }): number
 			worst = math.max(worst, 0.1 + math.min(c.Z + 0.12, 0.2 - c.Z))
 		else
 			local f = fraction(c) :: Vector2
-			local inside = math.min(f.X + 0.02, 1.02 - f.X, f.Y + 0.02, 1.02 - f.Y)
+			local my = 0.02 + Framing.screenHeight(Framing.MESH_MARGIN, -c.Z)
+			local mx = 0.02 + (my - 0.02) / P.ASPECT
+			local inside = math.min(f.X + mx, 1 + mx - f.X, f.Y + my, 1 + my - f.Y)
 			if inside > 0 then
 				worst = math.max(worst, inside)
 			end
@@ -154,15 +163,18 @@ end
 
 -- Avant-bras du maillage des mains, à couvrir par la manche : de `from` à `to` studs derrière le poignet (vers le
 -- coude ; le maillage s'arrête vers 0,75 stud, bout ouvert : boîte du modèle, tools/models/death.measured.json, os
--- R_Forearm), rayon `radius` (estimé sur les captures : l'avant-bras fait environ 0,035 d'écran à 2 studs)
-Framing.STUMP = table.freeze({ from = 0.3, to = 0.8, radius = 0.055 })
+-- R_Forearm), rayon `radius` (estimé sur les captures : l'avant-bras fait environ 0,035 d'écran à 2 studs). Depuis le
+-- poignet même : rien de clair entre la main et la manche.
+Framing.STUMP = table.freeze({ from = 0, to = 0.85, radius = 0.055 })
 
 -- Cette méthode permet de mesurer de combien une manche d'ombre couvre un point lorsque le bout ouvert d'un
 -- avant-bras est contrôlé : plus grande demi-largeur opaque autour de ce point, moins son écart à l'axe (studs).
 function Framing.stumpCover(parts, point: Vector3): number
 	local best = -1
-	for i = 2, #parts do
-		local part = parts[i]
+	for _, part in parts do
+		if part.transparency > 0 then
+			continue
+		end
 		local l = part.frame:PointToObjectSpace(point)
 		local rz = part.size.Z / 2
 		if math.abs(l.Z) < rz then
@@ -214,9 +226,53 @@ function Framing.sleeveEntry(parts): { exit: Vector2, slope: number, entry: numb
 	return nil
 end
 
+-- Pas de lecture du repli d'une manche à l'écran (pixels de la capture de référence) : une corde par pas ; repli
+-- total permis sur la partie visible (degrés : au-delà, la manche se lit comme deux branches en V)
+Framing.FOLD_STEP = 30
+Framing.MAX_FOLD = 60
+
+-- Cette méthode permet de mesurer le repli d'une manche d'ombre à l'écran lorsque sa forme est contrôlée : son axe
+-- (Shared.DeathViewmodelPose.sleevePath) est projeté, gardé dans le cadre, découpé en cordes de FOLD_STEP pixels ;
+-- donne le plus grand angle entre deux cordes voisines et la somme des angles (degrés).
+function Framing.sleeveFold(cuff: CFrame, shoulder: Vector3): (number, number)
+	local path = P.sleevePath(cuff, shoulder)
+	-- axe échantillonné finement, projeté ; on s'arrête au premier point hors du cadre (la manche en sort)
+	local pts = {}
+	for i = 2, #path do
+		for k = 0, 7 do
+			local p = path[i - 1]:Lerp(path[i], k / 8)
+			local f = if -p.Z >= Framing.NEAR_PLANE then fraction(p) else nil
+			if not onScreen(f) then
+				break
+			end
+			table.insert(pts, (f :: Vector2) * Framing.VIEWPORT)
+		end
+		if #pts > 0 and not onScreen(fraction(path[i])) then
+			break
+		end
+	end
+	-- cordes de FOLD_STEP pixels le long du tracé
+	local chords, last = {}, pts[1]
+	for i = 2, #pts do
+		if last and (pts[i] - last).Magnitude >= Framing.FOLD_STEP then
+			table.insert(chords, pts[i] - last)
+			last = pts[i]
+		end
+	end
+	local worst, total = 0, 0
+	for i = 2, #chords do
+		local a = math.deg(math.acos(math.clamp(chords[i - 1].Unit:Dot(chords[i].Unit), -1, 1)))
+		worst = math.max(worst, a)
+		total += a
+	end
+	return worst, total
+end
+
 -- Cette méthode permet de vérifier les règles communes à toutes les poses lorsque le cadrage d'un état est contrôlé :
--- rien sur les panneaux du HUD, les mains non montrées hors du champ, chaque manche d'ombre qui finit hors du cadre.
-function Framing.common(frames, issues)
+-- rien sur les panneaux du HUD, les mains non montrées hors du champ, chaque manche d'ombre qui finit hors du cadre,
+-- sans épingle (sauf pendant la lutte, `pulling` : l'avant-bras droit file derrière le poing et le manche, son repli
+-- ne se voit pas ; constaté sur la capture de l'itération 3, seule la manche qui descend sous le poing se voit).
+function Framing.common(frames, issues, pulling: boolean?)
 	local function bad(amount: number, why: string)
 		if amount > 0 then
 			table.insert(issues, { why = why, amount = amount })
@@ -225,9 +281,10 @@ function Framing.common(frames, issues)
 	for _, e in Framing.visible(frames) do
 		local f = if -e.point.Z >= Framing.NEAR_PLANE then fraction(e.point) else nil
 		if f and onScreen(f) then
-			-- tolérance de 0,012 : la zone interdite a déjà de la marge (le panneau réel commence à x 0,735)
+			-- tolérance de 0,02 (0,012 à l'itération 3) : la zone interdite a déjà de la marge, le panneau réel commence à
+			-- x 0,735 ; au plus bas de la saccade de la traction, le bas du manche et le poing droit vont jusqu'à x 0,72
 			bad(
-				math.min(f.X - P.HUD_CLEAR.x - 0.012, f.Y - P.HUD_CLEAR.y) * 4,
+				math.min(f.X - P.HUD_CLEAR.x - 0.02, f.Y - P.HUD_CLEAR.y) * 4,
 				string.format("%s sur le panneau du rôle (%.2f ; %.2f)", e.name, f.X, f.Y)
 			)
 			bad(
@@ -243,6 +300,12 @@ function Framing.common(frames, issues)
 			bad(0.5, "manche d'ombre " .. side .. " qui finit dans le cadre")
 		end
 		local cuff = if side == "right" then frames.rightCuff else frames.leftCuff
+		local shoulder = if side == "right" then frames.rightShoulder else frames.leftShoulder
+		-- une seule courbe de la main au bord de l'écran : pas d'épingle (deux branches en V, un coude levé et pointu)
+		if not (pulling and side == "right") then
+			local _, turn = Framing.sleeveFold(cuff, shoulder.Position)
+			bad((turn - Framing.MAX_FOLD) / 30, string.format("manche d'ombre %s repliée de %.0f degrés", side, turn))
+		end
 		local st = Framing.STUMP
 		for k = 0, 4 do
 			local depth = st.from + (st.to - st.from) * k / 4
@@ -378,16 +441,25 @@ function Framing.tilt(right: CFrame): number
 	return math.deg(math.atan2((b.X - a.X) * Framing.VIEWPORT.X, (a.Y - b.Y) * Framing.VIEWPORT.Y))
 end
 
+-- Cette méthode permet de donner combien la lame se présente de face lorsqu'elle est contrôlée : cosinus entre la
+-- normale de son plan et le rayon de la caméra vers son centre (1 : de face, 0 : de chant). Le rayon, pas l'axe de la
+-- caméra : une lame en haut de l'écran, à 35 degrés de l'axe, se voyait de chant en passant le test sur l'axe.
+function Framing.bladeFacing(scythe: CFrame): number
+	local n = scythe:VectorToWorldSpace(Vector3.new(0, 0, 1))
+	local c = Framing.camera(scythe, Framing.BLADE_CENTER)
+	return math.abs(n:Dot(c.Unit))
+end
+
 -- Cette méthode permet de vérifier que la lame est lisible lorsqu'elle doit se voir (armée, au bas du fauchage,
--- pendant la lutte) : de face (normale du plan de la lame vers la caméra), assez près, centre dans le cadre.
+-- pendant la lutte) : de face (Framing.bladeFacing), assez près, centre dans le cadre.
 function Framing.bladeReadable(scythe: CFrame, issues, tag: string, face: number?)
 	local function bad(amount: number, why: string)
 		if amount > 0 then
 			table.insert(issues, { why = tag .. " : " .. why, amount = amount })
 		end
 	end
-	local n = scythe:VectorToWorldSpace(Vector3.new(0, 0, 1))
-	bad(((face or 0.6) - math.abs(n.Z)) * 4, string.format("lame de chant (%.2f)", n.Z))
+	local facing = Framing.bladeFacing(scythe)
+	bad(((face or 0.6) - facing) * 4, string.format("lame de chant (%.2f)", facing))
 	local c = Framing.camera(scythe, Framing.BLADE_CENTER)
 	bad((-c.Z - 4.5) * 2, string.format("lame à %.1f studs", -c.Z))
 	if not onScreen(fraction(c)) then
@@ -486,7 +558,12 @@ function Framing.pull(issues)
 			local dir = f.right:VectorToWorldSpace(axis.direction)
 			local along = (claw - a):Dot(dir)
 			local off = ((claw - a) - dir * along).Magnitude
-			bad((off - 0.3) * 4, string.format("%s : griffes à %.2f stud du manche", tag, off))
+			-- contact visuel : le bout des griffes touche le manche (son rayon, bagues comprises, SHAFT_WIDTH / 2) ; la
+			-- main ouverte du modèle ne se referme pas (#101), elle se pose sur le manche
+			bad(
+				(off - Framing.SHAFT_WIDTH / 2) * 8,
+				string.format("%s : griffes à %.2f stud de l'axe du manche", tag, off)
+			)
 			bad(
 				math.max(0.5 - along, along - 1.8) * 2,
 				string.format("%s : griffes à %.2f stud de la prise", tag, along)
@@ -500,19 +577,23 @@ function Framing.pull(issues)
 				end
 			end
 			if low and high then
-				bad((high.X - low.X + 0.04) * 3, tag .. " : main gauche pas à gauche de la main droite")
+				-- écart de 0,02 au moins (0,04 à l'itération 3) : les griffes gauches posées sur le manche (itération 4) ramènent
+				-- la main gauche vers l'axe du manche, donc vers la main droite
+				bad((high.X - low.X + 0.02) * 3, tag .. " : main gauche pas à gauche de la main droite")
 				bad((high.Y - low.Y + 0.08) * 3, tag .. " : main gauche pas au-dessus de la main droite")
 			end
 			local head = fraction(Framing.camera(f.scythe, Framing.HEAD))
 			if not onScreen(head, 0.05) then
 				bad(1, tag .. " : douille hors du cadre")
 			else
-				-- manche en diagonale : de la main droite, il monte vers la gauche, penché de 15 à 45 degrés
+				-- manche en diagonale : de la main droite, il monte vers la gauche, penché de 12 à 45 degrés (15 à
+				-- l'itération 3 ; plus penché, son bas, sous la main droite, entre dans le panneau du rôle : constaté au
+				-- calage de l'itération 4, plafond à 14 degrés)
 				if low then
 					local d = (head - low) * Framing.VIEWPORT
 					local lean = math.deg(math.atan2(-d.X, -d.Y))
 					bad(
-						math.max(15 - lean, lean - 45) / 10,
+						math.max(12 - lean, lean - 45) / 10,
 						string.format("%s : manche penché de %.0f degrés", tag, lean)
 					)
 				end
@@ -530,7 +611,9 @@ function Framing.pull(issues)
 				-- pointe au plus 0,17 du centre (la lame pend à droite de la douille : constaté au calage, x 0,65)
 				bad((math.abs(tip.X - 0.5) - 0.17) * 3, string.format("%s : pointe loin du centre (%.2f)", tag, tip.X))
 			end
-			Framing.bladeReadable(f.scythe, issues, tag, 0.5)
+			-- lame de face (rayon de la caméra : Framing.bladeFacing), même seuil qu'au bas du fauchage : la lame en action
+			-- devant soi ; 0,18 à l'itération 3, de chant dans Studio
+			Framing.bladeReadable(f.scythe, issues, "traction : " .. tag, 0.45)
 		end
 	end
 	-- recul : sur un cycle, ce qui bouge le plus (griffes gauches ou pointe de la lame) se déplace d'au moins 0,05

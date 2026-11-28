@@ -87,7 +87,7 @@ return function(T, Loader)
 				local issues = {}
 				for _, sample in F.samples() do
 					local sub = {}
-					F.common(sample.frames, sub)
+					F.common(sample.frames, sub, sample.pulling)
 					for _, issue in sub do
 						issue.why = sample.label .. " : " .. issue.why
 						table.insert(issues, issue)
@@ -117,12 +117,26 @@ return function(T, Loader)
 		local cuff = P.cuff(P.REST.right, "right")
 		local shoulder = P.SLEEVES.right.shoulder
 		local parts = P.sleeveParts(cuff, shoulder)
-		T.it("donne un bout fondu puis des ellipsoïdes opaques", function()
-			T.expectEqual(#parts, P.SLEEVE.count + 1)
-			T.expect(parts[1].transparency > 0.3, "bout pas fondu")
-			for i = 2, #parts do
-				T.expectEqual(parts[i].transparency, 0)
+		T.it(
+			"donne un ourlet puis des ellipsoïdes, tous opaques (rien de clair entre la main et la manche)",
+			function()
+				T.expectEqual(#parts, P.SLEEVE.count + 1)
+				for i = 1, #parts do
+					T.expectEqual(parts[i].transparency, 0)
+				end
 			end
+		)
+		T.it("couvre l'avant-bras depuis le poignet même, dans tous les états", function()
+			T.expectEqual(F.STUMP.from, 0)
+			T.expect(F.stumpCover(parts, cuff.Position) >= F.STUMP.radius, "poignet découvert")
+		end)
+		T.it("relève le repli d'une manche en épingle", function()
+			-- épaule derrière le coude, dans le prolongement inverse de l'avant-bras : deux branches en V
+			local hairpin = cuff.Position + cuff.LookVector * 0.4 + Vector3.new(0, -2, 0)
+			local _, turn = F.sleeveFold(cuff, hairpin)
+			T.expect(turn > F.MAX_FOLD, string.format("épingle non relevée (%.0f degrés)", turn))
+			local _, rest = F.sleeveFold(cuff, shoulder)
+			T.expect(rest <= F.MAX_FOLD, string.format("repos replié de %.0f degrés", rest))
 		end)
 		T.it("part du poignet le long de l'avant-bras et finit à l'épaule", function()
 			T.expect((parts[1].frame.Position - cuff.Position).Magnitude < 0.1, "bout loin du poignet")

@@ -102,7 +102,7 @@ local function build(): any
 	end
 
 	-- Cette méthode permet de créer les ellipsoïdes de la manche d'ombre d'un bras lorsque le viewmodel est construit :
-	-- le bout fondu (à demi transparent) puis les ellipsoïdes opaques, posés et dimensionnés à chaque image.
+	-- l'ourlet du poignet puis les ellipsoïdes de la manche, posés et dimensionnés à chaque image.
 	local function sleeve(side: string): { BasePart }
 		local parts = {}
 		for i = 0, DeathViewmodelPose.SLEEVE.count do

@@ -70,8 +70,9 @@ DeathViewmodelPose.SLEEVES = table.freeze({
 })
 -- Manche d'ombre : chapelet d'ellipsoïdes noirs (la couleur de la robe) qui se chevauchent le long d'un tracé du
 -- poignet à l'épaule : droit le long de l'avant-bras (le maillage des mains en garde 0,75 stud derrière le poignet, bout
--- ouvert : la manche le couvre), puis en courbe vers l'épaule. Fine au poignet, plus large vers l'épaule ; les creux entre deux ellipsoïdes font des plis, pas un contour
--- d'ellipse net. Au poignet, un ellipsoïde à demi transparent fond le bout de la manche sur la main.
+-- ouvert : la manche le couvre), puis en courbe vers l'épaule. Fine au poignet, plus large vers l'épaule ; les creux
+-- entre deux ellipsoïdes font des plis, pas un contour d'ellipse net. Au poignet, un ourlet opaque, effilé vers la
+-- main, couvre la jointure : un bout à demi transparent se lisait comme un disque gris sur un mur clair (constaté).
 DeathViewmodelPose.SLEEVE = table.freeze({
 	count = 7, -- ellipsoïdes opaques
 	wrist = 0.075, -- studs, rayon au poignet
@@ -79,7 +80,7 @@ DeathViewmodelPose.SLEEVE = table.freeze({
 	forearm = 0.85, -- studs : tronçon droit le long de l'avant-bras, depuis le poignet
 	bend = 0.5, -- studs : départ de la courbe dans le prolongement de l'avant-bras, puis vers l'épaule
 	stretch = 2.2, -- longueur d'un ellipsoïde / écart entre deux centres (chevauchement)
-	cuff = { at = 0.06, length = 0.42, scale = 1.15, transparency = 0.55 }, -- bout fondu (studs depuis le poignet)
+	cuff = { at = 0.06, length = 0.42, scale = 1.15, transparency = 0 }, -- ourlet (studs depuis le poignet)
 })
 
 -- Zones de l'écran interdites au viewmodel dans tous les états (fraction de l'écran, (0 ; 0) en haut à gauche), avec
@@ -124,31 +125,37 @@ DeathViewmodelPose.BLOW = table.freeze({
 -- l'avancée (0 à 1 sur REAP_TIME) : la faux se lève et tourne, lame armée en haut, s'abat devant le regard (la pointe
 -- passe devant le centre de l'écran), puis remonte. La main gauche s'efface un peu vers le bas pendant le geste
 -- (REAP_DIP). Armée et au bas du geste, la lame est présentée de face (vue de chant, elle disparaît : constaté).
+-- `shoulder` : épaule du bras droit (espace caméra) ; bras levé, elle passe au-dessus du cadre, à droite, pour que la
+-- manche file d'une seule courbe vers le bord haut droit au lieu de se replier en épingle vers le bas.
 DeathViewmodelPose.REAP_KEYS = table.freeze({
 	{ at = 0, frame = REST.right, value = REST.twist, slide = REST.slide },
 	{
 		at = 0.3,
-		frame = CFrame.new(3.4681, 0.2853, -2.4553) * CFrame.fromEulerAnglesYXZ(0.8439, 0.2676, -1.8838),
-		value = 4.2061,
-		slide = 3.6000,
+		frame = CFrame.new(3.4855, 0.0846, -2.5184) * CFrame.fromEulerAnglesYXZ(1.1827, 0.4272, -1.8123),
+		value = 4.3375,
+		slide = 3.5798,
+		shoulder = Vector3.new(4.856, -0.007, -0.300),
 	},
 	{
 		at = 0.55,
-		frame = CFrame.new(2.8614, 0.1652, -2.5095) * CFrame.fromEulerAnglesYXZ(0.6905, 1.5908, 0.2368),
-		value = -2.3243,
-		slide = -0.3891,
+		frame = CFrame.new(2.8642, 0.2354, -2.4796) * CFrame.fromEulerAnglesYXZ(0.4904, 1.6383, 0.3453),
+		value = -2.4313,
+		slide = -0.9617,
+		shoulder = Vector3.new(4.815, 1.723, -1.600),
 	},
 	{
 		at = 0.8,
-		frame = CFrame.new(1.4473, 0.2027, -2.2729) * CFrame.fromEulerAnglesYXZ(-0.0053, 1.2001, -0.6027),
-		value = -2.1258,
-		slide = -1.5000,
+		frame = CFrame.new(1.4698, 0.2778, -2.4288) * CFrame.fromEulerAnglesYXZ(-0.0219, 1.3499, -0.7266),
+		value = -2.1526,
+		slide = -1.4884,
+		shoulder = Vector3.new(2.903, -0.417, -0.300),
 	},
 	{
 		at = 1,
-		frame = CFrame.new(2.2346, 1.2119, -1.6414) * CFrame.fromEulerAnglesYXZ(0.9466, 1.4980, -1.5909),
-		value = 0.3452,
-		slide = -0.8785,
+		frame = CFrame.new(2.0242, 1.3113, -1.7821) * CFrame.fromEulerAnglesYXZ(1.4703, 0.8524, -1.3749),
+		value = -0.0081,
+		slide = -0.8531,
+		shoulder = Vector3.new(2.069, -1.496, -0.300),
 	},
 })
 DeathViewmodelPose.REAP_DIP = Vector3.new(-0.05, -0.12, 0.05)
@@ -159,15 +166,15 @@ DeathViewmodelPose.REAP_DIP = Vector3.new(-0.05, -0.12, 0.05)
 -- la main droite (`angle`, radians : le haut du manche et la lame reviennent vers la caméra et vers le bas) et léger
 -- recul de l'ensemble (`offset`).
 DeathViewmodelPose.PULL = table.freeze({
-	from = CFrame.new(1.1487, -0.7020, -2.0830) * CFrame.fromEulerAnglesYXZ(0.3912, 2.9796, -0.2103),
-	to = CFrame.new(1.1832, -0.6594, -2.1237) * CFrame.fromEulerAnglesYXZ(0.3847, 2.9612, -0.2153),
+	from = CFrame.new(1.4123, -0.9024, -2.3323) * CFrame.fromEulerAnglesYXZ(0.5089, 2.6193, -0.3057),
+	to = CFrame.new(1.2368, -0.8326, -2.0727) * CFrame.fromEulerAnglesYXZ(0.5800, 2.7491, -0.2596),
 	-- main gauche sur le manche : repère du clone gauche dans celui du clone droit (elle suit la faux et ses saccades)
-	hold = CFrame.new(1.5053, -1.7440, 0.9085) * CFrame.fromEulerAnglesYXZ(0.2660, 1.3629, -1.5563),
-	twist = 0.9124,
-	slide = 1.1783,
+	hold = CFrame.new(1.4026, -1.3567, 1.5025) * CFrame.fromEulerAnglesYXZ(0.1117, 1.2113, -1.8751),
+	twist = 3.1997,
+	slide = 0.8332,
 	tug = { period = 1, offset = Vector3.new(0.000, -0.040, 0.120), angle = 0.1700 },
 	-- épaules pendant la lutte (espace caméra, sous le cadre) : les bras se rapprochent du manche
-	shoulders = { left = Vector3.new(-2.354, -2.264, -1.555), right = Vector3.new(0.805, -1.943, -1.526) },
+	shoulders = { left = Vector3.new(-2.916, -3.279, -1.274), right = Vector3.new(-0.380, -1.798, -1.111) },
 	tremble = 0.008,
 })
 
@@ -235,16 +242,15 @@ end
 
 export type SleevePart = { frame: CFrame, size: Vector3, transparency: number }
 
--- Cette méthode permet de calculer les ellipsoïdes d'une manche d'ombre (espace caméra) lorsque le viewmodel est
--- rendu : tracé du poignet (`cuff`) vers l'épaule (`shoulder`), droit le long de l'avant-bras puis en courbe ; le
--- premier est le bout fondu, les suivants (opaques) s'élargissent vers l'épaule.
-function DeathViewmodelPose.sleeveParts(cuff: CFrame, shoulder: Vector3): { SleevePart }
+-- Cette méthode permet de tracer l'axe d'une manche d'ombre (espace caméra) lorsque ses ellipsoïdes sont placés ou
+-- que son repli est contrôlé : quelques points droits le long de l'avant-bras, puis une courbe (Bézier quadratique)
+-- jusqu'à l'épaule.
+function DeathViewmodelPose.sleevePath(cuff: CFrame, shoulder: Vector3): { Vector3 }
 	local s = DeathViewmodelPose.SLEEVE
 	local look = cuff.LookVector
 	local p0 = cuff.Position
 	local elbow = p0 + look * s.forearm
 	local control = elbow + look * s.bend
-	-- tracé : quelques points droits le long de l'avant-bras, puis la courbe (Bézier quadratique) jusqu'à l'épaule
 	local points = {}
 	for i = 0, 3 do
 		table.insert(points, p0 + look * (s.forearm * i / 4))
@@ -254,6 +260,17 @@ function DeathViewmodelPose.sleeveParts(cuff: CFrame, shoulder: Vector3): { Slee
 		local u = 1 - t
 		table.insert(points, elbow * (u * u) + control * (2 * u * t) + shoulder * (t * t))
 	end
+	return points
+end
+
+-- Cette méthode permet de calculer les ellipsoïdes d'une manche d'ombre (espace caméra) lorsque le viewmodel est
+-- rendu : tracé du poignet (`cuff`) vers l'épaule (`shoulder`), droit le long de l'avant-bras puis en courbe ; le
+-- premier est l'ourlet, les suivants s'élargissent vers l'épaule.
+function DeathViewmodelPose.sleeveParts(cuff: CFrame, shoulder: Vector3): { SleevePart }
+	local s = DeathViewmodelPose.SLEEVE
+	local look = cuff.LookVector
+	local p0 = cuff.Position
+	local points = DeathViewmodelPose.sleevePath(cuff, shoulder)
 	local lengths = { 0 }
 	for i = 2, #points do
 		lengths[i] = lengths[i - 1] + (points[i] - points[i - 1]).Magnitude
@@ -345,15 +362,19 @@ function DeathViewmodelPose.reachFrame(direction: Vector3?, t: number, rest: CFr
 end
 
 -- Cette méthode permet de lire le fauchage à l'avancée `p` lorsque l'état Reap est rendu : pose du clone droit,
--- rotation et glissement de la faux, interpolés entre les poses clés.
-function DeathViewmodelPose.reap(p: number): (CFrame, number, number)
+-- rotation et glissement de la faux, épaule droite, interpolés entre les poses clés.
+function DeathViewmodelPose.reap(p: number): (CFrame, number, number, Vector3)
 	local frame, twist = ViewmodelMotion.keyframes(DeathViewmodelPose.REAP_KEYS :: any, p)
 	local slides = {}
 	for i, key in DeathViewmodelPose.REAP_KEYS do
-		slides[i] = { at = key.at, frame = CFrame.identity, value = key.slide }
+		slides[i] = {
+			at = key.at,
+			frame = CFrame.new(key.shoulder or DeathViewmodelPose.SLEEVES.right.shoulder),
+			value = key.slide,
+		}
 	end
-	local _, slide = ViewmodelMotion.keyframes(slides, p)
-	return frame, twist, slide
+	local shoulder, slide = ViewmodelMotion.keyframes(slides, p)
+	return frame, twist, slide, shoulder.Position
 end
 
 -- Cette méthode permet de donner le recul de la traction à l'instant `t` lorsque la Mort tire l'âme : 0 à 1, cycle
@@ -386,6 +407,7 @@ export type Frames = {
 -- puis le poignet et l'épaule de chaque bras pour sa manche (fondus comme les mains au changement d'état).
 function DeathViewmodelPose.frames(state: string, info: Info): Frames
 	local left, right, twist, slide = REST.left, REST.right, REST.twist, REST.slide
+	local rightShoulder = DeathViewmodelPose.SLEEVES.right.shoulder
 	local pulling = false
 	if state == State.Reach then
 		left = DeathViewmodelPose.reachFrame(info.target, info.t)
@@ -396,7 +418,7 @@ function DeathViewmodelPose.frames(state: string, info: Info): Frames
 		left = CFrame.new(b.push * k + claw) * CFrame.Angles(b.lift * k, 0, 0) * CFrame.new(-claw) * REST.left
 	elseif state == State.Reap then
 		local p = math.clamp(info.progress or 0, 0, 1)
-		right, twist, slide = DeathViewmodelPose.reap(p)
+		right, twist, slide, rightShoulder = DeathViewmodelPose.reap(p)
 		left = CFrame.new(DeathViewmodelPose.REAP_DIP * ViewmodelMotion.pulse(p, 1)) * REST.left
 	elseif state == State.Pull then
 		local pl = DeathViewmodelPose.PULL
@@ -424,9 +446,7 @@ function DeathViewmodelPose.frames(state: string, info: Info): Frames
 		leftShoulder = CFrame.new(
 			if pulling then DeathViewmodelPose.PULL.shoulders.left else DeathViewmodelPose.SLEEVES.left.shoulder
 		),
-		rightShoulder = CFrame.new(
-			if pulling then DeathViewmodelPose.PULL.shoulders.right else DeathViewmodelPose.SLEEVES.right.shoulder
-		),
+		rightShoulder = CFrame.new(if pulling then DeathViewmodelPose.PULL.shoulders.right else rightShoulder),
 	}
 end
 
