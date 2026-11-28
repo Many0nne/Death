@@ -2,8 +2,8 @@
 -- qui suivent chacun une pose (espace caméra, Shared.ViewmodelMotion). Générique : la Mort y monte ses mains et sa
 -- faux (Client.DeathViewmodel), la lampe torche des mortels (#67) y montera la sienne.
 -- Un groupe mène des pièces, posées une à une à chaque image (workspace:BulkMoveTo), ancrées et inertes (ni collision,
--- ni rayon, ni contact, ni ombre portée). Un maillage skinné y est rigide : ses os ne le déforment pas (constaté dans
--- Studio, #74) ; il se pose comme une pièce.
+-- ni rayon, ni contact, ni ombre portée). Un maillage skinné rangé dans un Model qui n'a pas ses os y est rigide (un
+-- maillage skinné ne cherche ses os que dans son Model le plus proche, #101) ; il se pose comme une pièce.
 -- Des pièces libres (manches d'ombre de la Mort) peuvent s'y ajouter : posées et dimensionnées à chaque image en
 -- espace caméra, dans un modèle à part, hors du voile, avec leur propre transparence selon la lumière.
 local ViewmodelMotion =

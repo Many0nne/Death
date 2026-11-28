@@ -11,6 +11,10 @@
 -- - rig R15 (#81) : articulations des bras (épaule, coude, poignet) calées sur les os du corps mesurés
 --   (bones.body.joints), puis os du corps rangés sous la pièce du rig qui les porte (bones.body.attach) : animer le
 --   rig anime les bras skinnés ;
+-- - pièces skinnées (#101) posées à la racine du modèle, hors de leur groupe : un maillage skinné ne cherche ses os
+--   que dans son Model le plus proche (sous un groupe Model, robe, lanières, mains et manches restaient rigides) ;
+--   groupes vidés retirés. `rojo serve` perd ensuite la pièce porteuse de leurs soudures : Shared.DeathWelds les
+--   relie au moment de revêtir le corps ;
 -- - couleurs, matériaux, SurfaceAppearance (table « surface » du manifeste : retirée si la table est vide) ;
 -- - pièces sans masse, sans collision, contact ni requête, soudées à la racine ou à la pièce du rig de leur groupe
 --   (studio.groupWeld : la faux suit la main droite) ;
@@ -25,7 +29,17 @@ local MEASURED = HttpService:JSONDecode([==[@MEASURED@]==])
 local IMPORT_NAME = "@IMPORT@"
 
 local report =
-	{ replaced = {}, kept = {}, missing = {}, surfaces = {}, moved = {}, warnings = {}, removed = {}, joints = {} }
+	{
+		replaced = {},
+		kept = {},
+		missing = {},
+		surfaces = {},
+		moved = {},
+		warnings = {},
+		removed = {},
+		joints = {},
+		regrouped = {},
+	}
 
 local characters = ReplicatedStorage:FindFirstChild("Characters")
 local model = characters and characters:FindFirstChild(MANIFEST.model)
@@ -54,16 +68,33 @@ local function findPart(container: Instance, name: string): BasePart?
 	return nil
 end
 
+-- Cette méthode permet de trouver le groupe (Model) d'un nom donné sous le modèle, ou nil ; une pièce skinnée à la
+-- racine peut porter le nom d'un ancien groupe (Tatters).
+local function groupNamed(name: string): Model?
+	for _, c in model:GetChildren() do
+		if c.Name == name and c:IsA("Model") then
+			return c
+		end
+	end
+	return nil
+end
+
 -- Cette méthode permet de trouver (ou créer) le groupe (Model) d'une pièce sous le modèle.
 local function group(name: string): Model
-	local g = model:FindFirstChild(name)
-	assert(not g or g:IsA("Model"), model:GetFullName() .. "." .. name .. " n'est pas un Model")
+	local g = groupNamed(name)
 	if not g then
 		g = Instance.new("Model")
 		g.Name = name
 		g.Parent = model
 	end
 	return g :: Model
+end
+
+-- Cette méthode permet de trouver le conteneur d'une pièce lorsqu'on la range (#101) : la racine du modèle pour une
+-- pièce skinnée, son groupe sinon. Un maillage skinné ne cherche ses os que dans son Model le plus proche (sous un
+-- groupe Model, il restait rigide).
+local function container(spec: any): Instance
+	return if spec.skinned then model else group(spec.group)
 end
 
 -- Cette méthode permet de donner la place d'une pièce d'après son centre mesuré (repère Roblox de la racine).
@@ -376,7 +407,7 @@ for name, spec in MANIFEST.parts do
 		end
 		placed.CFrame = placeOf(measured.center)
 		placed.Name = name
-		placed.Parent = group(spec.group)
+		placed.Parent = container(spec)
 		-- repère de l'import -> repère du modèle (le même pour toutes les pièces : contrôlé plus haut)
 		toTarget = toTarget or placed.CFrame * fresh.CFrame:Inverse()
 		stripBones(placed)
@@ -416,8 +447,8 @@ for name, spec in MANIFEST.parts do
 		table.insert(report.missing, name)
 		continue
 	end
-	if part.Parent ~= group(spec.group) then
-		part.Parent = group(spec.group)
+	if part.Parent ~= container(spec) then
+		part.Parent = container(spec)
 	end
 	carried(part, spec.castShadow)
 	part.Material = (Enum.Material :: any)[spec.material]
@@ -436,6 +467,19 @@ for name, spec in MANIFEST.parts do
 		report.surfaces[name] = spec.surface
 	elseif sa then
 		sa:Destroy()
+	end
+end
+
+-- groupes du manifeste vidés (leurs pièces skinnées sont à la racine) : retirés
+local groupNames = {}
+for _, spec in MANIFEST.parts do
+	groupNames[spec.group] = true
+end
+for name in groupNames do
+	local g = groupNamed(name)
+	if g and #g:GetChildren() == 0 then
+		g:Destroy()
+		table.insert(report.regrouped, name .. " retiré (vide)")
 	end
 end
 
@@ -566,6 +610,13 @@ if MANIFEST.bones.body then
 	report.bodyBones = #(MEASURED.bodyBoneNames or {})
 	if next(wrong) then
 		table.insert(failures, "os du corps absents, en double ou mal rangés : " .. HttpService:JSONEncode(wrong))
+	end
+end
+-- pièces skinnées : à la racine, dans le même Model que leurs os (sinon le maillage reste rigide, #101)
+for name, spec in MANIFEST.parts do
+	local part = spec.skinned and findPart(model, name)
+	if part and part.Parent ~= model then
+		table.insert(failures, name .. " : pièce skinnée hors de la racine du modèle (" .. part.Parent.Name .. ")")
 	end
 end
 print("REMOUNT " .. HttpService:JSONEncode(report))

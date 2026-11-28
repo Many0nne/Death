@@ -10,6 +10,8 @@
 -- Un faux joueur Mort de debug ne passe pas par ici : Server.DebugBots le crée directement dans ce modèle (#96).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DeathWelds = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("DeathWelds"))
+
 local DeathBody = {}
 
 -- Attribut posé sur un personnage qui porte le corps de la Mort
@@ -45,6 +47,8 @@ function DeathBody.dress(player: Player): boolean
 		return false
 	end
 	local body = model:Clone()
+	-- soudures des maillages skinnés perdues par `rojo serve` : reliées avant d'entrer en jeu (sinon ils tombent)
+	DeathWelds.repair(body)
 	body.Name = player.Name
 	body:SetAttribute(DeathBody.ATTRIBUTE, true)
 	-- Scripts du personnage d'origine (StarterCharacterScripts : Health...), sauf Animate : les bras du spectre sont

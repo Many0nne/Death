@@ -1,7 +1,8 @@
 """Armature du corps du spectre (#81) : os des bras et des mains (`BodyRig`, racine `Spine`), sur lesquels sont skinnées
 les pièces `Hands` et `Sleeves`. Dans Studio, le remontage (tools/rbxm/remount.luau) range chaque os sous la pièce du
 rig R15 qui lui correspond (table `bones.body.attach` du manifeste) et cale les articulations du rig (épaule, coude,
-poignet) sur ces os : animer le rig R15 anime les bras (#55, #74).
+poignet) sur ces os : animer le rig R15 anime les bras (#55, #74), dès lors que les pièces skinnées sont à la racine
+du modèle et soudées (#101, docs/assets.md, section « Skinning »).
 """
 
 import bpy

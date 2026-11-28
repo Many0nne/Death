@@ -35,15 +35,17 @@ rig R15 de #73 :
   Humanoid et les déplacements. `AutomaticScalingEnabled = false` et `HipHeight = 2,65` : sinon le Humanoid recalcule
   une hauteur de hanches nulle et reste en chute libre (constaté en jeu). Ses articulations des bras (épaule, coude,
   poignet) sont recalées par le remontage sur les os du spectre (`bones.body.joints`) ;
-- **voile** (modèle `Veil`) : `Cloak` (robe drapée par simulation de tissu, à os : 16 chaînes de 4 os `Cxx_y` sous
-  `HumanoidRootPart.Root`), `Shroud` (suaire, forme dessinée), `HemSmokeArea` (pièce invisible, fumée `HemSmoke`) ;
-- **lanières** (modèle `Tatters`) : `Tatters`, skinnée sur les mêmes os que la robe (vue d'un mortel hors faisceau,
-  cachée avec le reste du corps sous la colonne d'ombre, #98) ;
-- **bras** (modèle `Arm`) : `Hands` (avant-bras et mains d'un seul tenant, griffes comprises) et `Sleeves` (manches
-  drapées), **skinnées sur les os du corps** (`BodyRig`, racine `Spine`, 37 os : bras, main, trois phalanges par
-  doigt), que le remontage range sous les pièces du rig R15 (`bones.body.attach` : `Spine` sous `UpperTorso`,
-  `R_UpperArm` sous `RightUpperArm`, etc.) : animer le rig anime les bras (#55, #74). Le corps de la Mort ne reprend
-  pas le script `Animate` par défaut (`Server.DeathBody`) : la marche de Roblox balancerait les bras ;
+- **pièces skinnées, à la racine du modèle** (#101, hors de leur groupe du manifeste : voir « Skinning » plus bas) :
+  `Cloak` (robe drapée par simulation de tissu, groupe `Veil`, à os : 16 chaînes de 4 os `Cxx_y` sous
+  `HumanoidRootPart.Root`), `Tatters` (lanières, skinnées sur les mêmes os que la robe ; vues d'un mortel hors
+  faisceau, cachées avec le reste du corps sous la colonne d'ombre, #98), `Hands` (avant-bras et mains d'un seul
+  tenant, griffes comprises, groupe `Arm`) et `Sleeves` (manches drapées, groupe `Arm`), ces deux-là **skinnées sur
+  les os du corps** (`BodyRig`, racine `Spine`, 37 os : bras, main, trois phalanges par doigt), que le remontage
+  range sous les pièces du rig R15 (`bones.body.attach` : `Spine` sous `UpperTorso`, `R_UpperArm` sous
+  `RightUpperArm`, etc.) : tourner un os (`Bone.Transform`) ou une articulation du rig déforme les bras et les doigts
+  (mesuré, #101). Le corps de la Mort ne reprend pas le script `Animate` par défaut (`Server.DeathBody`) : la marche
+  de Roblox balancerait les bras ;
+- **voile** (modèle `Veil`) : `Shroud` (suaire, forme dessinée), `HemSmokeArea` (pièce invisible, fumée `HemSmoke`) ;
 - **corps** (modèle `Body`) : `Torso` (cage thoracique sous la peau, visible par les trous de la robe) ;
 - **faux** (modèle `Scythe`, soudée à `RightHand` : elle suit la main), une MeshPart par zone de skin : `Blade` (lame
   forgée : dos renforcé, plat, rainure, biseau ; coups de marteau, piqûres de rouille et rayures sculptés), `Edge`
@@ -54,6 +56,30 @@ rig R15 de #73 :
 - toutes les pièces sont sans masse, collision, contact ni requête de rayon, soudées à `HumanoidRootPart` (sauf la
   faux) ; les pièces de #76 (`Hood`, `Void`, `Sleeve`, `BoneArm`, fumée `HoodShadow`) sont retirées par le
   remontage (`studio.remove`).
+
+**Skinning (#101)** : un maillage skinné ne suit ses os qu'à deux conditions, constatées dans Studio (règle de la
+[doc du skinning](https://roblox.github.io/avatar-evolution/skinning.html)) :
+1. **même Model** : il cherche ses os dans son Model le plus proche ; un groupe `Model` (`Veil`, `Arm`, `Tatters`
+   jusqu'à #101) le coupait des os rangés sur le rig ou sous la racine. Robe, lanières, mains et manches étaient
+   donc **rigides en jeu** : `Client.CloakAnimator` tournait les os de la robe sans effet visible. Le
+   remontage pose désormais les pièces skinnées à la racine du modèle et retire les groupes vidés ;
+2. **reliée par une articulation** aux pièces qui portent ses os (ici, sa soudure à `HumanoidRootPart`). Or
+   `rojo serve` perd la pièce porteuse (`Part0`) des soudures des maillages skinnés (le `.rbxm` et `rojo build` sont
+   justes ; une pièce non skinnée garde la sienne) : sans soudure, le maillage reste rigide et, en jeu, la pièce non
+   ancrée tombe hors du monde. `Shared.DeathWelds.repair` relie ces soudures à la racine quand le corps est revêtu
+   (`Server.DeathBody`, `Server.DebugBots`) ; tout clone du modèle qui doit se déformer passe par là.
+
+Mesuré dans Studio (os `L_Hand`/`R_Hand` tournés de 70°, `L_Index2`/`R_Index2` de 90° par `Bone.Transform`) : pointe
+de l'index gauche (`L_Index3`) déplacée de **0,996 stud** ; écart entre captures (pixels changés de plus de 40/255) :
+1 px avec le groupe `Model` (rigide) ![](mort/v101/edit-model-repos.jpg) ![](mort/v101/edit-model-plie.jpg), main
+relevée hors Model ![](mort/v101/edit-hors-model-plie.jpg) ; robe dans un Model puis hors Model, os `C00_0` à `C07_0`
+tournés de −50° ![](mort/v101/edit-robe-model-plie.jpg) ![](mort/v101/edit-robe-hors-model-plie.jpg). Sur le bot
+Mort en Play (Studio, `DebugAddBot = "Death"`, vrai corps affiché, lampe locale) : **14 473 px**
+![](mort/v101/bot-repos.jpg) ![](mort/v101/bot-plie.jpg) (la robe bouge aussi entre les deux : `CloakAnimator`). Sur un
+clone rangé sous `workspace.CurrentCamera`, sans Humanoid : **8 350 px** une fois soudé
+![](mort/v101/camera-repos.jpg) ![](mort/v101/camera-plie.jpg), 160 px (bruit) sans soudure
+![](mort/v101/camera-sans-soudure-plie.jpg). Le viewmodel (#74) garde ses mains rigides (rangées dans un Model à
+part, soudures retirées) : repos ![](mort/v101/viewmodel-repos.jpg), fauchage ![](mort/v101/viewmodel-fauchage.jpg).
 - Couleurs et matériaux (l'import GLB les perd) : table `parts` de `tools/models/death.manifest.json`, reposés par le
   remontage ; les textures cuites (`SurfaceAppearance`) portent le détail : lin CC0 pour les tissus, chair procédurale
   (cendre grise marbrée, veines, rides, griffes de corne jaunie) pour `Hands` et `Torso`, bois CC0 pour `Shaft`, métal
@@ -69,7 +95,8 @@ rig R15 de #73 :
 134709665699025 (rugosité), posées par le remontage sur la MeshPart skinnée `Cloak`. Mesuré dans Studio :
 - mémoire des textures (`Stats:GetMemoryUsageMbForTag(GraphicsTexture)`, clone affiché à l'écran) : **+2,67 Mo** pour
   les trois cartes 1024 (99,78 → 102,45 Mo) ;
-- la cape s'anime toujours (`Client.CloakAnimator`, os `C08_3` relevé à 3,39° puis 4,00° en jeu) ;
+- la cape s'anime toujours (`Client.CloakAnimator`, os `C08_3` relevé à 3,39° puis 4,00° en jeu) ; mesure des os
+  seulement : le maillage restait rigide (groupe `Model`), corrigé en #101 ;
 - le `Highlight` de `Client.DeathView` (noir, opaque, `Occluded`) recouvrait entièrement la texture ; depuis #98, le
   vrai corps est caché sous la colonne d'ombre. La texture ne compte donc que pour la Mort elle-même et pour la lumière
   d'une lampe (faisceau).
@@ -168,7 +195,8 @@ groupes de pièces locales, ancrées et inertes, collées à la caméra par `wor
 `Shared.DeathViewmodelPose`, mouvement de `Shared.ViewmodelMotion`). Constaté dans Studio : le maillage `Hands` ne suit
 pas ses os dans un clone (`Bone.Transform` sur `L_Hand`, `L_Forearm`... sans effet, pièces du rig soudées en un seul
 assemblage, `AnimationController` et `Animator` ajoutés, maillage désancré : il reste dans la pose du modèle, rigide
-avec sa pièce). Le maillage est donc **cloné deux fois**, un clone par main : chaque clone est posé de sorte que son
+avec sa pièce ; cause trouvée en #101 : groupe `Model` imbriqué et soudure perdue, section « Skinning »). Le maillage
+est donc **cloné deux fois** (rangé dans un Model à part, il reste rigide jusqu'à #111), un clone par main : chaque clone est posé de sorte que son
 autre main reste hors du champ (derrière la caméra ou hors du cadre ; contrôlé par les tests Lune sur les sommets réels
 de la main cachée, `tests/lib/DeathHandPoints.luau` généré par `tools/blender/hand_points.py`, grossis de 0,05 stud :
 une boîte englobante trop petite laissait passer une griffe dans le coin de l'écran), et les deux mains bougent chacune
@@ -219,7 +247,8 @@ main tendue vers la bibliothèque ![](mort/vue-mort-piege.jpg), souffle ![](mort
    `lune run tools/rbxm/build-remount.luau -- death DeathVeil <%TEMP%>/remount.luau` et exécuter ce fichier dans
    Studio (MCP `execute_luau`, mode Edit ; un fichier trop long pour un appel se sert sur `localhost:34990` et se lit
    par `HttpService:GetAsync` puis `loadstring`) : il retire les pièces d'un ancien modèle, recale les articulations
-   des bras du rig, remplace les pièces de même nom, range les os (robe sous la racine, corps sous le rig), repose
+   des bras du rig, remplace les pièces de même nom (les pièces skinnées à la racine du modèle, #101), range les os
+   (robe sous la racine, corps sous le rig), repose
    couleurs, matériaux, `SurfaceAppearance`, soudures, fumées et réglages du Humanoid, contrôle (un seul exemplaire
    par pièce, 65 os de robe, chaque os du corps une fois et à sa place, cohérence des centres) et détruit l'import.
    Relancé sans import (`""`), il ne fait que réappliquer la table ;
