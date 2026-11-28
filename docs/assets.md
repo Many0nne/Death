@@ -173,7 +173,8 @@ autre main reste hors du champ (derrière la caméra ou hors du cadre ; contrôl
 de la main cachée, `tests/lib/DeathHandPoints.luau` généré par `tools/blender/hand_points.py`, grossis de 0,05 stud :
 une boîte englobante trop petite laissait passer une griffe dans le coin de l'écran), et les deux mains bougent chacune
 de leur côté. Pendant la lutte pour l'âme,
-les griffes gauches se referment sur le manche, au-dessus de la main droite (un troisième clone, main serrée en
+les griffes gauches se posent sur le manche (contact visuel : la main ouverte ne se referme pas, #101), au-dessus de la
+main droite (un troisième clone, main serrée en
 seconde prise, laissait toujours son autre main dans le champ : constaté par le calcul). La faux, dans la main droite,
 tourne sur l'**axe de son manche** et y **glisse** (la main fermée reste sur le manche) : tenue par son extrémité basse
 au repos (glissement 3,61 studs, talon 0,08 d'écran sous la prise), lame au-dessus du cadre, ramenée devant pour
