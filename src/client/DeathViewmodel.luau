@@ -28,8 +28,9 @@ local Viewmodel = require(script.Parent:WaitForChild("Viewmodel"))
 
 local State = DeathViewmodelPose.State
 
--- Pièces du modèle de la Mort gardées (docs/assets.md) : maillage des mains, faux, et les pièces du rig qui portent
--- les os du maillage (invisibles) ; le reste (voile, robe, lanières, manches, torse, jambes, tête) est retiré du clone
+-- Pièces du modèle de la Mort gardées (docs/assets.md) : maillage des mains (à la racine), faux, et les pièces du rig
+-- qui portent les os du maillage (invisibles) ; le reste (voile, robe, lanières, manches, torse, jambes, tête) est
+-- retiré du clone
 local LEFT = { "LeftUpperArm", "LeftLowerArm", "LeftHand" }
 local RIGHT = { "RightUpperArm", "RightLowerArm", "RightHand" }
 local CORE = { "UpperTorso" }
@@ -62,7 +63,7 @@ local function build(): any
 	-- repère de la racine : les mesures du modèle (Shared.DeathViewmodelPose) y sont exprimées, et une pose sans
 	-- rotation garde l'orientation naturelle des bras par rapport au corps
 	local rootFrame = if root and root:IsA("BasePart") then root.CFrame else CFrame.identity
-	local keep = { [SCYTHE_NAME] = true, [ARM_NAME] = true }
+	local keep = { [SCYTHE_NAME] = true, [HANDS_NAME] = true }
 	for _, list in { LEFT, RIGHT, CORE } do
 		for _, name in list do
 			keep[name] = true
@@ -73,21 +74,22 @@ local function build(): any
 			child:Destroy()
 		end
 	end
-	local arm = model:FindFirstChild(ARM_NAME)
-	local hands = arm and arm:FindFirstChild(HANDS_NAME)
+	local hands = model:FindFirstChild(HANDS_NAME)
 	local scythe = model:FindFirstChild(SCYTHE_NAME)
 	if not hands or not hands:IsA("BasePart") then
 		warn("[Mort] maillage des mains introuvable dans le modèle de la Mort : pas de mains en première personne")
 		model:Destroy()
 		return nil
 	end
-	-- manches du modèle retirées : elles couvriraient la moitié de l'écran (constaté) ; des manches d'ombre les
-	-- remplacent (Shared.DeathViewmodelPose.SLEEVE)
-	for _, child in arm:GetChildren() do
-		if child ~= hands and child:IsA("BasePart") then
-			child:Destroy()
-		end
-	end
+	-- Sur le personnage, le maillage des mains est à la racine et suit ses os (#101). Ici, il est rangé dans un Model à
+	-- part : un maillage skinné ne cherche ses os que dans son Model le plus proche, il reste donc rigide et chaque
+	-- clone se pose comme une pièce (gestes par os : #111). Les manches du modèle (à la racine, non gardées) sont
+	-- retirées plus haut : elles couvriraient la moitié de l'écran (constaté) ; des manches d'ombre les remplacent
+	-- (Shared.DeathViewmodelPose.SLEEVE).
+	local arm = Instance.new("Model")
+	arm.Name = ARM_NAME
+	hands.Parent = arm
+	arm.Parent = model
 
 	-- Cette méthode permet de relever les pièces nommées d'un groupe lorsque le viewmodel est construit.
 	local function collect(names: { string }): { BasePart }

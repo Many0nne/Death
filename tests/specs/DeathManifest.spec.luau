@@ -60,7 +60,7 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("la cape skinnée est la pièce Cloak du groupe Veil (Client.CloakAnimator)", function()
+		T.it("la cape skinnée est la pièce Cloak, posée à la racine du corps (Client.CloakAnimator)", function()
 			T.expectEqual(manifest.bones.skin, "Cloak")
 			T.expectEqual(manifest.parts.Cloak.group, "Veil")
 			T.expect(manifest.parts.Cloak.skinned, "Cloak doit être marquée skinned")
@@ -203,9 +203,12 @@ return function(T, Loader)
 			return out
 		end
 
-		-- Cette méthode permet de retrouver une pièce dans son groupe lorsque le groupe porte le même nom qu'elle
-		-- (Tatters/Tatters : une recherche récursive sur le nom renverrait le groupe).
-		local function findPart(name: string, spec: { group: string }): Instance?
+		-- Cette méthode permet de retrouver une pièce à sa place lorsqu'on la contrôle : à la racine du modèle pour une
+		-- pièce skinnée (#101), dans son groupe sinon (pas de recherche récursive : un nom peut être pris deux fois).
+		local function findPart(name: string, spec: { group: string, skinned: boolean? }): Instance?
+			if spec.skinned then
+				return model:FindFirstChild(name)
+			end
 			local group = model:FindFirstChild(spec.group)
 			return group and group:FindFirstChild(name)
 		end
@@ -268,6 +271,43 @@ return function(T, Loader)
 				T.expect(welds[1] and welds[1].Part1 == part, name .. " : Part1 doit être la pièce")
 			end
 		end)
+
+		T.it(
+			"chaque pièce skinnée est à la racine, dans le même Model que ses os (sinon elle reste rigide, #101)",
+			function()
+				if not hasModel() then
+					return
+				end
+				local body = manifest.bones.body
+				for name, spec in manifest.parts do
+					if not spec.skinned then
+						continue
+					end
+					local part = model:FindFirstChild(name)
+					T.expect(
+						part and part:IsA("BasePart"),
+						name .. " : pièce skinnée absente de la racine (un groupe Model couperait ses os)"
+					)
+					if not part then
+						continue
+					end
+					local rootName = if body and table.find(body.skinned, name) then body.root else manifest.bones.root
+					-- un os, pas l'articulation LowerTorso.Root (Motor6D) qui porte le même nom
+					local bone = nil
+					for _, d in model:GetDescendants() do
+						if d:IsA("Bone") and d.Name == rootName then
+							bone = d
+							break
+						end
+					end
+					T.expect(bone, name .. " : os racine " .. rootName .. " absent du modèle")
+					T.expect(
+						bone and bone:FindFirstAncestorWhichIsA("Model") == model,
+						name .. " : os racine " .. rootName .. " dans un Model imbriqué"
+					)
+				end
+			end
+		)
 
 		T.it("castShadow du manifeste respecté par chaque pièce (CastShadow)", function()
 			if not hasModel() then

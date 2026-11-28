@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local A = require(Shared.MatchAttributes)
+local DeathWelds = require(Shared.DeathWelds)
 local Signal = require(Shared.Signal)
 
 local DebugBots = {}
@@ -50,6 +51,8 @@ local function deathMannequin(name: string): Model?
 		model:Destroy()
 		return nil
 	end
+	-- soudures des maillages skinnés perdues par `rojo serve` : reliées avant d'entrer en jeu (sinon ils tombent)
+	DeathWelds.repair(model)
 	model.Name = name
 	-- Non ancré, comme le corps d'un joueur Mort : le Humanoid le pose sur le sol (ancré, il flottait de 2,4 studs à
 	-- son apparition)

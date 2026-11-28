@@ -104,7 +104,7 @@ while finished == nil do
 end
 -- laisse partir la réponse au /done avant de fermer le serveur
 task.wait(1)
-handle.stop()
+handle:stop()
 
 if finished ~= "ok" then
 	print(string.format("Export interrompu dans Studio (%d fichier(s) écrit(s), aucun supprimé) : %s", count, finished))

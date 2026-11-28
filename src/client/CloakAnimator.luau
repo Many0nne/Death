@@ -28,8 +28,8 @@ type CloakState = { root: BasePart, cloak: BasePart, bones: { BoneState } }
 -- client réessaie à la frame suivante).
 local function collect(character: Model): CloakState?
 	local root = character:FindFirstChild("HumanoidRootPart")
-	local veil = character:FindFirstChild("Veil")
-	local cloak = veil and veil:FindFirstChild("Cloak")
+	-- pièce skinnée : à la racine du corps, comme ses os (tools/rbxm/remount.luau, #101)
+	local cloak = character:FindFirstChild("Cloak")
 	if not root or not root:IsA("BasePart") or not cloak or not cloak:IsA("BasePart") then
 		return nil
 	end
