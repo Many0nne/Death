@@ -82,7 +82,7 @@ local function build(): any
 		return nil
 	end
 	-- manches du modèle retirées : elles couvriraient la moitié de l'écran (constaté) ; des manches d'ombre les
-	-- remplacent (Shared.DeathViewmodelPose.SLEEVES)
+	-- remplacent (Shared.DeathViewmodelPose.SLEEVE)
 	for _, child in arm:GetChildren() do
 		if child ~= hands and child:IsA("BasePart") then
 			child:Destroy()
@@ -101,21 +101,23 @@ local function build(): any
 		return parts
 	end
 
-	-- Cette méthode permet de créer la manche d'ombre d'un bras lorsque le viewmodel est construit, posée au repos dans
-	-- le repère de la racine du modèle.
-	local function sleeve(side: string): BasePart
-		local frame, size = DeathViewmodelPose.sleeve(side)
-		local part = Instance.new("Part")
-		part.Name = "ShadowSleeve" .. side
-		part.Material = Enum.Material.Fabric
-		part.Color = SLEEVE_COLOR
-		part.Size = size
-		part.CFrame = rootFrame * frame
-		local mesh = Instance.new("SpecialMesh")
-		mesh.MeshType = Enum.MeshType.Sphere
-		mesh.Parent = part
-		part.Parent = model
-		return part
+	-- Cette méthode permet de créer les ellipsoïdes de la manche d'ombre d'un bras lorsque le viewmodel est construit :
+	-- le bout fondu (à demi transparent) puis les ellipsoïdes opaques, posés et dimensionnés à chaque image.
+	local function sleeve(side: string): { BasePart }
+		local parts = {}
+		for i = 0, DeathViewmodelPose.SLEEVE.count do
+			local part = Instance.new("Part")
+			part.Name = string.format("ShadowSleeve%s%d", side, i)
+			part.Material = Enum.Material.Fabric
+			part.Color = SLEEVE_COLOR
+			part.Size = Vector3.one * 0.2
+			part.Transparency = if i == 0 then DeathViewmodelPose.SLEEVE.cuff.transparency else 0
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = part
+			table.insert(parts, part)
+		end
+		return parts
 	end
 
 	local blade = {}
@@ -127,18 +129,22 @@ local function build(): any
 		end
 	end
 	-- Un clone du maillage des mains par main (Shared.DeathViewmodelPose : le maillage est rigide, chaque clone est
-	-- posé de sorte que son autre main reste hors du champ), chacun avec sa manche d'ombre. Les pièces du rig
-	-- (invisibles, gardées avec les os du maillage) suivent le clone droit.
+	-- posé de sorte que son autre main reste hors du champ). Les pièces du rig (invisibles, gardées avec les os du
+	-- maillage) suivent le clone droit.
 	local rightHands = hands:Clone()
 	rightHands.Name = HANDS_NAME .. "Right"
 	rightHands.Parent = arm
 	hands.Name = HANDS_NAME .. "Left"
-	local left = { hands, sleeve("left") }
-	local right = { rightHands, sleeve("right") }
+	local right = { rightHands }
 	for _, list in { LEFT, RIGHT, CORE } do
 		for _, part in collect(list) do
 			table.insert(right, part)
 		end
+	end
+	-- manches d'ombre : pièces libres, gauche puis droite (ordre de Shared.DeathViewmodelPose.sleeves, aplati)
+	local loose = sleeve("Left")
+	for _, part in sleeve("Right") do
+		table.insert(loose, part)
 	end
 	local rightHand = model:FindFirstChild("RightHand")
 	-- ancre : position de la pièce RightHand, orientation du corps (Shared.DeathViewmodelPose.ANCHOR)
@@ -149,10 +155,10 @@ local function build(): any
 				else DeathViewmodelPose.ANCHOR
 		)
 	return Viewmodel.new(model, {
-		left = { anchor = anchor, parts = left },
+		left = { anchor = anchor, parts = { hands } },
 		right = { anchor = anchor, parts = right },
 		scythe = { anchor = anchor, parts = blade },
-	})
+	}, loose)
 end
 
 -- Cette méthode permet de trouver la position de l'objet d'une invite lorsque la main se tend vers lui (pièce,
@@ -350,7 +356,13 @@ function DeathViewmodel.start()
 			poses[name] = CFrame.new(sway) * pose
 		end
 		shown = poses
-		viewmodel:render(cameraCFrame, poses :: any)
+		-- manches d'ombre : du poignet à l'épaule, fondus et balancés avec les mains
+		local sleeves = DeathViewmodelPose.sleeves(poses)
+		local loose = table.clone(sleeves.left)
+		for _, part in sleeves.right do
+			table.insert(loose, part)
+		end
+		viewmodel:render(cameraCFrame, poses :: any, loose)
 
 		local exposed = player:GetAttribute(LightAttributes.Exposed) == true
 		light = DeathLook.approach(

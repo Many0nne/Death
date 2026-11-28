@@ -118,15 +118,16 @@ local function makeHud(playerGui: Instance)
 	clock.Parent = glass
 	glass.Parent = gui
 
-	-- Haut gauche : rôle, puis une ligne par mortel
+	-- Haut gauche : rôle, puis une ligne par mortel (Shared.HudLayout : le viewmodel de la Mort la laisse dégagée)
+	local list = HudLayout.ROSTER
 	local roster = makePanel("Roster", gui)
-	roster.Position = UDim2.fromOffset(12, 10)
-	roster.Size = UDim2.fromOffset(250, 0)
-	local role = makeLine("Role", roster, 0, 18)
+	roster.Position = UDim2.fromOffset(list.x, list.y)
+	roster.Size = UDim2.fromOffset(list.width, 0)
+	local role = makeLine("Role", roster, 0, list.roleText)
 	role.Font = Enum.Font.GothamBold
 	local rows = {}
 	for i = 1, GameConfig.MORTALS_PER_MATCH do
-		rows[i] = makeLine("Mortal" .. i, roster, i)
+		rows[i] = makeLine("Mortal" .. i, roster, i, list.mortalText)
 	end
 
 	-- Bas droite : panneau du rôle (Shared.HudLayout : le viewmodel de la Mort le laisse dégagé)

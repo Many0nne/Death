@@ -4,6 +4,8 @@
 -- Un groupe mène des pièces, posées une à une à chaque image (workspace:BulkMoveTo), ancrées et inertes (ni collision,
 -- ni rayon, ni contact, ni ombre portée). Un maillage skinné y est rigide : ses os ne le déforment pas (constaté dans
 -- Studio, #74) ; il se pose comme une pièce.
+-- Des pièces libres (manches d'ombre de la Mort) peuvent s'y ajouter : posées et dimensionnées à chaque image en
+-- espace caméra, dans un modèle à part, hors du voile, avec leur propre transparence selon la lumière.
 local ViewmodelMotion =
 	require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("ViewmodelMotion"))
 
@@ -14,6 +16,9 @@ export type Group = {
 	anchor: CFrame, -- repère de l'ancre au repos (modèle d'origine) : la pose du groupe le mène
 	parts: { BasePart },
 }
+
+-- Pose d'une pièce libre (espace caméra) et sa taille
+export type Loose = { frame: CFrame, size: Vector3 }
 
 -- Cette méthode permet de retirer d'un modèle ce qui n'a pas sa place dans un viewmodel lorsqu'il est monté :
 -- Humanoid, scripts, soudures et articulations (les pièces sont placées une à une), sons.
@@ -32,9 +37,21 @@ local function strip(model: Model)
 	end
 end
 
+-- Cette méthode permet de rendre une pièce inerte lorsqu'elle entre dans un viewmodel : ancrée, sans collision, ni
+-- rayon, ni contact, ni ombre portée.
+local function inert(part: BasePart)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Massless = true
+end
+
 -- Cette méthode permet de monter un viewmodel lorsque son modèle est prêt (un clone dédié, qu'il garde) : pièces
--- relevées au repos et rendues inertes, voile (Highlight) posé, rien d'affiché avant `show`.
-function Viewmodel.new(model: Model, groups: { [string]: Group })
+-- relevées au repos et rendues inertes, voile (Highlight) posé, pièces libres (`loose`) rangées à part ; rien
+-- d'affiché avant `show`.
+function Viewmodel.new(model: Model, groups: { [string]: Group }, loose: { BasePart }?)
 	strip(model)
 	local self = setmetatable({}, Viewmodel)
 	self.model = model
@@ -44,12 +61,7 @@ function Viewmodel.new(model: Model, groups: { [string]: Group })
 	self.base = {} :: { [BasePart]: number }
 	for name, group in groups do
 		for _, part in group.parts do
-			part.Anchored = true
-			part.CanCollide = false
-			part.CanQuery = false
-			part.CanTouch = false
-			part.CastShadow = false
-			part.Massless = true
+			inert(part)
 			table.insert(self.parts, part)
 			table.insert(self.entries, { group = name, anchor = group.anchor, rest = part.CFrame })
 			if part.Transparency < 1 then
@@ -68,23 +80,36 @@ function Viewmodel.new(model: Model, groups: { [string]: Group })
 	highlight.Adornee = model
 	highlight.Parent = model
 	self.highlight = highlight
+	-- pièces libres : modèle à part (le voile ne les couvre pas)
+	self.loose = loose or {}
+	self.looseBase = {} :: { [BasePart]: number }
+	self.looseFrames = table.create(#self.loose)
+	self.looseModel = Instance.new("Model")
+	self.looseModel.Name = model.Name .. "Loose"
+	for _, part in self.loose do
+		inert(part)
+		self.looseBase[part] = part.Transparency
+		part.Parent = self.looseModel
+	end
 	self.shown = false
 	return self
 end
 
 -- Cette méthode permet d'afficher ou de cacher le viewmodel lorsque le joueur entre dans l'état qui le montre ou en
--- sort (le modèle quitte le monde quand il est caché : rien n'est dessiné ni déplacé).
+-- sort (les modèles quittent le monde quand il est caché : rien n'est dessiné ni déplacé).
 function Viewmodel:show(visible: boolean)
 	if self.shown == visible then
 		return
 	end
 	self.shown = visible
-	self.model.Parent = if visible then workspace.CurrentCamera else nil
+	local parent = if visible then workspace.CurrentCamera else nil
+	self.model.Parent = parent
+	self.looseModel.Parent = parent
 end
 
--- Cette méthode permet de placer les pièces lorsque l'image est rendue : chaque groupe suit sa pose (espace caméra) ;
--- un groupe sans pose garde la dernière.
-function Viewmodel:render(camera: CFrame, poses: { [string]: CFrame })
+-- Cette méthode permet de placer les pièces lorsque l'image est rendue : chaque groupe suit sa pose (espace caméra),
+-- un groupe sans pose garde la dernière ; chaque pièce libre prend sa pose et sa taille (`loose`, dans l'ordre).
+function Viewmodel:render(camera: CFrame, poses: { [string]: CFrame }, loose: { Loose }?)
 	if not self.shown then
 		return
 	end
@@ -97,17 +122,37 @@ function Viewmodel:render(camera: CFrame, poses: { [string]: CFrame })
 		end
 	end
 	workspace:BulkMoveTo(self.parts, self.frames, Enum.BulkMoveMode.FireCFrameChanged)
+	if loose and #self.loose > 0 then
+		for k, part in self.loose do
+			local spec = loose[k]
+			if spec then
+				self.looseFrames[k] = camera * spec.frame
+				-- taille changée seulement au-delà d'un centième de stud (la courbe de la manche bouge sans cesse)
+				if (part.Size - spec.size).Magnitude > 0.01 then
+					part.Size = spec.size
+				end
+			else
+				self.looseFrames[k] = part.CFrame
+			end
+		end
+		workspace:BulkMoveTo(self.loose, self.looseFrames, Enum.BulkMoveMode.FireCFrameChanged)
+	end
 end
 
 -- Cette méthode permet de régler l'aspect du viewmodel lorsque la lumière change : transparence ajoutée aux pièces
--- dessinées et transparence du voile noir (1 : pas de voile).
-function Viewmodel:setLook(transparency: number, fill: number)
-	if self.look == transparency * 1000 + fill then
+-- dessinées, transparence du voile noir (1 : pas de voile) et transparence ajoutée aux pièces libres.
+function Viewmodel:setLook(transparency: number, fill: number, looseTransparency: number?)
+	local extra = looseTransparency or transparency
+	local key = transparency * 1e6 + fill * 1e3 + extra
+	if self.look == key then
 		return
 	end
-	self.look = transparency * 1000 + fill
+	self.look = key
 	for part, base in self.base do
 		part.Transparency = base + (1 - base) * transparency
+	end
+	for part, base in self.looseBase do
+		part.Transparency = base + (1 - base) * extra
 	end
 	self.highlight.Enabled = fill < 1
 	self.highlight.FillTransparency = fill
@@ -116,6 +161,7 @@ end
 -- Cette méthode permet de détruire le viewmodel lorsqu'il ne servira plus (fin de rôle, client arrêté).
 function Viewmodel:destroy()
 	self.model:Destroy()
+	self.looseModel:Destroy()
 end
 
 return Viewmodel

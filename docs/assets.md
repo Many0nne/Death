@@ -169,25 +169,32 @@ groupes de pièces locales, ancrées et inertes, collées à la caméra par `wor
 pas ses os dans un clone (`Bone.Transform` sur `L_Hand`, `L_Forearm`... sans effet, pièces du rig soudées en un seul
 assemblage, `AnimationController` et `Animator` ajoutés, maillage désancré : il reste dans la pose du modèle, rigide
 avec sa pièce). Le maillage est donc **cloné deux fois**, un clone par main : chaque clone est posé de sorte que son
-autre main reste hors du champ (au-dessus du cadre pour le clone droit, sous le cadre pour le gauche ; contrôlé par
-les tests Lune, boîte de la main cachée échantillonnée finement), et les deux mains bougent chacune de leur côté. La
-faux, dans la main droite, tourne sur l'**axe de son manche** et y **glisse** (la main fermée reste sur le manche) :
-tenue par le bas au repos (glissement 3,24 studs), lame au-dessus du cadre, ramenée devant pour faucher et tirer.
-Cadrage au repos (tests Lune, capture de 1611 x 759) : rien dans le rectangle x > 0,70, y > 0,80 (panneau du rôle du
-HUD, `Shared.HudLayout`) dans aucun état, manche visible à x > 0,68, penché de 15 à 25 degrés vers la droite en haut,
-70 px de large au plus (0,34 stud, bagues et poignée), griffes gauches sous y 0,62 et manche d'ombre gauche qui entre
-par le bord bas. Le maillage s'arrête juste derrière les poignets (bout ouvert) : une **manche d'ombre** par bras
-(ellipsoïde couleur de la robe, 3,2 x 0,6 studs, du poignet vers le coude) le couvre ; les manches du modèle
-couvraient la moitié de l'écran (constaté). Dans l'ombre : voile noir (`Highlight`, remplissage 0,15) et transparence
-0,35 ; à la lumière : plein. Captures des états : attribut de debug `DebugViewmodel` sur le Player (Studio : `Rest`,
-`Reach`, `Blow:<âge>`, `Reap:<avancée>`, `Pull:<part>`) ; l'état affiché est l'attribut `State` du modèle
-`DeathViewmodel` sous la caméra. Armée et pendant la lutte, la lame est présentée de face (vue de chant, elle
-disparaît : constaté). Mesuré dans Studio (salon éclairé, 1611 x 759, différence de captures viewmodel affiché /
-caché) : 7,5 % de l'écran au repos, 0 % au centre ; 10,8 % main tendue. Après (#91, #74) : repos
-![](mort/vue-mort.jpg), regard en bas ![](mort/vue-mort-bas.jpg), en haut ![](mort/vue-mort-haut.jpg), pièce sombre
-![](mort/vue-mort-sombre.jpg), main tendue vers la bibliothèque (vraie invite) ![](mort/vue-mort-piege.jpg), souffle
-![](mort/vue-mort-souffle.jpg), fin du fauchage ![](mort/vue-mort-fauchage.jpg), lutte
-![](mort/vue-mort-traction.jpg).
+autre main reste hors du champ (derrière la caméra ou hors du cadre ; contrôlé par les tests Lune, boîte englobante de
+la main cachée échantillonnée finement), et les deux mains bougent chacune de leur côté. Pendant la lutte pour l'âme,
+les griffes gauches se referment sur le manche, au-dessus de la main droite (un troisième clone, main serrée en
+seconde prise, laissait toujours son autre main dans le champ : constaté par le calcul). La faux, dans la main droite,
+tourne sur l'**axe de son manche** et y **glisse** (la main fermée reste sur le manche) : tenue par son extrémité basse
+au repos (glissement 3,61 studs, talon 0,08 d'écran sous la prise), lame au-dessus du cadre, ramenée devant pour
+faucher et tirer. Les règles de cadrage (capture de 1611 x 759, tests Lune `tests/lib/ViewmodelFraming.luau`,
+partagées avec le script de calage des poses) : rien sur les panneaux du HUD (`Shared.HudLayout` : rectangle
+x > 0,70, y > 0,80 du panneau du rôle, à 0,005 près ; liste des mortels en haut à gauche, x < 0,22, y < 0,35 avec quatre
+mortels) dans aucun état ; au repos, centre libre, manche visible à x > 0,69, penché de 15 à 25 degrés vers la droite
+en haut, 66 px de large au plus, griffes gauches sous y 0,62, mains entre 1,6 et 3,2 studs de la caméra. Le maillage
+s'arrête juste derrière les poignets (bout ouvert) : une **manche d'ombre** par bras le couvre, chapelet de six
+ellipsoïdes couleur de la robe qui se chevauchent le long d'une courbe du poignet à l'épaule (sous le cadre) : elle
+suit d'abord l'avant-bras, puis file vers l'épaule ; rayon 0,075 stud au poignet, 0,13 à l'épaule ; un septième
+ellipsoïde à demi transparent (0,55) fond le bout sur le poignet. Au repos, la manche gauche entre par le bord bas
+(pente 47°, 0,056 d'écran d'épaisseur à l'entrée, 0,048 au poignet), la droite par le bord droit juste au-dessus du
+panneau du rôle (y 0,67, pente 38°, 0,063 et 0,049) : une entrée par le bas remettait l'autre main du clone droit
+dans le champ (constaté par le calcul). Les manches sont des pièces libres de `Client.Viewmodel`, hors du voile :
+dans l'ombre, transparence 0,6 (mains et faux : voile noir, `Highlight`, remplissage 0,15, transparence 0,35), jamais
+plus lisibles que la main ; à la lumière, pleines. Captures des états : attribut de debug `DebugViewmodel` sur le
+Player (Studio : `Rest`, `Reach`, `Blow:<âge>`, `Reap:<avancée>`, `Pull:<part>`) ; l'état affiché est l'attribut
+`State` du modèle `DeathViewmodel` sous la caméra. Armée, au bas du fauchage et pendant la lutte, la lame est
+présentée de face (vue de chant, elle disparaît : constaté). Après (#91, #74) : repos ![](mort/vue-mort.jpg), regard
+en bas ![](mort/vue-mort-bas.jpg), en haut ![](mort/vue-mort-haut.jpg), pièce sombre ![](mort/vue-mort-sombre.jpg),
+main tendue vers la bibliothèque ![](mort/vue-mort-piege.jpg), souffle ![](mort/vue-mort-souffle.jpg), bas du fauchage
+![](mort/vue-mort-fauchage.jpg), lutte ![](mort/vue-mort-traction.jpg).
 
 **Refaire le modèle** (aucune retouche à la main) :
 1. modifier `tools/blender/death_model.py` (ou le manifeste) ; si une base sculptée change (tête, torse, mains, faux),
