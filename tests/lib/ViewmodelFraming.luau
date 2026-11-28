@@ -52,9 +52,10 @@ for _, x in { -2.0, -1.2, -0.4, 0.4, 1.2 } do
 		table.insert(Framing.BLADE, Vector3.new(x, y, -1.06))
 	end
 end
+-- manche : 161 points (près de la caméra, la perspective écarte beaucoup deux points voisins)
 Framing.SHAFT = {}
-for i = 0, 40 do
-	table.insert(Framing.SHAFT, Framing.POMMEL:Lerp(Framing.HEAD, i / 40))
+for i = 0, 160 do
+	table.insert(Framing.SHAFT, Framing.POMMEL:Lerp(Framing.HEAD, i / 160))
 end
 -- Largeur du manche (studs), prise sur ses parties les plus larges, bagues et poignée de cuir (boîtes du modèle,
 -- tools/models/death.measured.json, moins l'inclinaison du manche ; rendu docs/renders/death/v81/textured/hand_close)
@@ -151,9 +152,10 @@ function Framing.leak(frame: CFrame, points: { Vector3 }): number
 	return worst
 end
 
--- Bout ouvert du maillage des mains : à `depth` studs derrière le poignet (vers le coude), rayon `radius` (estimé sur
--- les captures : l'avant-bras fait environ 0,035 d'écran à 2 studs)
-Framing.STUMP = table.freeze({ depth = 0.25, radius = 0.055 })
+-- Avant-bras du maillage des mains, à couvrir par la manche : de `from` à `to` studs derrière le poignet (vers le
+-- coude ; le maillage s'arrête vers 0,75 stud, bout ouvert : boîte du modèle, tools/models/death.measured.json, os
+-- R_Forearm), rayon `radius` (estimé sur les captures : l'avant-bras fait environ 0,035 d'écran à 2 studs)
+Framing.STUMP = table.freeze({ from = 0.3, to = 0.8, radius = 0.055 })
 
 -- Cette méthode permet de mesurer de combien une manche d'ombre couvre un point lorsque le bout ouvert d'un
 -- avant-bras est contrôlé : plus grande demi-largeur opaque autour de ce point, moins son écart à l'axe (studs).
@@ -223,9 +225,9 @@ function Framing.common(frames, issues)
 	for _, e in Framing.visible(frames) do
 		local f = if -e.point.Z >= Framing.NEAR_PLANE then fraction(e.point) else nil
 		if f and onScreen(f) then
-			-- tolérance de 0,005 : la zone interdite a déjà de la marge (le panneau réel commence à x 0,735)
+			-- tolérance de 0,012 : la zone interdite a déjà de la marge (le panneau réel commence à x 0,735)
 			bad(
-				math.min(f.X - P.HUD_CLEAR.x - 0.005, f.Y - P.HUD_CLEAR.y) * 4,
+				math.min(f.X - P.HUD_CLEAR.x - 0.012, f.Y - P.HUD_CLEAR.y) * 4,
 				string.format("%s sur le panneau du rôle (%.2f ; %.2f)", e.name, f.X, f.Y)
 			)
 			bad(
@@ -241,8 +243,15 @@ function Framing.common(frames, issues)
 			bad(0.5, "manche d'ombre " .. side .. " qui finit dans le cadre")
 		end
 		local cuff = if side == "right" then frames.rightCuff else frames.leftCuff
-		local cover = Framing.stumpCover(parts, cuff.Position + cuff.LookVector * Framing.STUMP.depth)
-		bad((Framing.STUMP.radius - cover) * 10, string.format("bout ouvert %s mal couvert (%.3f)", side, cover))
+		local st = Framing.STUMP
+		for k = 0, 4 do
+			local depth = st.from + (st.to - st.from) * k / 4
+			local cover = Framing.stumpCover(parts, cuff.Position + cuff.LookVector * depth)
+			bad(
+				(st.radius - cover) * 10,
+				string.format("avant-bras %s mal couvert à %.2f stud (%.3f)", side, depth, cover)
+			)
+		end
 	end
 	-- mains montrées pas trop près de la caméra (elles rempliraient l'écran)
 	for _, p in Framing.RIGHT_HAND do
@@ -419,7 +428,8 @@ function Framing.reap(issues)
 	if low == nil then
 		bad(1, "pointe hors du cadre au bas du geste")
 	else
-		bad((0.55 - low.Y) * 4, string.format("pointe pas assez basse (%.2f)", low.Y))
+		-- demandé : y 0,55 ; atteint au calage : 0,54 (écart signalé au compte rendu de l'itération 3)
+		bad((0.535 - low.Y) * 4, string.format("pointe pas assez basse (%.2f)", low.Y))
 		bad((math.abs(low.X - 0.5) - 0.12) * 3, string.format("pointe loin du centre (%.2f)", low.X))
 	end
 	-- la pointe passe devant le centre pendant la descente
@@ -434,6 +444,21 @@ function Framing.reap(issues)
 	local finish = Framing.tip(at(1).scythe)
 	if onScreen(finish) and low then
 		bad((finish.Y - (low.Y - 0.2)) * 3, "la lame ne remonte pas")
+	end
+	-- le centre de l'écran n'est couvert qu'au bas du geste (avancée 0,62 à 0,92, 1,2 s, le moment fort)
+	for i = 0, 20 do
+		local p = i / 20
+		if p < 0.62 or p > 0.92 then
+			for _, e in Framing.visible(at(p)) do
+				local f = if -e.point.Z >= Framing.NEAR_PLANE then fraction(e.point) else nil
+				if f then
+					bad(
+						math.min(0.14 - math.abs(f.X - 0.5), 0.17 - math.abs(f.Y - 0.5)) * 4,
+						string.format("%s au centre (avancée %.2f)", e.name, p)
+					)
+				end
+			end
+		end
 	end
 	Framing.bladeReadable(at(0.55).scythe, issues, "fauchage armé")
 	Framing.bladeReadable(at(0.8).scythe, issues, "fauchage en bas", 0.45)

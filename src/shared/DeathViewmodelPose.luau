@@ -65,18 +65,19 @@ DeathViewmodelPose.SLEEVES = table.freeze({
 	right = {
 		wrist = Vector3.new(1.14, 0.4, -0.88),
 		direction = Vector3.new(0.09, 0.6, 1.2).Unit,
-		shoulder = Vector3.new(3.823, -1.75, -1.273),
+		shoulder = Vector3.new(3.6, -2.2, -1.273),
 	},
 })
--- Manche d'ombre : chapelet d'ellipsoïdes noirs (la couleur de la robe) qui se chevauchent le long d'une courbe du
--- poignet à l'épaule : elle suit d'abord l'avant-bras (elle couvre le bout ouvert du maillage), puis file vers
--- l'épaule. Fine au poignet, plus large vers l'épaule ; les creux entre deux ellipsoïdes font des plis, pas un contour
+-- Manche d'ombre : chapelet d'ellipsoïdes noirs (la couleur de la robe) qui se chevauchent le long d'un tracé du
+-- poignet à l'épaule : droit le long de l'avant-bras (le maillage des mains en garde 0,75 stud derrière le poignet, bout
+-- ouvert : la manche le couvre), puis en courbe vers l'épaule. Fine au poignet, plus large vers l'épaule ; les creux entre deux ellipsoïdes font des plis, pas un contour
 -- d'ellipse net. Au poignet, un ellipsoïde à demi transparent fond le bout de la manche sur la main.
 DeathViewmodelPose.SLEEVE = table.freeze({
-	count = 6, -- ellipsoïdes opaques
+	count = 7, -- ellipsoïdes opaques
 	wrist = 0.075, -- studs, rayon au poignet
 	shoulder = 0.13, -- studs, rayon à l'épaule
-	bend = 0.8, -- studs : la manche suit l'avant-bras sur cette longueur, puis s'infléchit vers l'épaule
+	forearm = 0.85, -- studs : tronçon droit le long de l'avant-bras, depuis le poignet
+	bend = 0.5, -- studs : départ de la courbe dans le prolongement de l'avant-bras, puis vers l'épaule
 	stretch = 2.2, -- longueur d'un ellipsoïde / écart entre deux centres (chevauchement)
 	cuff = { at = 0.06, length = 0.42, scale = 1.15, transparency = 0.55 }, -- bout fondu (studs depuis le poignet)
 })
@@ -127,27 +128,27 @@ DeathViewmodelPose.REAP_KEYS = table.freeze({
 	{ at = 0, frame = REST.right, value = REST.twist, slide = REST.slide },
 	{
 		at = 0.3,
-		frame = CFrame.new(3.2062, 0.1689, -2.7926) * CFrame.fromEulerAnglesYXZ(0.8570, 0.2884, -1.6320),
-		value = 4.3311,
-		slide = 3.5107,
+		frame = CFrame.new(3.4681, 0.2853, -2.4553) * CFrame.fromEulerAnglesYXZ(0.8439, 0.2676, -1.8838),
+		value = 4.2061,
+		slide = 3.6000,
 	},
 	{
 		at = 0.55,
-		frame = CFrame.new(2.3586, 0.9321, -2.3860) * CFrame.fromEulerAnglesYXZ(0.7349, 1.5724, 0.0237),
-		value = -2.4441,
-		slide = -0.5043,
+		frame = CFrame.new(2.8614, 0.1652, -2.5095) * CFrame.fromEulerAnglesYXZ(0.6905, 1.5908, 0.2368),
+		value = -2.3243,
+		slide = -0.3891,
 	},
 	{
 		at = 0.8,
-		frame = CFrame.new(1.2877, 0.1048, -2.0282) * CFrame.fromEulerAnglesYXZ(0.0225, 1.2784, -0.5757),
-		value = -2.2289,
+		frame = CFrame.new(1.4473, 0.2027, -2.2729) * CFrame.fromEulerAnglesYXZ(-0.0053, 1.2001, -0.6027),
+		value = -2.1258,
 		slide = -1.5000,
 	},
 	{
 		at = 1,
-		frame = CFrame.new(2.3262, 0.8728, -1.9578) * CFrame.fromEulerAnglesYXZ(0.6686, 1.3295, -1.7159),
-		value = -0.7372,
-		slide = 0.3068,
+		frame = CFrame.new(2.2346, 1.2119, -1.6414) * CFrame.fromEulerAnglesYXZ(0.9466, 1.4980, -1.5909),
+		value = 0.3452,
+		slide = -0.8785,
 	},
 })
 DeathViewmodelPose.REAP_DIP = Vector3.new(-0.05, -0.12, 0.05)
@@ -235,56 +236,53 @@ end
 export type SleevePart = { frame: CFrame, size: Vector3, transparency: number }
 
 -- Cette méthode permet de calculer les ellipsoïdes d'une manche d'ombre (espace caméra) lorsque le viewmodel est
--- rendu : courbe du poignet (`cuff`) vers l'épaule (`shoulder`), d'abord le long de l'avant-bras ; le premier est le
--- bout fondu, les suivants (opaques) s'élargissent vers l'épaule.
+-- rendu : tracé du poignet (`cuff`) vers l'épaule (`shoulder`), droit le long de l'avant-bras puis en courbe ; le
+-- premier est le bout fondu, les suivants (opaques) s'élargissent vers l'épaule.
 function DeathViewmodelPose.sleeveParts(cuff: CFrame, shoulder: Vector3): { SleevePart }
 	local s = DeathViewmodelPose.SLEEVE
+	local look = cuff.LookVector
 	local p0 = cuff.Position
-	local p1 = p0 + cuff.LookVector * s.bend
-	-- Cette méthode permet de lire la courbe (Bézier quadratique) au paramètre t lorsqu'une manche est posée.
-	local function at(t: number): Vector3
+	local elbow = p0 + look * s.forearm
+	local control = elbow + look * s.bend
+	-- tracé : quelques points droits le long de l'avant-bras, puis la courbe (Bézier quadratique) jusqu'à l'épaule
+	local points = {}
+	for i = 0, 3 do
+		table.insert(points, p0 + look * (s.forearm * i / 4))
+	end
+	for i = 0, 20 do
+		local t = i / 20
 		local u = 1 - t
-		return p0 * (u * u) + p1 * (2 * u * t) + shoulder * (t * t)
+		table.insert(points, elbow * (u * u) + control * (2 * u * t) + shoulder * (t * t))
 	end
-	-- Cette méthode permet de lire la tangente de la courbe au paramètre t lorsqu'un ellipsoïde est orienté.
-	local function tangent(t: number): Vector3
-		local d = (p1 - p0) * (2 * (1 - t)) + (shoulder - p1) * (2 * t)
-		return if d.Magnitude > 1e-6 then d else cuff.LookVector
-	end
-	-- longueur de la courbe, relevée en 24 pas, pour placer les ellipsoïdes à intervalles réguliers
-	local STEPS = 24
 	local lengths = { 0 }
-	local prev = p0
-	for i = 1, STEPS do
-		local q = at(i / STEPS)
-		lengths[i + 1] = lengths[i] + (q - prev).Magnitude
-		prev = q
+	for i = 2, #points do
+		lengths[i] = lengths[i - 1] + (points[i] - points[i - 1]).Magnitude
 	end
-	local total = lengths[STEPS + 1]
-	-- Cette méthode permet de retrouver le paramètre de la courbe à une distance du poignet lorsqu'un ellipsoïde est
-	-- placé.
-	local function paramAt(d: number): number
-		if d <= 0 then
-			return 0
-		end
-		for i = 1, STEPS do
-			if lengths[i + 1] >= d then
-				local span = lengths[i + 1] - lengths[i]
-				return (i - 1 + (if span > 0 then (d - lengths[i]) / span else 0)) / STEPS
+	local total = lengths[#points]
+	-- Cette méthode permet de lire le tracé à une distance du poignet lorsqu'un ellipsoïde est placé : point et
+	-- direction locale.
+	local function along(d: number): (Vector3, Vector3)
+		for i = 2, #points do
+			if lengths[i] >= d or i == #points then
+				local span = lengths[i] - lengths[i - 1]
+				local k = if span > 0 then math.clamp((d - lengths[i - 1]) / span, 0, 1) else 0
+				local dir = points[i] - points[i - 1]
+				return points[i - 1]:Lerp(points[i], k), if dir.Magnitude > 1e-6 then dir else look
 			end
 		end
-		return 1
+		return p0, look
 	end
 	local parts = {}
 	-- Cette méthode permet d'ajouter un ellipsoïde à la manche lorsqu'il est placé à une distance du poignet.
 	local function add(d: number, length: number, radius: number, transparency: number)
-		local t = paramAt(d)
+		local at, dir = along(d)
 		table.insert(parts, {
-			frame = ViewmodelMotion.aim(at(t), tangent(t)),
+			frame = ViewmodelMotion.aim(at, dir),
 			size = Vector3.new(radius * 2, radius * 2, length),
 			transparency = transparency,
 		})
 	end
+	-- Cette méthode permet de donner le rayon de la manche à une distance du poignet lorsqu'un ellipsoïde est placé.
 	local function radiusAt(d: number): number
 		return s.wrist + (s.shoulder - s.wrist) * math.clamp(d / math.max(total, 1e-6), 0, 1)
 	end
