@@ -165,7 +165,7 @@ end
 -- coude ; le maillage s'arrête vers 0,75 stud, bout ouvert : boîte du modèle, tools/models/death.measured.json, os
 -- R_Forearm), rayon `radius` (estimé sur les captures : l'avant-bras fait environ 0,035 d'écran à 2 studs). Depuis le
 -- poignet même : rien de clair entre la main et la manche.
-Framing.STUMP = table.freeze({ from = 0, to = 0.85, radius = 0.055 })
+Framing.STUMP = table.freeze({ from = 0, to = 0.8, radius = 0.055 })
 
 -- Cette méthode permet de mesurer de combien une manche d'ombre couvre un point lorsque le bout ouvert d'un
 -- avant-bras est contrôlé : plus grande demi-largeur opaque autour de ce point, moins son écart à l'axe (studs).

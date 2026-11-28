@@ -113,6 +113,14 @@ return function(T, Loader)
 		end)
 	end)
 
+	-- Cette méthode permet de savoir si un point est dans un ellipsoïde de manche lorsque son raccord à l'épaule est
+	-- contrôlé.
+	local function inside(part, point: Vector3): boolean
+		local l = part.frame:PointToObjectSpace(point)
+		local r = part.size / 2
+		return (l.X / r.X) ^ 2 + (l.Y / r.Y) ^ 2 + (l.Z / r.Z) ^ 2 <= 1
+	end
+
 	T.describe("DeathViewmodelPose : manches d'ombre", function()
 		local cuff = P.cuff(P.REST.right, "right")
 		local shoulder = P.SLEEVES.right.shoulder
@@ -141,7 +149,7 @@ return function(T, Loader)
 		T.it("part du poignet le long de l'avant-bras et finit à l'épaule", function()
 			T.expect((parts[1].frame.Position - cuff.Position).Magnitude < 0.1, "bout loin du poignet")
 			T.expect(parts[2].frame.LookVector:Dot(cuff.LookVector) > 0.7, "manche qui ne suit pas l'avant-bras")
-			T.expect((parts[#parts].frame.Position - shoulder).Magnitude < 0.05, "manche qui n'atteint pas l'épaule")
+			T.expect(inside(parts[#parts], shoulder), "manche qui n'atteint pas l'épaule")
 		end)
 		T.it("s'élargit du poignet à l'épaule, et les ellipsoïdes se chevauchent", function()
 			for i = 3, #parts do
@@ -153,8 +161,7 @@ return function(T, Loader)
 		T.it("suit la main tendue depuis la même épaule", function()
 			local f = P.frames(State.Reach, { t = 0, moving = 0, target = Vector3.new(0, 0, -1) })
 			local sleeves = P.sleeves(f)
-			local last = sleeves.left[#sleeves.left].frame.Position
-			T.expect((last - P.SLEEVES.left.shoulder).Magnitude < 0.05, "épaule déplacée")
+			T.expect(inside(sleeves.left[#sleeves.left], P.SLEEVES.left.shoulder), "épaule déplacée")
 			T.expect((sleeves.left[1].frame.Position - f.leftCuff.Position).Magnitude < 0.1, "manche détachée")
 		end)
 		T.it("suit la main gauche sur le manche pendant la lutte", function()

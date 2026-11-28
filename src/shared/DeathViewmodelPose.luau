@@ -290,9 +290,18 @@ function DeathViewmodelPose.sleeveParts(cuff: CFrame, shoulder: Vector3): { Slee
 		return p0, look
 	end
 	local parts = {}
-	-- Cette méthode permet d'ajouter un ellipsoïde à la manche lorsqu'il est placé à une distance du poignet.
-	local function add(d: number, length: number, radius: number, transparency: number)
+	-- Cette méthode permet d'ajouter un ellipsoïde à la manche lorsqu'il est placé à une distance du poignet : posé sur
+	-- la corde entre ses deux bouts sur le tracé (`chord`), il ne déborde pas à l'extérieur d'une courbe (un ellipsoïde
+	-- droit, tangent en son centre, y faisait un ergot : constaté au fauchage) ; sinon tangent en son centre.
+	local function add(d: number, length: number, radius: number, transparency: number, chord: boolean?)
 		local at, dir = along(d)
+		if chord then
+			local a = along(math.max(d - length / 2, 0))
+			local b = along(math.min(d + length / 2, total))
+			if (b - a).Magnitude > 1e-3 then
+				at, dir = (a + b) / 2, b - a
+			end
+		end
 		table.insert(parts, {
 			frame = ViewmodelMotion.aim(at, dir),
 			size = Vector3.new(radius * 2, radius * 2, length),
@@ -307,7 +316,8 @@ function DeathViewmodelPose.sleeveParts(cuff: CFrame, shoulder: Vector3): { Slee
 	local half = s.stretch * total / (2 * s.count)
 	for i = 1, s.count do
 		local d = half + (i - 1) * (total - half) / (s.count - 1)
-		add(d, half * 2, radiusAt(d), 0)
+		-- le long de l'avant-bras (tronçon droit), tangent : il couvre le bout ouvert du maillage ; au-delà, sur la corde
+		add(d, half * 2, radiusAt(d), 0, d - half > s.forearm)
 	end
 	return parts
 end
