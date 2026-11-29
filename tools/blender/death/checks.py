@@ -30,6 +30,8 @@ MAX_INFLUENCES = 4
 THUMB_DORSAL_MIN = -0.3
 # épaisseur minimale de peau sur les os, main canonique (stud) : en deçà, un os perce la peau
 SHELL_MIN = 0.0005
+# enfoncement toléré d'une griffe de la main qui serre dans le cuir (stud, #115 : griffes allongées)
+CLAW_SINK_MAX = 0.001
 
 
 def thumb_errors(grip_report):
@@ -47,6 +49,13 @@ def thumb_errors(grip_report):
     if not on_top:
         errors.append("pouce qui ne se referme pas par-dessus l'index ou le majeur (côté dos)")
     return errors
+
+
+def claw_errors(claw_report):
+    """Cette méthode permet de vérifier qu'aucune griffe de la main qui serre n'entre dans le cuir du manche (écart
+    minimal de ses sommets au cuir, mesuré par anatomy.build_hands) ; renvoie les erreurs."""
+    inside = {k: c["grip_gap"] for k, c in claw_report.items() if c.get("grip_gap", 1.0) < -CLAW_SINK_MAX}
+    return [f"griffe(s) dans le cuir du manche : {inside}"] if inside else []
 
 
 def grip_contact():
@@ -162,6 +171,7 @@ def run():
             errors.append(f"{d} enroulé de {wrap}° autour du manche (> {hand.GRIP_WRAP_MAX}°)")
     errors += thumb_errors(hand.GRIP_REPORT)
     report["claws"] = dict(anatomy.CLAW_REPORT)
+    errors += claw_errors(anatomy.CLAW_REPORT)
     report["hands_shell"] = dict(anatomy.SHELL)
     for side, sh in anatomy.SHELL.items():
         if sh["min"] < SHELL_MIN:

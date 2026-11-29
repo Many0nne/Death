@@ -156,6 +156,15 @@ def set_detail_mask(ob, value):
         d.value = value
 
 
+def set_point_attr(ob, name, values):
+    """Cette méthode permet de poser un attribut de sommet (réel) lu par la matière de cuisson : `relief` des os
+    (-1 creux, +1 crête) et `cavity_w` (part des creux fins de la version détaillée) sur la peau des mains ; absent
+    ailleurs (torse, ongles), il vaut 0 et la matière reste celle d'avant."""
+    attr = ob.data.attributes.new(name, "FLOAT", "POINT")
+    for d, x in zip(attr.data, values):
+        d.value = float(x)
+
+
 def set_bake_co(ob, cos):
     """Cette méthode permet de garder sur les sommets d'une pièce leur place dans la pose de cuisson (attribut
     `bake_co`), lue par bake_pose."""
@@ -250,6 +259,8 @@ def build_hands():
         FLIPPED[p + "pose"] = h.flipped_faces(verts)
         organic.set_zone(ob, 0)
         set_detail_mask(ob, 1.0)
+        set_point_attr(ob, "relief", h.relief)
+        set_point_attr(ob, "cavity_w", [1.0] * len(verts))
         ob.data.materials.append(flesh)
         parts.append(ob)
         bones += [(p + "UpperArm", sh, el, "Spine"), (p + "Forearm", el, wr, p + "UpperArm"),
@@ -287,6 +298,8 @@ def build_hands():
             CLAW_REPORT[p + d] = {"free": round(info["free"], 3), "width": round(info["width"], 4),
                                   "height": round(info["height"], 4), "root": round(info["root"], 2),
                                   "distal": round((h.joint_world(f"{d}3", "tail") - h.joint_world(f"{d}3")).length, 3)}
+            if side > 0:  # main sur le manche : la griffe ne doit pas entrer dans le cuir (checks.py)
+                CLAW_REPORT[p + d]["grip_gap"] = round(min(grip().gap(v.co) for v in claw.data.vertices), 4)
             claws[d] = (claw, tip, fd, up, info)
             parts.append(claw)
         # pose de cuisson : main ouverte (doigts dans le prolongement de la base MakeHuman), même poignet ; la

@@ -486,6 +486,43 @@ def shrink(hand, skel, normals):
             "fit_error": round(skel.fit_error, 4), "untangled": relaxed}
 
 
+# Relief osseux porté par la texture (#115, itération 2) : la forme seule se perdait dans la couleur cuite. Par sommet,
+# un relief signé (-1 creux, +1 crête) qui mêle deux lectures :
+# - os sous la peau : peau à moins de RELIEF_THIN de son épaisseur sur l'os (crête : jointure, métacarpien, styloïde,
+#   tendon), peau tendue au-delà de RELIEF_SPAN au-dessus des os (creux : entre les métacarpiens, entre les phalanges) ;
+# - courbure : écart le long de la normale entre la peau et sa version lissée sur RELIEF_SCALE passes de voisins.
+RELIEF_THIN = 0.0012
+RELIEF_SPAN = 0.009
+RELIEF_SCALE = 6
+RELIEF_MIX = (0.45, 0.55)  # part de l'os, part de la courbure
+# centrage : passes de voisins de la moyenne locale retranchée, part du relief brut gardée
+RELIEF_CENTRE = 10
+RELIEF_ABS = 0.15
+
+
+def relief(hand, skel):
+    """Cette méthode permet de mesurer, sur la peau canonique tendue, le relief des os (crêtes claires, creux sombres
+    une fois cuits dans la couleur) lorsque la forme seule ne se lit pas dans le rendu texturé ; renvoie un tableau
+    par sommet dans [-1, 1]."""
+    p = np.array([list(v) for v in hand.verts])
+    normals = np.array([list(n) for n in hand._normals()])
+    nbr = neighbours(len(p), hand.faces)
+    skin, _keep = zones(hand, hand.verts, hand._normals())
+    over = skel.sdf(p) - skin
+    k = np.clip((over - RELIEF_THIN) / (RELIEF_SPAN - RELIEF_THIN), 0.0, 1.0)
+    bone = 1.0 - 2.0 * k * k * (3 - 2 * k)
+    conv = ((p - smooth_field(p, nbr, RELIEF_SCALE)) * normals).sum(1)
+    scale = max(float(np.percentile(np.abs(conv), 90)), 1e-6)
+    curv = np.clip(conv / scale, -1.0, 1.0)
+    raw = RELIEF_MIX[0] * bone + RELIEF_MIX[1] * curv
+    # la peau est fine presque partout : sans centrage, tout se lisait en crête (médiane +0,6, carte pâle et plate,
+    # mesuré) ; le relief se lit par rapport aux voisins (têtes d'os plus claires que le fût, sillons plus sombres)
+    local = raw - smooth_field(raw, nbr, RELIEF_CENTRE)
+    local /= max(float(np.percentile(np.abs(local), 90)), 1e-6)
+    out = (1 - RELIEF_ABS) * local + RELIEF_ABS * raw
+    return np.clip(smooth_field(out, nbr, 1), -1.0, 1.0)
+
+
 def face_normals(p, faces):
     """Cette méthode permet de donner la normale (non normée) de chaque face."""
     out = np.zeros((len(faces), 3))

@@ -409,6 +409,28 @@ return function(T, Loader)
 			T.expect(onTop, "le pouce ne se pose pas sur le dos de l'index ou du majeur")
 		end)
 
+		T.it("ongles allongés en griffe, hors du cuir du manche (#115, itération 2)", function()
+			-- ongle anatomique prolongé en griffe : partie libre de 0,09 à 0,12 stud (deux cassés court, sous 0,05) ;
+			-- aucune griffe de la main qui serre n'entre dans le cuir de plus de 0,001 stud
+			local claws = measured.checks.claws
+			T.expect(claws ~= nil, "ongles non mesurés")
+			local long, broken = 0, 0
+			for name, c in claws do
+				if c.free >= 0.09 and c.free <= 0.12 then
+					long += 1
+				elseif c.free < 0.05 then
+					broken += 1
+				else
+					T.expect(false, string.format("%s : partie libre de %.3f stud", name, c.free))
+				end
+				if string.sub(name, 1, 2) == "R_" then
+					T.expect(c.grip_gap ~= nil, name .. " : écart au cuir non mesuré")
+					T.expect(c.grip_gap >= -0.001, string.format("%s dans le cuir : %.4f stud", name, c.grip_gap or 0))
+				end
+			end
+			T.expect(long >= 8 and broken <= 2, string.format("%d griffes longues, %d cassées", long, broken))
+		end)
+
 		T.it("chaque pièce cuite a toutes ses images dans sa SurfaceAppearance", function()
 			for name, part in manifest.parts do
 				local bake = part.bake

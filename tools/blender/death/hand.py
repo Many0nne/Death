@@ -250,6 +250,8 @@ class Hand:
         # lit et replis des ongles, puis arbre de recherche de la peau canonique (pose des ongles)
         nail_folds(self, BVHTree.FromPolygons(self.verts, self.faces))
         self.bvh = BVHTree.FromPolygons(self.verts, self.faces)
+        # relief des os, cuit dans la couleur (crêtes claires, creux sombres) : attribut `relief` de la pièce
+        self.relief = skeleton.relief(self, self.skeleton)
         self.reshape_flips = sum(1 for f in self.faces if _normal([before[i] for i in f]).dot(
             _normal([self.verts[i] for i in f])) < 0)
 
@@ -395,7 +397,7 @@ GRIP_PALM_GAP = 0.035
 GRIP_RISE = -0.2
 # pente des doigts le long du manche (produit scalaire avec l axe) : doigts pas en rangée parfaite, l index monte et
 # l auriculaire descend
-GRIP_SLOPE = {"Index": 0.22, "Middle": 0.05, "Ring": -0.1, "Pinky": -0.24}
+GRIP_SLOPE = {"Index": 0.26, "Middle": 0.06, "Ring": -0.18, "Pinky": -0.36}
 
 
 def bisect(fn, lo, hi, iters=24):
@@ -480,10 +482,29 @@ GRIP_ANGLE_COST = 0.0006
 # contact d'un coussinet : écart au cuir toléré (stud) et enfoncement toléré (stud)
 GRIP_CONTACT_TOL = 0.005
 GRIP_SINK_OK = 0.01
-# flexion du bout (DIP) par doigt : l'auriculaire plus serré, l'index plus ouvert ; le bout du doigt dépasse en crochet
-GRIP_DIP = {"Index": 48.0, "Middle": 22.0, "Ring": 38.0, "Pinky": 46.0}
+# flexion du bout (DIP) : cherchée avec la base et le milieu (#115, itération 2) pour poser le bout du doigt sur le
+# cuir, dans ces bornes (degrés) ; la griffe recourbée reste au-dessus du cuir d'au moins GRIP_CLAW_CLEAR (stud)
+GRIP_DIP_RANGE = (10.0, 65.0)
+# au-delà, la peau du bout du doigt se replie (faces retournées à 85°, constaté) : pénalité forte (par degré)
+GRIP_DIP_HARD = 0.01
+GRIP_CLAW_CLEAR = 0.003
+# la griffe se couche sur le cuir (pointe à moins de GRIP_CLAW_REST, stud) au lieu de pointer dans le vide comme un
+# piquant ajouté ; poids de cet écart
+GRIP_CLAW_REST = 0.012
+GRIP_CLAW_WEIGHT = 0.15
+# poids du contact du bout du doigt face à celui de la base et du milieu (il se pose, il n'appuie pas)
+GRIP_TIP_WEIGHT = 0.3
+# jeu toléré sur le coussinet de la base et du milieu avant une pénalité forte (stud)
+GRIP_PAD_SLACK = 0.0005
+# départs de la descente qui affine la flexion d'un doigt (les meilleurs de la grille)
+GRIP_STARTS = 8
 # enroulement maximal d'un doigt autour de l'axe du manche (degrés, de la jointure de base au bout du doigt)
 GRIP_WRAP_MAX = 220.0
+# prise en cascade (#115, itération 2 : quatre anneaux pareils se lisaient comme des ressorts) : enroulement maximal
+# décroissant de l'index à l'auriculaire (degrés), préféré (poids par degré au-delà) sans passer avant le contact des
+# coussinets
+GRIP_WRAP_BY_FINGER = {"Index": 219.0, "Middle": 208.0, "Ring": 196.0, "Pinky": 172.0}
+GRIP_CASCADE_COST = 0.0015
 # enroulement minimal (degrés) : sans lui, l'auriculaire, court et bas dans la paume, se repliait sous la paume au
 # lieu de faire le tour du manche (constaté)
 GRIP_WRAP_MIN = 150.0
@@ -501,6 +522,8 @@ THUMB_STARTS = 6
 # rotation du métacarpien du pouce au-delà de laquelle la pose est pénalisée (degrés) : la chair de l'éminence
 # thénar suit le métacarpien
 THUMB_CMC_MAX = 55.0
+# extension maximale des phalanges du pouce vers le dos (degrés, négatif)
+THUMB_HYPEREXT = -10.0
 
 
 def flex_axis(hand, name):
@@ -539,12 +562,12 @@ def contact_angle(gap_at, lo, hi, step=2.0):
     return hi, False
 
 
-def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=GRIP_FLEX_RANGE):
+def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=GRIP_FLEX_RANGE, claw=None):
     """Cette méthode permet d'enrouler un doigt long sur le manche, angles nets aux jointures (phalanges droites) : le
-    doigt est tourné à sa base (pente GRIP_SLOPE), puis la flexion de la base et du milieu est cherchée ensemble (grille
-    puis affinage) pour que les coussinets des deux phalanges appuient sur le cuir, angles dans `bounds` autant que le
-    contact le permet, enroulement sous GRIP_WRAP_MAX ; le bout plie de GRIP_DIP sans toucher ; renvoie (angles en
-    degrés, contact atteint)."""
+    doigt est tourné à sa base (pente GRIP_SLOPE), puis la flexion de la base, du milieu et du bout est cherchée
+    ensemble (grille puis affinage) pour que les coussinets des trois phalanges appuient sur le cuir (bout du doigt
+    posé), angles dans `bounds` autant que le contact le permet, enroulement sous GRIP_WRAP_BY_FINGER (cascade), griffe
+    (points canoniques `claw`) hors du cuir ; renvoie (angles en degrés, contact atteint)."""
     names = [f"{d}{k}" for k in (1, 2, 3)]
     for n in names:
         local.pop(n, None)
@@ -559,13 +582,15 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=GRIP_FLEX_
 
     base = rotation(zw, bisect(slope, -1.2, 1.2)) if slope(-1.2) * slope(1.2) < 0 else Matrix.Identity(3)
     ids = [hand.owned({n}) for n in names]
+    wrap_max = GRIP_WRAP_BY_FINGER.get(d, GRIP_WRAP_MAX)
+    claw = claw or []
 
-    def apply(mcp, pip):
-        """Cette méthode permet de plier le doigt de `mcp` et `pip` degrés (bout de GRIP_DIP)."""
+    def apply(mcp, pip, dip):
+        """Cette méthode permet de plier le doigt de `mcp`, `pip` et `dip` degrés."""
         local[names[0]] = base
         local.pop(names[1], None)
         local.pop(names[2], None)
-        for n, deg in zip(names, (mcp, pip, GRIP_DIP[d])):
+        for n, deg in zip(names, (mcp, pip, dip)):
             hand.fk(wrist, rot, forearm_dir, local)
             local[n] = rotation(flex_axis(hand, n), math.radians(deg)) @ local.get(n, Matrix.Identity(3))
         hand.fk(wrist, rot, forearm_dir, local)
@@ -574,34 +599,61 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=GRIP_FLEX_
         """Cette méthode permet de mesurer de combien un angle sort de ses bornes (degrés)."""
         return max(0.0, lo - x, x - hi)
 
-    def cost(mcp, pip):
-        """Cette méthode permet de noter une flexion : coussinets loin du cuir ou enfoncés, bout enfoncé, angles hors
-        bornes et enroulement au-delà de la limite pénalisés."""
-        apply(mcp, pip)
+    def claw_gap():
+        """Cette méthode permet de mesurer l'écart au cuir de la griffe posée (point le plus proche)."""
+        if not claw:
+            return 1.0
+        return min(grip.gap(hand.world_point(q, {names[2]: 1.0})) for q in claw)
+
+    def cost(a):
+        """Cette méthode permet de noter une flexion : coussinets loin du cuir ou enfoncés, griffe dans le cuir, angles
+        hors bornes et enroulement au-delà de la limite du doigt pénalisés."""
+        mcp, pip, dip = a
+        apply(mcp, pip, dip)
         g1, g2, g3 = (min_gap(hand, grip, i) for i in ids)
         pts = [hand.joint_world(names[0]), hand.joint_world(names[1]), hand.joint_world(names[2]),
                hand.joint_world(names[2], "tail")]
-        c = abs(g1 - GRIP_TARGET) + abs(g2 - GRIP_TARGET) + 3 * max(0.0, -g3 - 0.002)
-        c += GRIP_ANGLE_COST * (outside(mcp, *bounds[0]) + outside(pip, *bounds[1]))
+        c = abs(g1 - GRIP_TARGET) + abs(g2 - GRIP_TARGET) + GRIP_TIP_WEIGHT * abs(g3 - GRIP_TARGET)
+        # la base et le milieu appuient d'abord (contrôle checks.grip_contact), la cascade et les bouts ensuite
+        c += 2 * (max(0.0, g1 - GRIP_TARGET - GRIP_PAD_SLACK) + max(0.0, g2 - GRIP_TARGET - GRIP_PAD_SLACK))
+        cg = claw_gap()
+        c += 3 * max(0.0, -g3 - 0.002) + 5 * max(0.0, GRIP_CLAW_CLEAR - cg)
+        c += GRIP_CLAW_WEIGHT * max(0.0, cg - GRIP_CLAW_REST)  # griffe couchée sur le cuir, pas pointée dans le vide
+        c += GRIP_ANGLE_COST * (outside(mcp, *bounds[0]) + outside(pip, *bounds[1]) + outside(dip, *GRIP_DIP_RANGE))
+        c += GRIP_DIP_HARD * max(0.0, dip - GRIP_DIP_RANGE[1])
         wrap = wrap_angle(grip, pts)
         c += 0.02 * max(0.0, wrap - GRIP_WRAP_MAX + 1.0) + 0.002 * max(0.0, GRIP_WRAP_MIN - wrap)
+        c += GRIP_CASCADE_COST * max(0.0, wrap - wrap_max)  # cascade : préférence, le contact passe avant
         return c
 
-    best = min(((cost(m, q), m, q) for m in range(-20, 91, 5) for q in range(20, 121, 5)), key=lambda r: r[0])
-    c, mcp, pip = best
-    step = 2.5
-    while step > 0.3:
-        moved = False
-        for dm, dq in ((step, 0), (-step, 0), (0, step), (0, -step)):
-            cq = cost(mcp + dm, pip + dq)
-            if cq < c:
-                c, mcp, pip, moved = cq, mcp + dm, pip + dq, True
-        if not moved:
-            step /= 2
-    apply(mcp, pip)
+    # grille, puis descente de coordonnées depuis les meilleurs départs (une seule restait dans un creux local : base
+    # du doigt décollée, constaté)
+    grid = ((m, q, r) for m in range(-20, 91, 10) for q in range(20, 121, 10) for r in range(10, 76, 13))
+    starts = sorted(((cost(g), g) for g in grid), key=lambda t: t[0])[:GRIP_STARTS]
+    best = None
+    for c, a in starts:
+        a = list(a)
+        step = 5.0
+        while step > 0.3:
+            moved = False
+            for k in range(3):
+                for sgn in (1, -1):
+                    b = list(a)
+                    b[k] += sgn * step
+                    cb = cost(b)
+                    if cb < c:
+                        c, a, moved = cb, b, True
+            if not moved:
+                step /= 2
+        if best is None or c < best[0]:
+            best = (c, a)
+    a = best[1]
+    apply(*a)
     g1, g2 = (min_gap(hand, grip, i) for i in ids[:2])
     ok = all(-GRIP_SINK_OK <= g - GRIP_TARGET <= GRIP_CONTACT_TOL for g in (g1, g2))
-    return [round(mcp, 1), round(pip, 1), GRIP_DIP[d]], ok
+    GRIP_REPORT.setdefault("tips", {})[d] = {"gaps": [round(g1, 4), round(g2, 4), round(min_gap(hand, grip, ids[2]), 4)],
+                                              "claw_gap": round(claw_gap(), 4)}
+    return [round(x, 1) for x in a], ok
 
 
 def finger_dorsal(hand, name):
@@ -708,6 +760,8 @@ def rest_thumb(hand, grip, wrist, rot, forearm_dir, local):
         c += 10 * max(0.0, -min_gap(hand, grip, ids) - 0.003)
         cmc = math.degrees(Matrix.Identity(3).to_quaternion().rotation_difference(
             local["Thumb1"].to_quaternion()).angle)
+        # phalanges du pouce jamais renversées vers le dos (la peau s'y replie : faces retournées, constaté à -57°)
+        c += 0.002 * (max(0.0, THUMB_HYPEREXT - p[3]) + max(0.0, THUMB_HYPEREXT - p[4]))
         return c + 0.002 * max(0.0, cmc - THUMB_CMC_MAX)
 
     # grille large, puis descente de coordonnées depuis les meilleurs départs : la cible est derrière le crochet des
@@ -756,7 +810,10 @@ def grip_pose(hand, grip, wrist, forearm_dir):
     GRIP_REPORT.clear()
     GRIP_REPORT["palm_angle"] = round(alpha, 1)
     for d in FINGERS:
-        angles, ok = curl_finger(hand, grip, wrist, rot, forearm_dir, local, d)
+        # griffe canonique (partie libre, au-delà du bout de la chair) : elle ne doit pas entrer dans le cuir
+        rings = claw_rings(hand, hand.bvh, d)[0]
+        claw = [q for ring in rings[NAIL_ROWS - 1 :] for q in ring[::2]]
+        angles, ok = curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, claw=claw)
         GRIP_REPORT[d] = {"flex": angles, "contact": ok}
     GRIP_REPORT["thumb_gap"] = round(rest_thumb(hand, grip, wrist, rot, forearm_dir, local), 4)
     hand.fk(wrist, rot, forearm_dir, local)
@@ -806,26 +863,33 @@ def relaxed_pose(hand, wrist, rot, forearm_dir):
 CLAW_SEGS = 12  # sommets autour : 7 sur le dessus bombé (le quatrième sur l'arête), 5 dessous (creux de la tuile)
 NAIL_ROOT = 0.36  # racine de l'ongle (part de la phalange distale depuis l'articulation), sous le repli de peau
 NAIL_ROWS = 5  # anneaux de la plaque sur son lit (de la racine au bout de la chair)
-CLAW_FREE = 4  # anneaux de la griffe, au-delà du bout du doigt
+CLAW_FREE = 7  # anneaux de la griffe, au-delà du bout du doigt (longue : la courbe doit rester ronde)
 NAIL_WIDTH = 0.8  # largeur de la plaque / largeur du doigt au même endroit
 NAIL_MIN_WIDTH = 0.022  # largeur minimale de la plaque (stud)
 NAIL_PROUD = 0.0012  # dessus de la plaque au-dessus de la peau (stud)
 NAIL_TUCK = 0.0014  # bords et racine glissés sous la peau (stud)
 NAIL_THICK = 0.0024  # épaisseur de la plaque sur son lit (stud) ; la griffe s'épaissit en corne
-CLAW_THICK = 0.0055
-CLAW_CURL = 0.5  # chute de la pointe vers la paume / longueur libre
+CLAW_THICK = 0.0065
+CLAW_CURL = 0.7  # chute de la pointe vers la paume / longueur libre
+CLAW_CURL_POW = 1.5  # la griffe part dans le prolongement de l'ongle et se recourbe de plus en plus vers la pointe
+# griffe effilée (#115, itération 2) : largeur gardée à la pointe (part de la largeur au bout de la chair), forme de
+# l'affinement ; une griffe cassée (partie libre sous CLAW_BROKEN) garde sa largeur et finit net
+CLAW_TIP_WIDTH = 0.16
+CLAW_TAPER_POW = 1.3
+CLAW_BROKEN = 0.05
 # repli de peau à la racine (éponychium) et replis latéraux qui sertissent la plaque (relief, stud), lit de l'ongle
 # creusé sous la plaque (stud)
 FOLD_RAISE = 0.0013
 SIDE_RAISE = 0.0007
 BED_SINK = 0.0007
-# partie libre au-delà du bout du doigt (stud) et ébréchure du bout (amplitude, stud) par côté et par doigt : longueurs
-# de #109 (un tiers de phalange distale, irrégulières de ± 20 %), l'annulaire droit et l'index gauche cassés court
+# partie libre au-delà du bout du doigt (stud) et ébréchure du bout (amplitude, stud) par côté et par doigt (#115,
+# itération 2 : ongle anatomique allongé en griffe, 0,09 à 0,12, plus de la moitié de la phalange distale) ;
+# l'annulaire droit et l'index gauche cassés court
 CLAW_FREE_LEN = {
-    1: {"Thumb": (0.048, 0.004), "Index": (0.056, 0.003), "Middle": (0.06, 0.004), "Ring": (0.02, 0.009),
-        "Pinky": (0.044, 0.005)},
-    -1: {"Thumb": (0.05, 0.004), "Index": (0.022, 0.008), "Middle": (0.058, 0.003), "Ring": (0.052, 0.005),
-         "Pinky": (0.04, 0.004)},
+    1: {"Thumb": (0.095, 0.0015), "Index": (0.11, 0.0015), "Middle": (0.12, 0.0015), "Ring": (0.035, 0.008),
+        "Pinky": (0.09, 0.0015)},
+    -1: {"Thumb": (0.1, 0.0015), "Index": (0.04, 0.008), "Middle": (0.12, 0.0015), "Ring": (0.11, 0.0015),
+         "Pinky": (0.092, 0.0015)},
 }
 
 
@@ -947,13 +1011,17 @@ def claw_rings(hand, bvh, d):
         last = (top, w, h)
     tip = rows[-1][0]
     _top, w_end, h_end = last
+    broken = free < CLAW_BROKEN
     for m in range(1, CLAW_FREE + 1):
         s = m / CLAW_FREE
-        c = tip + nf.fd * (free * s) - nf.up * (CLAW_CURL * free * s * s)
-        thick = NAIL_THICK + (CLAW_THICK - NAIL_THICK) * smoothstep(0.0, 0.6, s)
-        # la griffe garde sa largeur et ne s'affine qu'au bout, émoussé (pas une aiguille)
-        narrow = 1 - 0.4 * s ** 1.6
-        rows.append((c, w_end * narrow, h_end * (1 - 0.35 * s) + thick * 0.4, thick * (1 - 0.25 * s), 0.5 + 0.5 * s))
+        c = tip + nf.fd * (free * s) - nf.up * (CLAW_CURL * free * s ** CLAW_CURL_POW)
+        thick = NAIL_THICK + (CLAW_THICK - NAIL_THICK) * smoothstep(0.0, 0.4, s)
+        if broken:  # cassée : garde sa largeur, bout net
+            narrow, thin = 1 - 0.3 * s ** 1.6, 1 - 0.25 * s
+        else:  # griffe effilée : s'affine jusqu'à la pointe, épaisse à sa naissance
+            narrow = 1 - (1 - CLAW_TIP_WIDTH) * s ** CLAW_TAPER_POW
+            thin = 1 - 0.7 * s ** CLAW_TAPER_POW
+        rows.append((c, w_end * narrow, h_end * (1 - 0.5 * s) * narrow + thick * 0.4, thick * thin, 0.5 + 0.5 * s))
     rnd = random.Random(f"{hand.side}{d}")
     out, ts = [], []
     for k, (c, ww, hh, thick, t) in enumerate(rows):

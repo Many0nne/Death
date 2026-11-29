@@ -12,6 +12,23 @@ import bpy
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
 CC0 = os.path.join(ROOT, "assets", "textures", "cc0")
 
+# chair : relief des os cuit dans la couleur (#115, itération 2) ; teinte des crêtes (peau parcheminée sur l'os) et
+# des creux, part de chacune au plus fort du relief
+RIDGE_RGB = (0.5, 0.47, 0.4)
+RIDGE_MIX = 0.75
+HOLLOW_RGB = (0.03, 0.027, 0.028)
+HOLLOW_MIX = 0.8
+# creux et arêtes fins (Pointiness de Cycles sur la version détaillée : 0,5 = plat) : plage ramenée à [0, 1], part
+CAVITY_RANGE = (0.5, 0.44)
+CAVITY_MIX = 0.65
+CREST_RANGE = (0.5, 0.56)
+CREST_MIX = 0.35
+# rugosité ôtée sur les crêtes : la peau tendue sur l'os luit un peu
+RIDGE_GLOSS = 0.25
+# corne des ongles : sombre à la racine, jaunie vers la griffe (plus claire que la chair : elle doit se lire)
+HORN_ROOT_RGB = (0.16, 0.12, 0.06)
+HORN_TIP_RGB = (0.6, 0.49, 0.24)
+
 
 def cc0_path(asset, suffix):
     """Cette méthode permet de trouver le fichier d'une carte CC0 (diff, nor_gl, rough, disp) ; erreur claire s'il
@@ -180,9 +197,24 @@ def flesh_material(name, seed=0, tone=1.0):
                 links.new(val, m.inputs[k])
         return m.outputs["Value"]
 
+    # relief des os (#115, itération 2 ; attributs posés par death/anatomy.py, absents du torse : 0, rien ne change) :
+    # crêtes (jointures, métacarpiens, styloïdes, tendons) éclaircies en peau parcheminée tendue sur l'os, creux
+    # (entre les os) assombris ; puis creux fins de la version détaillée (rides des jointures, plis) par la courbure
+    # locale de Cycles (Pointiness), dosés par `cavity_w`
+    rel = attr("relief")
+    ridge = math_node("MAXIMUM", rel, 0.0)
+    hollow = math_node("MAXIMUM", math_node("MULTIPLY", rel, -1.0), 0.0)
+    flesh = mix(flesh, toned(RIDGE_RGB), math_node("MULTIPLY", math_node("POWER", ridge, 0.8), RIDGE_MIX))
+    flesh = mix(flesh, toned(HOLLOW_RGB), math_node("MULTIPLY", hollow, HOLLOW_MIX))
+    geo = nodes.new("ShaderNodeNewGeometry")
+    cav_w = attr("cavity_w")
+    fine_hollow = math_node("MULTIPLY", ramp(geo.outputs["Pointiness"], *CAVITY_RANGE), cav_w)
+    fine_ridge = math_node("MULTIPLY", ramp(geo.outputs["Pointiness"], *CREST_RANGE), cav_w)
+    flesh = mix(flesh, toned(HOLLOW_RGB), math_node("MULTIPLY", fine_hollow, CAVITY_MIX))
+    flesh = mix(flesh, toned(RIDGE_RGB), math_node("MULTIPLY", fine_ridge, CREST_MIX))
     claw_t = attr("claw_t")
-    horn = mix((0.1, 0.075, 0.04), (0.38, 0.3, 0.15), ramp(claw_t, 0.05, 0.75))
-    horn = mix(horn, (0.2, 0.15, 0.08), ramp(noise(25.0, detail=3.0).outputs["Fac"], 0.45, 0.7))
+    horn = mix(HORN_ROOT_RGB, HORN_TIP_RGB, ramp(claw_t, 0.05, 0.75))
+    horn = mix(horn, (0.26, 0.2, 0.1), ramp(noise(25.0, detail=3.0).outputs["Fac"], 0.5, 0.75))
     # stries : bandes en long, irrégulières (bruit ajouté à la coordonnée en travers)
     wobble = math_node("MULTIPLY", noise(18.0, detail=2.0).outputs["Fac"], 1.2)
     phase = math_node("ADD", math_node("MULTIPLY", attr("claw_s"), 14.0), wobble)
@@ -203,7 +235,8 @@ def flesh_material(name, seed=0, tone=1.0):
     rough_flesh.inputs["To Min"].default_value = 0.6
     rough_flesh.inputs["To Max"].default_value = 0.85
     links.new(noise(20.0).outputs["Fac"], rough_flesh.inputs["Value"])
-    links.new(rough_flesh.outputs["Result"], rough.inputs["A"])
+    glossy = math_node("SUBTRACT", rough_flesh.outputs["Result"], math_node("MULTIPLY", ridge, RIDGE_GLOSS))
+    links.new(glossy, rough.inputs["A"])
     rough.inputs["B"].default_value = 0.35
     links.new(zone.outputs["Fac"], rough.inputs["Factor"])
     links.new(rough.outputs["Result"], bsdf.inputs["Roughness"])
