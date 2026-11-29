@@ -18,6 +18,8 @@
 *.mp3   filter=lfs diff=lfs merge=lfs -text
 *.mp4   filter=lfs diff=lfs merge=lfs -text
 *.glb   filter=lfs diff=lfs merge=lfs -text
+# Os scannés du bras de référence embarqués en base64 (docs/reference/bras/scan, CC BY-SA) : binaire déguisé, en LFS
+docs/reference/bras/scan/*.glb.js filter=lfs diff=lfs merge=lfs -text
 
 # Modèles Roblox binaires synchronisés par Rojo (viewmodels, Tools) : LFS, d'où `lfs: true` au checkout de la CI.
 # Limité à assets/rbx/ : les .rbxm d'animation déjà versionnés ailleurs (assets/*/export/) restent des blobs Git.

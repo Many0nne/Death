@@ -301,8 +301,10 @@ en CC0 en septembre 2020, déclaré dans l'en-tête du fichier ; pas d'attributi
 son squelette par défaut (`default.mhskel`, CC0).
 
 **Référence de forme du squelette (#119)** : pour juger la fidélité anatomique des os du bras et de la main (plutôt que
-de se fier à la base MakeHuman), comparer à `docs/reference/bras-squelette.html` (bras droit en code, cotes sourcées,
-poses dont le poing et la prise de manche) ; sources, écarts au scan BodyParts3D et rendus : `docs/reference/bras/sources.md`.
+de se fier à la base MakeHuman), comparer à `docs/reference/bras-squelette.html` : les vrais os scannés d'un adulte
+(BodyParts3D), articulés, avec les poses repos, pronation, poing et prise d'un manche de 35 mm ; sources, mesures et
+rendus : `docs/reference/bras/sources.md`. **Ces maillages sont sous CC BY-SA 2.1 JP (partage à l'identique) : référence
+de forme seulement, ne jamais les copier (ni une version retouchée) dans un asset du jeu** (`docs/reference/bras/scan/`).
 
 | Base | Fichier | Source | Licence |
 |---|---|---|---|
