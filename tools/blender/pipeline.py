@@ -89,6 +89,8 @@ def bake_part(m, model, name, spec, out_dir):
         strokes += detail.grid_strokes(low, cfg["strokes"], rows, cols, seed, j_min=rows // 6)
     if hasattr(model, "bake_strokes"):
         strokes += model.bake_strokes(name, low) or []
+    # pose de cuisson propre à la pièce (mains ouvertes), remise en place après la cuisson
+    restore = model.bake_pose(name, low) if hasattr(model, "bake_pose") else None
     t0 = time.time()
     sculpted = model.sculpted(name) if hasattr(model, "sculpted") else None
     hi = detail.detailed_copy(
@@ -120,6 +122,8 @@ def bake_part(m, model, name, spec, out_dir):
     if cfg.get("metalness") is not None:
         maps["metalness"] = bake.uniform_map(out_dir, f"{name}_metalness", cfg["metalness"])
     bpy.data.objects.remove(hi, do_unlink=True)
+    if restore:
+        restore()
     print(f"BAKE {name}: détail {hi_tris} faces en {t1 - t0:.1f}s, cuisson {cfg['size']}px en {t2 - t1:.1f}s")
     for kind, path in maps.items():
         st = bake.stats(path, normal=kind == "normal")

@@ -9,7 +9,8 @@ Vues (main gauche, sauf la prise) :
 - hand_profile : main au repos de profil, côté pouce, poignet compris ;
 - hand_grip : main droite serrée sur le manche, gros plan de face (cadrage de la capture de référence) ;
 - hand_back : dos de la main ouverte (tendons, jointures, ongles) ;
-- grip_back : main droite vue du côté du corps (dos de la main, pouce, bouts des doigts sur le manche).
+- grip_back : main droite vue du côté du corps (dos de la main, pouce, bouts des doigts sur le manche) ;
+- grip_fingers : main droite vue du côté des doigts, d'un peu sous la main (angles aux jointures, crochets).
 Robe, suaire, lanières et torse sont cachés (ils masqueraient la main) ; manches et faux restent, sauf pour la main
 ouverte (manches cachées : poignet et avant-bras visibles).
 """
@@ -132,6 +133,12 @@ def main():
     sax = scythe.shaft_axis(scythe.GRIP_T)
     shot_frame(sc, cam, opts["out"], "hand_grip", g + sax * 0.05, Vector((0.25, 1.0, 0.1)), sax, 1.7)
     shot_frame(sc, cam, opts["out"], "grip_back", g + sax * 0.05, Vector((-0.9, 0.5, 0.0)), sax, 1.7)
+    # prise vue du côté des doigts, d'un peu sous la main (le long du manche) : angles aux jointures, crochets du bout
+    # des doigts
+    # repère fixe de la poignée (le même pour toutes les versions du modèle) : à l'opposé du côté paume
+    _g, _ax, palm, side = scythe.hand_frame()
+    fing = -palm
+    shot_frame(sc, cam, opts["out"], "grip_fingers", g - sax * 0.06, fing * 0.8 - sax * 0.6 + side * 0.2, sax, 1.6)
     # main gauche ouverte (doigts dépliés), sans les manches : paume puis dos (tendons, jointures, ongles)
     for o in bpy.data.objects:
         if o.type == "MESH" and o.data.name.split(".")[0] == "Sleeves":

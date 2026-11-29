@@ -373,9 +373,23 @@ return function(T, Loader)
 		end)
 
 		T.it("les doigts pressent le cuir de la poignée (contact mesuré sur les maillages réels)", function()
+			-- #109, itération 2 : la base et le milieu des doigts longs appuient (l'auriculaire, court, par le milieu ;
+			-- sa base peut rester à 0,03 stud), les bouts de doigts dépassent en crochet ; rien ne s'enfonce de plus
+			-- de 0,01 stud
 			local checks = measured.checks
 			T.expect(checks and checks.grip_samples and checks.grip_samples > 0, "contact non mesuré")
-			T.expect(checks.grip_gap_max <= 0.005, string.format("doigt décollé : %.4f stud", checks.grip_gap_max))
+			for _, finger in { "Index", "Middle", "Ring", "Pinky" } do
+				for k = 1, 2 do
+					local bone = "R_" .. finger .. k
+					local gap = checks.grip_contact[bone]
+					local tolerance = if bone == "R_Pinky1" then 0.03 else 0.005
+					T.expect(gap ~= nil, bone .. " : contact non mesuré")
+					T.expect(gap <= tolerance, string.format("%s décollé : %.4f stud", bone, gap))
+				end
+				local wrap = checks.grip_pose[finger].wrap
+				T.expect(wrap <= 220, string.format("%s enroulé de %.0f degrés", finger, wrap))
+			end
+			T.expect(checks.grip_sink_max <= 0.01, string.format("doigt enfoncé : %.4f stud", checks.grip_sink_max))
 		end)
 
 		T.it("chaque pièce cuite a toutes ses images dans sa SurfaceAppearance", function()
