@@ -4,7 +4,8 @@ personnage existant), qui tient la faux.
 Le modèle est découpé en modules (tools/blender/death/) :
 - posture : squelette de référence (colonne voûtée, crâne penché, épaules, bras), d'où part tout le reste ;
 - veil : suaire, robe trouée à os, lanières, manches ; drapés par simulation de tissu sur un corps de substitution ;
-- anatomy : bras et mains griffues (chair desséchée sur les os, d'un seul tenant), torse aux côtes saillantes ;
+- anatomy : avant-bras et mains anatomiques (base MakeHuman CC0 adaptée par hand, #109), torse aux côtes saillantes ;
+- hand : main anatomique (base, proportions de spectre, chair desséchée, pose, griffes) ;
 - scythe : faux forgée et ébréchée, manche de bois naturel ;
 - rig : armature du corps (os des bras, remontés sur le rig R15 dans Studio) ;
 - checks : contact des doigts, skinning, silhouette ;
@@ -69,8 +70,9 @@ def build_all(drape=True, sculpted=True):
             sculpt.apply(ob)
 
 
-# pièces sculptées à la brosse (#89) : une séance chacune dans death/sessions/
-SCULPTED = ("Shroud", "Torso", "Hands", "Blade", "ScytheHead", "Shaft")
+# pièces sculptées à la brosse (#89) : une séance chacune dans death/sessions/ ; les mains n'en sont plus depuis #109
+# (base anatomique : leurs formes viennent du maillage, leur détail fin des traits de anatomy.detail_strokes)
+SCULPTED = ("Shroud", "Torso", "Blade", "ScytheHead", "Shaft")
 
 
 def sculpted(name):
@@ -99,10 +101,10 @@ def measures():
 
 
 def bake_strokes(name, low):
-    """Cette méthode permet de donner les traits de sculpt propres à une pièce (plis de la chair aux articulations des
-    doigts), ou None : pipeline.py les ajoute à la version détaillée avant cuisson."""
-    if name == "Hands" and name not in sculpt.LOADED:  # sculptées : les plis sont dans le sculpt
-        return anatomy.crease_strokes()
+    """Cette méthode permet de donner les traits de sculpt propres à une pièce (plis des jointures, tendons, veines,
+    stries des griffes), ou None : pipeline.py les ajoute à la version détaillée avant cuisson."""
+    if name == "Hands":
+        return anatomy.detail_strokes()
     return None
 
 

@@ -95,6 +95,21 @@ def save(objects, path=None):
     return names
 
 
+def drop(names, path=None):
+    """Cette méthode permet de retirer du fichier versionné les sculpts de pièces qui ne sont plus sculptées (mains
+    depuis #109), en gardant les autres tels quels ; renvoie les objets gardés.
+
+    blender -b --factory-startup --python-expr "import sys; sys.path.insert(0, 'tools/blender');
+    from death import sculpt; print(sculpt.drop(['Hands']))"
+    """
+    path = path or FILE
+    with bpy.data.libraries.load(path, link=False) as (src, dst):
+        dst.objects = [n for n in src.objects if n.endswith(SUFFIX)]
+    keep = {o for o in dst.objects if o is not None and part_name(o) not in names}
+    bpy.data.libraries.write(path, keep, fake_user=True, compress=True)
+    return sorted(o.name for o in keep)
+
+
 def load(name, path=None):
     """Cette méthode permet de relire le sculpt d'une pièce (objet caché, multirésolution au niveau le plus fin), ou
     None si la pièce n'est pas sculptée."""

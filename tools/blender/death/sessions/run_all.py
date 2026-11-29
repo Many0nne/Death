@@ -24,13 +24,13 @@ if BLENDER not in sys.path:
 
 def sessions():
     """Cette méthode permet de donner la séance de chaque pièce sculptée (death_model.SCULPTED) ; importées après la
-    construction, pour lire les mêmes modules qu'elle (articulations des mains relevées par anatomy)."""
-    from death.sessions import hands, head, scythe as scythe_s, torso
+    construction, pour lire les mêmes modules qu'elle (repères relevés par anatomy) ; les mains ne sont plus
+    sculptées à la brosse depuis #109 (base anatomique, détail par traits scriptés)."""
+    from death.sessions import head, scythe as scythe_s, torso
 
     return {
         "Shroud": head.run,
         "Torso": torso.run,
-        "Hands": hands.run,
         "Blade": scythe_s.blade,
         "ScytheHead": scythe_s.head,
         "Shaft": scythe_s.shaft,
