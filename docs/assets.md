@@ -377,6 +377,17 @@ repos (joueur Mort en (12 ; 3,7 ; 17), regard vers le canapé, `DebugViewmodel =
 Rendus avant / après (Blender, mêmes angles, `tools/blender/render_hands.py`, vues cadrées sur les os du corps) :
 `docs/renders/death/v109/avant/` et `docs/renders/death/v109/apres/` (`textured/` : textures cuites).
 
+**Itération 2 dans Studio** : modèle asset 140425624985025, images des mains 91721249357455 (couleur), 88057963391747
+(normales), 77554203196369 (rugosité), modération approuvée tout de suite ; remontage : 15 pièces remplacées, 65 os
+de robe, 37 os du corps, écart d'origine 0, aucun avertissement, articulations du rig inchangées. Mémoire des
+textures non mesurée (mêmes tailles de cartes). Captures en Play, salon éclairé, racine en (3,5 ; 3,65 ; 27,5), les
+deux modèles sous les mêmes caméras : `docs/mort/v109/iter2/` (nouveau) et `docs/mort/v109/iter2/avant-memes-cameras/`
+(itération 1, `Death.rbxm` du commit `ec7a694` chargé dans la place le temps des captures) : `main-faux`,
+`main-faux-doigts`, `main-dos`, `main-profil`, `main-paume`, `mort-entiere` ; viewmodel au repos, même cadrage que
+l'itération 1 (`docs/mort/v109/apres/viewmodel-repos.jpg`) : `viewmodel-repos` (l'avant-bras droit dépasse de la
+manche d'ombre : accepté jusqu'à #111). Rendus Blender : `docs/renders/death/v109/iter2/` (avant : `apres/`, plus
+`grip_fingers`, la prise vue du côté des doigts, cadrée sur le repère fixe de la poignée).
+
 ## Sculpt à la brosse (#89)
 
 Les formules ont plafonné sur les détails fins (tête, torse, mains, faux) : ces pièces sont **sculptées avec les vraies
