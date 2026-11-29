@@ -1,0 +1,527 @@
+<!doctype html>
+<!-- Référence anatomique (#119) : bras droit squelettique, de l'humérus au bout des doigts, fait des vrais os scannés de
+     BodyParts3D (DBCLS, CC BY-SA 2.1 JP, modifiés : docs/reference/bras/scan/README.md), articulés sur des repères
+     ajustés sur leurs surfaces. Ouvrir directement dans un navigateur (le scan est embarqué en base64 dans
+     bras/scan/bras-scan.glb.js ; Three.js chargé depuis jsDelivr). Le bloc « modele » ci-dessous n'utilise pas Three.js :
+     tools/bras-squelette/export-glb.mjs le relit pour écrire les .glb des poses sans navigateur. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bras squelettique</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #16181d; color: #e8e8e8; font: 13px "Segoe UI", Helvetica, Arial, sans-serif; overflow: hidden; }
+  #ui { position: absolute; top: 10px; left: 10px; bottom: 10px; width: 300px; overflow-y: auto; background: rgba(20,22,28,.9); padding: 10px 12px; border-radius: 8px; }
+  #ui h1 { font-size: 15px; margin: 0 0 4px; }
+  #ui .sub { color: #9aa; font-size: 12px; margin-bottom: 8px; }
+  #ui button { background: #333844; color: #eee; border: 1px solid #555; border-radius: 5px; padding: 4px 8px; margin: 0 4px 6px 0; cursor: pointer; }
+  #ui button:hover { border-color: #e8892b; }
+  #ui details { margin: 4px 0; border-top: 1px solid #333; padding-top: 4px; }
+  #ui summary { cursor: pointer; font-weight: 600; margin-bottom: 2px; }
+  #ui label { display: block; margin: 3px 0; }
+  #ui label span { display: flex; justify-content: space-between; color: #ccd; }
+  #ui input[type=range] { width: 100%; }
+  #ui .hint { color: #9aa; font-size: 12px; margin-top: 8px; }
+  #credit { position: absolute; right: 10px; bottom: 8px; color: #9aa; font-size: 11px; max-width: 460px; text-align: right; }
+  #credit a { color: #c9b089; }
+  #tip { position: absolute; pointer-events: none; background: rgba(0,0,0,.85); padding: 4px 8px; border-radius: 4px; font-size: 12px; display: none; white-space: nowrap; }
+  #busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #ccc; background: #16181d; padding: 20px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <h1>Bras droit squelettique</h1>
+  <div class="sub" id="count">Os scannés d'un adulte réel, articulés.</div>
+  <div id="presets"></div>
+  <div id="sliders"></div>
+  <label><input id="handle" type="checkbox"> Manche de faux (Ø 35 mm)</label>
+  <button id="export">Exporter la pose en .glb</button>
+  <div class="hint">Clic gauche : tourner · clic droit : déplacer · molette : zoom · survol : nom de l'os, longueur de cet
+    individu et moyenne publiée. Angles : 0° = extension ; « Repos » = pose du scan. Repère : X vers la gauche du sujet,
+    Y vers le haut, Z vers l'avant, en mm.</div>
+</div>
+<div id="credit">Os : <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html">BodyParts3D</a>,
+  © 2008 Life Science Integrated Database Center (DBCLS), licence
+  <a href="https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en">CC BY-SA 2.1 JP</a> ; maillages réparés, densifiés et
+  articulés (bras/scan/README.md). Référence de forme : ne pas copier dans un asset du jeu.</div>
+<div id="tip"></div>
+<div id="busy">Chargement des os scannés…</div>
+<script>
+  // Erreurs de chargement relevées pour les vérifications automatiques (window.brasErrors)
+  window.brasErrors = [];
+  addEventListener("error", (e) => window.brasErrors.push(String(e.message || e)));
+  addEventListener("unhandledrejection", (e) => window.brasErrors.push(String(e.reason)));
+</script>
+<!-- Le scan en base64 (script classique : se charge aussi en file://, contrairement à fetch) -->
+<script src="bras/scan/bras-scan.glb.js"></script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+
+// <modele>
+// Modèle pur (sans Three.js) : lecture du .glb du scan, repères articulaires, chaîne des os, curseurs et préréglages.
+// Repère en mm : X vers la gauche du sujet (médial pour ce bras droit), Y vers le haut, Z vers l'avant.
+
+const D2R = Math.PI / 180;
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const neg = (a) => [-a[0], -a[1], -a[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a) => mul(a, 1 / len(a));
+/** Cette méthode permet de garder la composante d'un vecteur orthogonale à un axe unitaire, normée. */
+const perp = (v, ax) => norm(sub(v, mul(ax, dot(v, ax))));
+
+/** Cette méthode permet de donner la matrice 3x3 (par lignes) d'une rotation d'angle deg autour d'un axe. */
+function rotM(axis, deg) {
+  const [x, y, z] = norm(axis);
+  const c = Math.cos(deg * D2R), s = Math.sin(deg * D2R), t = 1 - c;
+  return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
+}
+const mv = (M, v) => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
+/** Cette méthode permet de multiplier deux matrices 3x3 lorsqu'on enchaîne deux rotations. */
+function mm(A, B) {
+  const R = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) R[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j];
+  return R;
+}
+const IDT = { M: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
+/** Cette méthode permet de donner la transformation « rotation de deg autour de l'axe passant par p ». */
+function about(p, axis, deg) {
+  const M = rotM(axis, deg);
+  return { M, t: sub(p, mv(M, p)) };
+}
+/** Cette méthode permet de composer deux transformations rigides (B d'abord, puis A). */
+function comp(A, B) {
+  return { M: mm(A.M, B.M), t: add(mv(A.M, B.t), A.t) };
+}
+const apply = (T, p) => add(mv(T.M, p), T.t);
+
+/** Cette méthode permet de lire un .glb (os du scan) : sommets en mm, normales, triangles par os, et les repères
+ * articulaires rangés dans les extras de la scène, sans Three.js (page et outils Node). */
+function parseGlb(buf) {
+  const dv = new DataView(buf);
+  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error("pas un fichier .glb");
+  const jl = dv.getUint32(12, true);
+  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jl)));
+  const bin = 20 + jl + 8;
+  const read = (i) => {
+    const a = json.accessors[i], bv = json.bufferViews[a.bufferView];
+    const n = a.count * { SCALAR: 1, VEC3: 3 }[a.type];
+    const T = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array }[a.componentType];
+    const start = bin + (bv.byteOffset || 0) + (a.byteOffset || 0);
+    return new T(buf.slice(start, start + n * T.BYTES_PER_ELEMENT));
+  };
+  const bones = {};
+  for (const node of json.nodes) {
+    if (node.mesh === undefined) continue;
+    if (node.matrix || node.translation || node.rotation || node.scale) throw new Error("nœud transformé : " + node.name);
+    const prim = json.meshes[node.mesh].primitives[0];
+    const pos = read(prim.attributes.POSITION);
+    for (let i = 0; i < pos.length; i++) pos[i] *= 1000;
+    bones[node.name] = { pos, nor: read(prim.attributes.NORMAL), idx: Uint32Array.from(read(prim.indices)) };
+  }
+  return { bones, L: JSON.parse(json.scenes[0].extras.bras) };
+}
+
+// Moyennes publiées, pour comparaison seulement (l'individu scanné garde ses dimensions) : os longs, hommes (Mall et al.
+// 2001) ; main, 66 adultes des deux sexes (Buryanov & Kotiuk 2010). Détail : docs/reference/bras/sources.md.
+const MEANS = {
+  humerus: 334, ulna: 265, radius: 246,
+  mc1: 46.22, mc2: 68.12, mc3: 64.6, mc4: 58.0, mc5: 53.69,
+  pp1: 31.57, pp2: 39.78, pp3: 44.63, pp4: 41.37, pp5: 32.74,
+  mp2: 22.38, mp3: 26.33, mp4: 25.65, mp5: 18.11,
+  dp1: 21.67, dp2: 15.82, dp3: 17.4, dp4: 17.3, dp5: 15.96,
+};
+const LABELS = {
+  humerus: "Humérus", ulna: "Ulna (cubitus)", radius: "Radius",
+  scaphoid: "Scaphoïde", lunate: "Lunatum (semi-lunaire)", triquetrum: "Triquétrum (pyramidal)", pisiform: "Pisiforme",
+  trapezium: "Trapèze", trapezoid: "Trapézoïde", capitate: "Capitatum (grand os)", hamate: "Hamatum (os crochu)",
+  mc1: "1er métacarpien", mc2: "2e métacarpien", mc3: "3e métacarpien", mc4: "4e métacarpien", mc5: "5e métacarpien",
+  pp1: "Phalange proximale du pouce", dp1: "Phalange distale du pouce",
+  pp2: "Phalange proximale de l'index", mp2: "Phalange moyenne de l'index", dp2: "Phalange distale de l'index",
+  pp3: "Phalange proximale du majeur", mp3: "Phalange moyenne du majeur", dp3: "Phalange distale du majeur",
+  pp4: "Phalange proximale de l'annulaire", mp4: "Phalange moyenne de l'annulaire", dp4: "Phalange distale de l'annulaire",
+  pp5: "Phalange proximale de l'auriculaire", mp5: "Phalange moyenne de l'auriculaire", dp5: "Phalange distale de l'auriculaire",
+};
+const CARPALS = ["scaphoid", "lunate", "triquetrum", "pisiform", "trapezium", "trapezoid", "capitate", "hamate"];
+// Interlignes articulaires : le scan ne sépare pas le cartilage et ses os se chevauchent aux articulations. Chaque os est
+// écarté de son parent (vecteur en mm, repère du modèle) du minimum qui supprime le chevauchement sur toute la plage de
+// ses curseurs ; l'écart d'un os s'ajoute à ceux de ses descendants. Calculés par tools/bras-squelette/fit-joints.mjs.
+// <reglages>
+const AXES = {"pronosup":{"p":[-232.9,1040.39,69.12],"q":[-239.21,826.26,112.71]}};
+const OFFSETS = {
+  "hand":[-0.125,-0.966,0.225],
+  "mc1":[-1.558,-1.616,1.1],
+  "pp1":[-0.75,-1.651,0.843],
+  "dp1":[-0.582,-1.185,0.712],
+  "pp2":[-0.408,-1.307,0.611],
+  "mp2":[-0.133,-0.333,0.348],
+  "dp2":[-0.076,-0.3,0.393],
+  "pp3":[-0.144,-0.934,0.563],
+  "mp3":[-0.062,-0.387,0.31],
+  "dp3":[-0.038,-0.227,0.327],
+  "pp4":[-0.026,-0.621,0.321],
+  "mp4":[-0.028,-0.364,0.342],
+  "dp4":[-0.017,-0.236,0.551],
+  "pp5":[0.092,-0.615,0.321],
+  "mp5":[0.035,-0.156,0.12],
+  "dp5":[0.041,-0.269,0.294],
+};
+// </reglages>
+// Parent de chaque os pour le cumul des écarts (« hand » : carpe et métacarpiens, portés par le radius)
+const PARENT = { ulna: "humerus", radius: "ulna", hand: "radius", mc1: "hand", pp1: "mc1", dp1: "pp1" };
+for (const k of CARPALS) PARENT[k] = "hand";
+for (const n of [2, 3, 4, 5]) Object.assign(PARENT, { ["mc" + n]: "hand", ["pp" + n]: "mc" + n, ["mp" + n]: "pp" + n, ["dp" + n]: "mp" + n });
+/** Cette méthode permet de donner l'écart cumulé d'un os (le sien et ceux de ses parents) en position de scan. */
+function offsetOf(id) {
+  let o = [0, 0, 0];
+  for (let k = id; k; k = PARENT[k]) if (OFFSETS[k]) o = add(o, OFFSETS[k]);
+  return o;
+}
+const tr = (v) => ({ M: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: v });
+const FLEX_MAX = 138; // flexion maximale du coude : butée osseuse de cet individu (coronoïde dans sa fosse)
+
+let RIG = null;
+/** Cette méthode permet de choisir le sens d'un axe pour qu'une petite rotation positive autour de lui déplace un point
+ * témoin dans la direction voulue (flexion vers l'avant, pronation, etc.). */
+function signed(axis, pivot, point, want) {
+  const moved = apply(about(pivot, axis, 4), point);
+  return dot(sub(moved, point), want) >= 0 ? norm(axis) : neg(norm(axis));
+}
+/** Cette méthode permet de donner le sommet d'un os le plus loin le long d'une direction (bout de doigt, styloïde). */
+function extreme(bone, dir) {
+  let best = null, bs = -Infinity;
+  for (let i = 0; i < bone.pos.length; i += 3) {
+    const p = [bone.pos[i], bone.pos[i + 1], bone.pos[i + 2]], s = dot(p, dir);
+    if (s > bs) { bs = s; best = p; }
+  }
+  return best;
+}
+/** Cette méthode permet de construire la chaîne articulaire à partir des repères ajustés sur les surfaces du scan :
+ * axes orientés (flexion, pronation, inclinaison, écartement) et repère de la main, une fois les os chargés. */
+function setScan(scan) {
+  const { bones, L } = scan;
+  if (AXES.pronosup) Object.assign(L.pronosup, AXES.pronosup); // centres recalés pour que le radius tourne sans heurter l'ulna
+  const F = L.fingers, palm = norm(L.palm);
+  const E = L.elbow.p, ps = norm(sub(L.pronosup.p, L.pronosup.q));
+  const W = L.wrist.p;
+  const mcHead = (n) => F[n].pivots[0];
+  const ulnar = perp(sub(mcHead(5), mcHead(2)), palm);
+  const hy = norm(sub(W, mcHead(3)));
+  const R = { bones, L, E, W, palm, ulnar, hy, ps, fingers: {} };
+  R.elbowAx = signed(L.elbow.axis, E, L.pronosup.q, [0, 0, 1]);
+  // Pronation : la styloïde radiale (le point le plus latéral, -X, du bas du radius) passe en avant
+  R.psAx = signed(ps, L.pronosup.q, extreme(bones.radius, add([-1, 0, 0], mul(ps, -0.6))), [0, 0, 1]);
+  R.wristFlex = signed(cross(hy, palm), W, mcHead(3), palm);
+  R.wristDev = signed(palm, W, mcHead(3), ulnar);
+  for (const n of [2, 3, 4, 5]) {
+    const f = F[n], ax = [];
+    const tip = extreme(bones["dp" + n], f.dirs[3]);
+    for (let i = 0; i < 3; i++) ax.push(signed(cross(f.dirs[i + 1], palm), f.pivots[i], i < 2 ? f.pivots[i + 1] : tip, palm));
+    const away = n === 2 || n === 3 ? neg(ulnar) : ulnar;
+    R.fingers[n] = { piv: f.pivots, flex: ax, spread: signed(palm, f.pivots[0], f.pivots[1], away) };
+  }
+  // Pouce : flexion à travers la paume (vers l'ulnaire), abduction palmaire, rotation axiale (pulpe vers la paume)
+  const t = F[1], d1 = norm(t.dirs[0]), tip1 = extreme(bones.dp1, t.dirs[2]);
+  const flexAx = perp(palm, d1);
+  R.thumb = {
+    cmc: t.cmc, piv: t.pivots,
+    flexMcp: signed(perp(palm, t.dirs[1]), t.pivots[0], tip1, ulnar),
+    flexIp: signed(perp(palm, t.dirs[2]), t.pivots[1], tip1, ulnar),
+    cmcFlex: signed(flexAx, t.cmc, mcHead(1), ulnar),
+    cmcAbd: signed(cross(d1, palm), t.cmc, mcHead(1), palm),
+    cmcRot: signed(d1, t.cmc, add(mcHead(1), mul(perp(ulnar, d1), 10)), palm),
+  };
+  R.scanAngles = L.scan_angles;
+  RIG = R;
+  return R;
+}
+
+/** Cette méthode permet de donner la liste des curseurs (valeur de départ = angle mesuré sur le scan). */
+function params() {
+  const A = (RIG && RIG.scanAngles) || {};
+  const r = (k) => Math.round(A[k] || 0);
+  const P = [
+    { k: "coude", g: "Coude", l: "Flexion", min: 0, max: FLEX_MAX, v: r("coude") },
+    { k: "prono", g: "Avant-bras", l: "Supination (−) / pronation (+)", min: -80, max: 80, v: -80 },
+    // Butées osseuses mesurées (carpe rigide, selle à un seul centre) : voir docs/reference/bras/sources.md
+    { k: "pFlex", g: "Poignet", l: "Extension (−) / flexion (+), depuis le scan", min: -70, max: 50, v: 0 },
+    { k: "pInc", g: "Poignet", l: "Inclinaison radiale (−) / ulnaire (+)", min: -20, max: 15, v: 0 },
+    { k: "opp", g: "Pouce", l: "Opposition (%)", min: 0, max: 80, v: 0 },
+    { k: "cmcAbd", g: "Pouce", l: "Trapézo-métacarpienne : abduction palmaire", min: -20, max: 35, v: 0 },
+    { k: "cmcFlex", g: "Pouce", l: "Trapézo-métacarpienne : flexion", min: -20, max: 40, v: 0 },
+    { k: "mcp1", g: "Pouce", l: "Métacarpo-phalangienne", min: -10, max: 70, v: r("mcp1") },
+    { k: "ip1", g: "Pouce", l: "Interphalangienne", min: -15, max: 80, v: r("ip1") },
+  ];
+  const FN = { 2: "Index", 3: "Majeur", 4: "Annulaire", 5: "Auriculaire" };
+  for (const n of [2, 3, 4, 5]) {
+    P.push(
+      { k: "mcp" + n, g: FN[n], l: "Métacarpo-phalangienne (MCP)", min: -20, max: 95, v: r("mcp" + n) },
+      { k: "ecart" + n, g: FN[n], l: "Écartement (abduction)", min: -15, max: 20, v: 0 },
+      { k: "ipp" + n, g: FN[n], l: "Interphalangienne proximale (IPP)", min: 0, max: 110, v: r("ipp" + n) },
+      { k: "ipd" + n, g: FN[n], l: "Interphalangienne distale (IPD)", min: 0, max: 85, v: r("ipd" + n) },
+    );
+  }
+  return P;
+}
+const defaults = () => Object.fromEntries(params().map((p) => [p.k, p.v]));
+const fingersPose = (mcp, ipp, ipd) => Object.fromEntries([2, 3, 4, 5].flatMap((n, i) => [["mcp" + n, mcp[i]], ["ipp" + n, ipp[i]], ["ipd" + n, ipd[i]]]));
+// Manche de faux de la prise « manche » (Ø 35 mm) : centre et axe dans le repère de la main (x ulnaire, y proximal,
+// z palmaire, origine au centre de la tête du capitatum), placés par tools/bras-squelette/fit-grip.mjs
+const HANDLE = { r: 17.5, len: 150, c: [6, -66, 32.8], d: [1, 0.6, 0.15] };
+const PRESETS = {
+  repos: { label: "Repos (pose du scan)", v: {} },
+  pronation: { label: "Pronation", v: { prono: 80 } },
+  poing: { label: "Poing fermé", v: { opp: 25, cmcAbd: 25, cmcFlex: 5, mcp1: 50, ip1: 60, ...fingersPose([85, 88, 90, 92], [100, 102, 100, 95], [65, 70, 70, 65]) } },
+  manche: { label: "Prise d'un manche", v: { coude: 70, prono: 0, pFlex: -15, pInc: 10, opp: 60, cmcAbd: -20, cmcFlex: -20, mcp1: 50, ip1: 80, ...fingersPose([25, 40, 60, 60], [85, 100, 65, 40], [45, 10, 75, 70]) } },
+};
+
+/** Cette méthode permet de donner le repère de la main (origine, x ulnaire, y proximal, z palmaire) en pose de scan. */
+function handFrame() {
+  const R = RIG, z = R.palm, y = perp(R.hy, z), x = cross(y, z);
+  return { o: add(R.W, offsetOf("hand")), x: dot(x, R.ulnar) > 0 ? x : neg(x), y, z };
+}
+/** Cette méthode permet de placer le manche (centre, axe) en pose de scan, d'après HANDLE et le repère de la main. */
+function handlePlace() {
+  const H = handFrame(), v = (a) => add(add(mul(H.x, a[0]), mul(H.y, a[1])), mul(H.z, a[2]));
+  return { c: add(H.o, v(HANDLE.c)), d: norm(v(HANDLE.d)) };
+}
+/** Cette méthode permet de mailler le manche (cylindre à 64 pans, bouts fermés) lorsqu'on l'affiche ou l'exporte. */
+function handleMesh() {
+  const { c, d } = handlePlace(), u = norm(cross(d, RIG.palm)), w = cross(d, u), N = 64;
+  const pos = [], nor = [], idx = [];
+  for (const e of [-1, 1]) for (let i = 0; i < N; i++) {
+    const t = (i / N) * 2 * Math.PI, n = add(mul(u, Math.cos(t)), mul(w, Math.sin(t)));
+    pos.push(...add(add(c, mul(d, (e * HANDLE.len) / 2)), mul(n, HANDLE.r)));
+    nor.push(...n);
+  }
+  for (let i = 0; i < N; i++) { const j = (i + 1) % N; idx.push(i, N + i, j, j, N + i, N + j); }
+  for (const e of [-1, 1]) {
+    const base = pos.length / 3, ce = add(c, mul(d, (e * HANDLE.len) / 2));
+    pos.push(...ce); nor.push(...mul(d, e));
+    for (let i = 0; i < N; i++) { pos.push(...pos.slice(3 * (e < 0 ? i : N + i), 3 * (e < 0 ? i : N + i) + 3)); nor.push(...mul(d, e)); }
+    for (let i = 0; i < N; i++) { const a = base + 1 + i, b = base + 1 + ((i + 1) % N); if (e > 0) idx.push(base, a, b); else idx.push(base, b, a); }
+  }
+  return { id: "manche", label: "Manche de faux (Ø 35 mm)", pos: new Float32Array(pos), nor: new Float32Array(nor), idx: new Uint32Array(idx) };
+}
+/** Cette méthode permet de donner la distance signée d'un point au manche (cylindre fermé) en pose de scan. */
+function handleDist(p) {
+  const { c, d } = handlePlace(), q = sub(p, c), a = dot(q, d), rad = len(sub(q, mul(d, a)));
+  const dr = rad - HANDLE.r, da = Math.abs(a) - HANDLE.len / 2;
+  return Math.min(Math.max(dr, da), 0) + Math.hypot(Math.max(dr, 0), Math.max(da, 0));
+}
+
+/** Cette méthode permet de calculer la transformation de chaque os pour un jeu de valeurs d'articulations (degrés),
+ * comme écart à la pose du scan, en descendant la chaîne coude → avant-bras → poignet → doigts. */
+function poseTransforms(vals) {
+  const R = RIG, D = defaults(), P = { ...D, ...vals }, dlt = (k) => P[k] - D[k];
+  const at = (p, id) => add(p, offsetOf(id)); // pivot porté par l'os id, écarts compris
+  const T = { humerus: IDT };
+  const fore = about(R.E, R.elbowAx, dlt("coude"));
+  T.ulna = comp(fore, tr(offsetOf("ulna")));
+  const q = at(R.L.pronosup.q, "ulna"), p = at(R.L.pronosup.p, "radius");
+  const psAx = dot(sub(p, q), R.psAx) > 0 ? norm(sub(p, q)) : norm(sub(q, p));
+  const rad = comp(fore, about(q, psAx, dlt("prono")));
+  T.radius = comp(rad, tr(offsetOf("radius")));
+  const W = at(R.W, "hand");
+  const hand = comp(rad, comp(about(W, R.wristDev, P.pInc), about(W, R.wristFlex, P.pFlex)));
+  for (const k of CARPALS) T[k] = comp(hand, tr(offsetOf(k)));
+  T.manche = hand; // le manche est déjà placé dans le repère de la main écartée (handFrame)
+  const th = R.thumb, o = P.opp / 100, cmcP = at(th.cmc, "hand");
+  const cmc = comp(about(cmcP, th.cmcAbd, P.cmcAbd + 40 * o), comp(about(cmcP, th.cmcFlex, P.cmcFlex + 25 * o), about(cmcP, th.cmcRot, 45 * o)));
+  const mc1 = comp(hand, cmc);
+  T.mc1 = comp(mc1, tr(offsetOf("mc1")));
+  const pp1 = comp(mc1, about(at(th.piv[0], "mc1"), th.flexMcp, dlt("mcp1")));
+  T.pp1 = comp(pp1, tr(offsetOf("pp1")));
+  const dp1 = comp(pp1, about(at(th.piv[1], "pp1"), th.flexIp, dlt("ip1")));
+  T.dp1 = comp(dp1, tr(offsetOf("dp1")));
+  for (const n of [2, 3, 4, 5]) {
+    const f = R.fingers[n], mcpP = at(f.piv[0], "mc" + n);
+    T["mc" + n] = comp(hand, tr(offsetOf("mc" + n)));
+    const pp = comp(hand, comp(about(mcpP, f.spread, P["ecart" + n]), about(mcpP, f.flex[0], dlt("mcp" + n))));
+    T["pp" + n] = comp(pp, tr(offsetOf("pp" + n)));
+    const mp = comp(pp, about(at(f.piv[1], "pp" + n), f.flex[1], dlt("ipp" + n)));
+    T["mp" + n] = comp(mp, tr(offsetOf("mp" + n)));
+    const dp = comp(mp, about(at(f.piv[2], "mp" + n), f.flex[2], dlt("ipd" + n)));
+    T["dp" + n] = comp(dp, tr(offsetOf("dp" + n)));
+  }
+  return T;
+}
+// </modele>
+
+// ---- Affichage Three.js
+const busy = document.getElementById("busy");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x16181d);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 6000);
+const controls = new OrbitControls(camera, renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdde4ff, 0x2a2520, 0.45));
+const key = new THREE.DirectionalLight(0xfff4e6, 2.2); // lumière rasante, côté latéral
+key.position.set(-900, 250, 350);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xb8c8ff, 0.35);
+fill.position.set(700, -200, 500);
+scene.add(fill);
+
+const root = new THREE.Group();
+root.name = "bras-squelette";
+scene.add(root);
+const material = new THREE.MeshStandardMaterial({ color: 0xe4dac4, roughness: 0.88, metalness: 0 });
+const hoverMat = material.clone();
+hoverMat.color.set(0xf2b46b);
+const meshes = [];
+let values = null, handle = null;
+const handleBox = document.getElementById("handle");
+
+/** Cette méthode permet d'appliquer les valeurs courantes des curseurs aux matrices des os lorsqu'un curseur bouge. */
+function applyPose() {
+  const T = poseTransforms(values);
+  for (const m of [...meshes, handle]) {
+    const t = T[m.name], M = t.M;
+    m.matrix.set(M[0], M[1], M[2], t.t[0], M[3], M[4], M[5], t.t[1], M[6], M[7], M[8], t.t[2], 0, 0, 0, 1);
+    m.matrixWorldNeedsUpdate = true;
+  }
+}
+/** Cette méthode permet de construire les curseurs (groupés par articulation) et les boutons de préréglage. */
+function buildUi() {
+  const pre = document.getElementById("presets");
+  for (const [k, p] of Object.entries(PRESETS)) {
+    const b = document.createElement("button");
+    b.textContent = p.label;
+    b.dataset.preset = k;
+    b.onclick = () => setPreset(k);
+    pre.appendChild(b);
+  }
+  const box = document.getElementById("sliders");
+  const groups = {};
+  for (const p of params()) {
+    if (!groups[p.g]) {
+      const d = document.createElement("details");
+      d.open = ["Coude", "Avant-bras", "Poignet"].includes(p.g);
+      d.innerHTML = `<summary>${p.g}</summary>`;
+      box.appendChild(d);
+      groups[p.g] = d;
+    }
+    const lab = document.createElement("label");
+    lab.innerHTML = `<span>${p.l}<b id="v-${p.k}">${p.v}°</b></span>`;
+    const inp = document.createElement("input");
+    Object.assign(inp, { type: "range", min: p.min, max: p.max, step: 1, value: p.v, id: "s-" + p.k });
+    inp.oninput = () => { values[p.k] = +inp.value; document.getElementById("v-" + p.k).textContent = inp.value + (p.k === "opp" ? " %" : "°"); applyPose(); };
+    lab.appendChild(inp);
+    groups[p.g].appendChild(lab);
+  }
+  handleBox.onchange = () => { handle.visible = handleBox.checked; };
+}
+/** Cette méthode permet de poser un préréglage (repos, pronation, poing, manche) et de recaler les curseurs. */
+function setPreset(k) {
+  Object.assign(values, defaults(), PRESETS[k].v);
+  handleBox.checked = k === "manche";
+  handle.visible = handleBox.checked;
+  for (const p of params()) {
+    document.getElementById("s-" + p.k).value = values[p.k];
+    document.getElementById("v-" + p.k).textContent = values[p.k] + (p.k === "opp" ? " %" : "°");
+  }
+  applyPose();
+}
+/** Cette méthode permet de transformer des tableaux (sommets, normales, triangles) en maillage Three.js. */
+function toMesh(b, mat) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(b.pos, 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(b.nor, 3));
+  g.setIndex(new THREE.BufferAttribute(b.idx, 1));
+  const m = new THREE.Mesh(g, mat);
+  m.matrixAutoUpdate = false;
+  return m;
+}
+/** Cette méthode permet de lire le scan : base64 embarqué (bras-scan.glb.js) ou, à défaut, le .glb servi par HTTP. */
+async function loadScan() {
+  if (window.BRAS_SCAN_GLB) return Uint8Array.from(atob(window.BRAS_SCAN_GLB), (c) => c.charCodeAt(0)).buffer;
+  const r = await fetch("bras/scan/bras-scan.glb");
+  if (!r.ok) throw new Error("bras/scan/bras-scan.glb introuvable");
+  return r.arrayBuffer();
+}
+
+const tip = document.getElementById("tip");
+const ray = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let hovered = null;
+renderer.domElement.addEventListener("pointermove", (ev) => {
+  mouse.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(meshes, false)[0];
+  if (hovered && (!hit || hit.object !== hovered)) { hovered.material = material; hovered = null; }
+  if (!hit) { tip.style.display = "none"; return; }
+  if (hit.object !== hovered) { hovered = hit.object; hovered.material = hoverMat; }
+  const u = hovered.userData;
+  tip.textContent = `${u.label} : ${u.length.toFixed(1)} mm` + (u.mean ? ` (moyenne publiée ${u.mean} mm)` : "");
+  tip.style.display = "block";
+  tip.style.left = ev.clientX + 14 + "px";
+  tip.style.top = ev.clientY + 10 + "px";
+});
+document.getElementById("export").onclick = () => {
+  root.scale.setScalar(0.001); // glTF en mètres
+  root.updateMatrixWorld(true);
+  new GLTFExporter().parse(root, (glb) => {
+    root.scale.setScalar(1);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([glb], { type: "model/gltf-binary" }));
+    a.download = "bras-squelette.glb";
+    a.click();
+  }, (err) => { root.scale.setScalar(1); console.error(err); }, { binary: true });
+};
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+window.bras = { ready: false, setPreset, meshes };
+loadScan().then((buf) => {
+  const t0 = performance.now();
+  const scan = parseGlb(buf);
+  setScan(scan);
+  for (const [id, b] of Object.entries(scan.bones)) {
+    const m = toMesh(b, material);
+    m.name = id;
+    m.userData = { label: LABELS[id], length: scan.L.lengths[id], mean: MEANS[id] || null };
+    root.add(m);
+    meshes.push(m);
+  }
+  handle = toMesh(handleMesh(), new THREE.MeshStandardMaterial({ color: 0x8a5a2b, roughness: 0.6 }));
+  handle.name = "manche";
+  handle.visible = false;
+  root.add(handle);
+  values = defaults();
+  window.bras.values = values;
+  buildUi();
+  applyPose();
+  const box = new THREE.Box3().setFromObject(root), c = box.getCenter(new THREE.Vector3());
+  controls.target.copy(c);
+  camera.position.set(c.x - 150, c.y, c.z + 1200);
+  controls.update();
+  const long = meshes.filter((m) => ["humerus", "ulna", "radius"].includes(m.name)).length;
+  document.getElementById("count").textContent = `${meshes.length} os scannés (${long} longs + ${meshes.length - long} de la main), chargés en ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
+  busy.remove();
+  Object.assign(window.bras, { ready: true, bones: meshes.length, longBones: long, handBones: meshes.length - long });
+  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+}).catch((e) => {
+  busy.textContent = "Impossible de charger le scan (" + e.message + "). Ouvrir la page depuis le dépôt (bras/scan/bras-scan.glb.js à côté).";
+  window.brasErrors.push(String(e));
+});
+</script>
+</body>
+</html>
