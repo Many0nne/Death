@@ -8,8 +8,8 @@ Chaque os est un maillage fermé, à nous (aucun maillage de la référence n'es
   aplatie), tête articulaire en dôme centré sur l'articulation du rig, base en cuvette peu profonde posée juste
   au-delà de la tête du parent (interstice JOINT_GAP : l'os tourne autour de l'articulation sans entrer dans son
   voisin) ;
-- phalange distale prolongée en griffe osseuse : la houppe s'effile en pointe recourbée vers la paume, carénée sur le
-  dessus, longue de CLAW_FREE_LEN au-delà du bout du doigt d'avant ;
+- phalange distale anatomique (#115, itération 4 : la griffe de l'itération 3 est retirée) : fût court puis houppe
+  (tubérosité) arrondie et un peu élargie, d'après la table ; longueur au rapport distale / moyenne de la référence ;
 - carpe : huit petits os distincts (ellipsoïdes de la référence passés par l'affine ajustée) ;
 - radius et cubitus avec leurs styloïdes, de leur bout au poignet jusqu'à la manche.
 Chaque os est pondéré à 100 % sur l'os du rig qui le porte (déformation rigide par segment).
@@ -38,8 +38,6 @@ CARPALS = ("Scaphoid", "Lunate", "Triquetral", "Pisiform", "Trapezium", "Trapezo
 
 # épaisseur des os par rapport à la référence mise à l'échelle de la paume : la Mort est plus grêle qu'un humain
 BONE_GIRTH = 0.95
-# part de l'articulation à la pointe occupée par l'os de la phalange distale dans la référence posée (planches)
-DISTAL_BONE = 0.86
 # os du carpe : taille gardée (1 : la référence ; ils se touchent sans se fondre, interstices lisibles)
 CARPAL_PAD = 1.0
 # avant-bras : radius et cubitus à l'échelle de la paume sur les 60 premiers millimètres (poignet), puis étirés
@@ -63,27 +61,8 @@ PALMAR_FLAT = 0.72
 # os du carpe un peu bosselés (écart relatif au rayon, graine fixe) : des cailloux lisses se lisaient comme des perles
 CARPAL_LUMPS = 0.08
 
-# Griffe osseuse (phalange distale) : fût de la phalange jusqu'à CLAW_START de sa longueur, puis houppe élargie de
-# CLAW_TUFT, effilée jusqu'à la pointe (CLAW_TIP_WIDTH de la largeur de la houppe), recourbée vers la paume (chute de
-# CLAW_CURL fois la longueur libre, de plus en plus vers la pointe), carénée sur le dessus (CLAW_KEEL)
-CLAW_START = 0.62
-CLAW_RINGS = 9
-CLAW_TUFT = 1.12
-CLAW_TIP_WIDTH = 0.08
-CLAW_CURL = 1.1
-CLAW_CURL_POW = 1.7
-CLAW_TAPER_POW = 1.2
-CLAW_KEEL = 0.35
-# une griffe plus courte que CLAW_BROKEN (stud) est cassée : elle garde sa largeur et finit net, ébréchée
-CLAW_BROKEN = 0.05
-# partie libre au-delà du bout du doigt d'avant (stud) et ébréchure du bout (amplitude, stud), par côté et par doigt
-# (même ordre que les griffes de corne de l'itération 2) ; l'annulaire droit et l'index gauche cassés court
-CLAW_FREE_LEN = {
-    1: {"Thumb": (0.095, 0.0015), "Index": (0.11, 0.0015), "Middle": (0.116, 0.0015), "Ring": (0.035, 0.008),
-        "Pinky": (0.09, 0.0015)},
-    -1: {"Thumb": (0.1, 0.0015), "Index": (0.04, 0.008), "Middle": (0.116, 0.0015), "Ring": (0.11, 0.0015),
-         "Pinky": (0.092, 0.0015)},
-}
+# phalange distale (#115, itération 4 : plus de griffe) : fût, puis houppe arrondie d'après la table ; d'un bout de l'os
+# à l'autre, elle garde le rapport distale / moyenne de la référence (même allongement que la phalange moyenne)
 
 
 def load_profiles():
@@ -115,27 +94,25 @@ def _smooth(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 
-def section(c, lat, dor, rl, rd, segs, flat=1.0, keel=0.0):
+def section(c, lat, dor, rl, rd, segs, flat=1.0):
     """Cette méthode permet de dessiner une section d'os autour de `c` : ellipse de demi-axes `rl` (côté) et `rd`
-    (dos), face palmaire aplatie par `flat`, dessus caréné par `keel` (griffe) ; sommets dans le sens direct autour
-    de l'axe lat x dor."""
+    (dos), face palmaire aplatie par `flat` ; sommets dans le sens direct autour de l'axe lat x dor."""
     ring = []
     for i in range(segs):
         th = 2 * math.pi * i / segs
         x, y = math.cos(th), math.sin(th)
-        ry = rd * (1 + keel * y ** 3) if y >= 0 else rd * flat
-        ring.append(c + lat * (rl * x * (1 - 0.25 * keel * max(0.0, y))) + dor * (ry * y))
+        ry = rd if y >= 0 else rd * flat
+        ring.append(c + lat * (rl * x) + dor * (ry * y))
     return ring
 
 
 class Piece:
     """Un os maillé : anneaux du fût (sommets), bouchons, os du rig qui le porte, coordonnée le long de l'os par
-    anneau (0 base, 1 bout) et part de griffe par anneau."""
+    anneau (0 base, 1 bout)."""
 
-    def __init__(self, name, bone, rings, ts, claw=None, start=None, end=None):
+    def __init__(self, name, bone, rings, ts, start=None, end=None):
         """Cette méthode permet de décrire un os maillé lorsqu'on construit le squelette."""
         self.name, self.bone, self.rings, self.ts = name, bone, rings, ts
-        self.claw = claw or [0.0] * len(rings)
         self.start, self.end = start, end  # sommets des bouchons (None : centre de l'anneau extrême)
 
 
@@ -154,7 +131,9 @@ class Skeleton:
         self.forearm_end = forearm_end
         self.pieces = []
         self.head_cap = {}  # os -> rayon du dôme de sa tête (au-delà de l'articulation de son enfant)
-        self.claws = {}
+        # os long -> (début, bout) de l'os le long de son articulation de base (stud) : sa longueur d'un bout à l'autre
+        self.extent = {}
+        self.tips = {}  # doigt -> mesures de la phalange distale
         for d in FINGERS:
             self._metacarpal(d)
         for d in DIGITS:
@@ -257,8 +236,8 @@ class Skeleton:
         self.pieces.append(Piece(f"{d}0", "Hand", rings, ts, start=start, end=end))
 
     def _phalanx(self, d, k):
-        """Cette méthode permet de mailler une phalange (ou le métacarpien du pouce, `Thumb1`), la phalange distale
-        prolongée en griffe osseuse."""
+        """Cette méthode permet de mailler une phalange (ou le métacarpien du pouce, `Thumb1`) ; la phalange distale
+        finit en houppe arrondie, à la longueur que lui donne le rapport distale / moyenne de la référence."""
         b = self.hand.bones[f"{d}{k}"]
         ref = self.prof["long"][f"{d}{k}"]
         if d == "Thumb" and k == 1:
@@ -266,63 +245,29 @@ class Skeleton:
         else:
             parent_cap = self.head_cap[f"{d}{k - 1}" if k > 1 else f"{d}0"]
             gap = None
-        if k < 3:
-            rings, ts, secs, frame = self._long(f"{d}{k}", f"{d}{k}", b.head, b.tail, ref, parent_cap, gap)
-            cap, start, end = self._caps(rings, ts, secs, frame)
-            self.head_cap[f"{d}{k}"] = cap
-            self.pieces.append(Piece(f"{d}{k}", f"{d}{k}", rings, ts, start=start, end=end))
-            return
-        self._distal(d, b, ref, parent_cap)
+        tail = b.tail if k < 3 else self._distal_pivot(d, b, ref, parent_cap)
+        rings, ts, secs, frame = self._long(f"{d}{k}", f"{d}{k}", b.head, tail, ref, parent_cap, gap)
+        cap, start, end = self._caps(rings, ts, secs, frame)
+        self.head_cap[f"{d}{k}"] = cap
+        self.extent[f"{d}{k}"] = ((start - b.head).dot(b.axis), (end - b.head).dot(b.axis))
+        self.pieces.append(Piece(f"{d}{k}", f"{d}{k}", rings, ts, start=start, end=end))
+        if k == 3:
+            lo, hi = self.extent[f"{d}3"]
+            mid = self.extent[f"{d}2"]
+            ratio = self.prof["long"][f"{d}3"]["len"] / self.prof["long"][f"{d}2"]["len"]
+            self.tips[d] = {"length": round(hi - lo, 4), "middle": round(mid[1] - mid[0], 4),
+                            "ratio": round((hi - lo) / (mid[1] - mid[0]), 3), "ref_ratio": round(ratio, 3),
+                            "tuft": round(2 * max(s[1] for s in secs[len(secs) // 2:]), 4),
+                            "waist": round(2 * min(s[1] for s in secs), 4), "end": round(hi, 4)}
 
-    def _distal(self, d, b, ref, parent_cap):
-        """Cette méthode permet de mailler la phalange distale en griffe : fût de la phalange jusqu'à CLAW_START de
-        sa longueur, houppe élargie, puis pointe osseuse effilée et recourbée vers la paume, au-delà du bout du doigt
-        d'avant de la longueur libre du doigt (cassée net pour les griffes courtes)."""
-        free, jag = CLAW_FREE_LEN[1 if self.side > 0 else -1][d]
-        length = b.length
-        pivot = b.head + b.axis * (length * CLAW_START)
-        rings, ts, secs, frame = self._long(f"{d}3", f"{d}3", b.head, pivot, ref, parent_cap)
-        ax, dor, lat, _l = frame
-        # le fût suit la table jusqu'à t = 0,97 ; on n'en garde que les anneaux jusqu'au début de la houppe
-        c0, rl0, rd0, _flat, a_start = secs[-1]
-        ts[:] = [t * CLAW_START for t in ts]
-        claw = [0.0] * len(rings)
-        broken = free < CLAW_BROKEN
-        ext = length - a_start + free  # du début de la houppe à la pointe, le long de l'os
-        rnd = random.Random(f"{self.side}{d}")
-        for m in range(1, CLAW_RINGS + 1):
-            u = m / CLAW_RINGS
-            along = ext * u
-            beyond = max(0.0, along - (length - a_start)) / max(free, 1e-6)  # part de la longueur libre
-            c = c0 + ax * along - dor * (CLAW_CURL * free * beyond ** CLAW_CURL_POW)
-            tuft = 1 + (CLAW_TUFT - 1) * math.sin(math.pi * min(1.0, along / (length - a_start + 1e-6)) * 0.5) * (
-                1 - _smooth(0.0, 0.5, beyond))
-            if broken:
-                narrow = 1 - 0.3 * u ** 1.6
-            else:
-                narrow = 1 - (1 - CLAW_TIP_WIDTH) * _smooth(0.0, 1.0, beyond) ** CLAW_TAPER_POW
-            # direction locale de la griffe (le dôme se recourbe) : la section suit la tangente
-            nxt = c0 + ax * (along + 1e-3) - dor * (CLAW_CURL * free * (
-                max(0.0, along + 1e-3 - (length - a_start)) / max(free, 1e-6)) ** CLAW_CURL_POW)
-            tan = (nxt - c).normalized()
-            dd = _ortho(tan, dor)
-            ll = tan.cross(dd)
-            keel = CLAW_KEEL * _smooth(0.0, 0.4, beyond)
-            ring = section(c, ll, dd, rl0 * tuft * narrow, rd0 * tuft * narrow, SEGS, PALMAR_FLAT, keel)
-            if m == CLAW_RINGS and broken:  # bout cassé : chaque sommet du bord recule d'une quantité irrégulière
-                ring = [q - tan * (jag * rnd.random()) for q in ring]
-            rings.append(ring)
-            ts.append(CLAW_START + (1 - CLAW_START) * u)
-            claw.append(beyond)
-        # pointe : un sommet un peu au-delà du dernier anneau (griffe effilée) ; cassée, le bout reste plat
-        end = None if broken else sum(rings[-1], Vector()) / SEGS + tan * 0.004
-        _cap, start, _end = self._caps(rings, ts, secs, frame, head=False)
-        claw.insert(0, 0.0)
-        piece = Piece(f"{d}3", f"{d}3", rings, ts, claw=claw, start=start, end=end)
-        self.pieces.append(piece)
-        w = (rl0 * CLAW_TUFT) * 2
-        self.claws[d] = {"free": free, "width": round(w, 4), "distal": round(length, 3), "piece": piece,
-                         "end": length}
+    def _distal_pivot(self, d, b, ref, parent_cap):
+        """Cette méthode permet de placer le bout du fût de la phalange distale (centre du dôme de la houppe) lorsque
+        l'os, d'un bout à l'autre, doit garder le rapport distale / moyenne de la référence (#115, itération 4)."""
+        mid = self.extent[f"{d}2"]
+        want = (mid[1] - mid[0]) * ref["len"] / self.prof["long"][f"{d}2"]["len"]
+        start = parent_cap + JOINT_GAP  # fond de la cuvette de la base (_long, puis _caps)
+        cap = _interp(ref["stations"], 0.97)[3] * self.scale * BONE_GIRTH  # rayon du dôme du bout (_caps)
+        return b.head + b.axis * (start + want - cap)
 
     # ------------------------------------------------------------ carpe et avant-bras
     def _carpus(self):
@@ -406,28 +351,26 @@ class Skeleton:
     # ------------------------------------------------------------ maillage réuni
     def _weld(self):
         """Cette méthode permet de réunir les pièces en un maillage (sommets, faces orientées vers l'extérieur, poids
-        à 100 % sur l'os du rig de chaque pièce, coordonnées le long de l'os et de griffe par sommet)."""
-        verts, faces, weights, bone_t, claw_t, owner = [], [], [], [], [], []
+        à 100 % sur l'os du rig de chaque pièce, coordonnée le long de l'os par sommet)."""
+        verts, faces, weights, bone_t, owner = [], [], [], [], []
         self.ranges = {}
         for pc in self.pieces:
             base = len(verts)
             n = len(pc.rings[0])
             pf = []
-            for ring, t, cl in zip(pc.rings, pc.ts, pc.claw):
+            for ring, t in zip(pc.rings, pc.ts):
                 verts += ring
                 bone_t += [t] * n
-                claw_t += [cl] * n
             rows = len(pc.rings)
             for j in range(rows - 1):
                 for i in range(n):
                     a, b = base + j * n + i, base + j * n + (i + 1) % n
                     pf.append([a, b, b + n, a + n])
-            for end, j, t, cl in ((pc.start, 0, pc.ts[0], pc.claw[0]), (pc.end, rows - 1, pc.ts[-1], pc.claw[-1])):
+            for end, j, t in ((pc.start, 0, pc.ts[0]), (pc.end, rows - 1, pc.ts[-1])):
                 c = end if end is not None else sum(pc.rings[j], Vector()) / n
                 ci = len(verts)
                 verts.append(c)
                 bone_t.append(t)
-                claw_t.append(min(1.0, cl * 1.05) if j else cl)
                 for i in range(n):
                     a, b = base + j * n + i, base + j * n + (i + 1) % n
                     pf.append([a, b, ci] if j else [b, a, ci])
@@ -441,13 +384,13 @@ class Skeleton:
             owner += [pc.name] * count
             self.ranges[pc.name] = (base, len(verts))
         self.verts, self.faces, self.weights = verts, faces, weights
-        self.bone_t, self.claw_t, self.owner = bone_t, claw_t, owner
+        self.bone_t, self.owner = bone_t, owner
 
-    def claw_ids(self, d):
-        """Cette méthode permet de lister les sommets de la partie libre de la griffe d'un doigt (au-delà du bout du
-        doigt d'avant)."""
+    def tip_ids(self, d):
+        """Cette méthode permet de lister les sommets de la houppe d'un doigt (dernier quart de sa phalange distale)
+        lorsqu'on contrôle le bout du doigt sur le manche."""
         lo, hi = self.ranges[f"{d}3"]
-        return [i for i in range(lo, hi) if self.claw_t[i] > 0.0]
+        return [i for i in range(lo, hi) if self.bone_t[i] >= 0.75]
 
 
 def _tris(faces):
@@ -498,7 +441,8 @@ def reference_mesh(skel, hand, folder):
             else:
                 b = hand.bones[name]
                 head, tail, bone = b.head, b.tail, name
-                length = b.length * (DISTAL_BONE if k == 3 else 1.0)
+                # phalange distale : la longueur de celle de la Mort (rapport distale / moyenne de la référence)
+                length = skel.tips[d]["length"] if k == 3 else b.length
             ax = (tail - head).normalized()
             dor = _ortho(ax, Vector((0, 0, 1)))
             pin = ax.cross(dor) * skel.side

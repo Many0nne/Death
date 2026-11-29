@@ -30,8 +30,9 @@ MAX_INFLUENCES = 4
 THUMB_DORSAL_MIN = -0.3
 # enfoncement toléré d'un os dans son voisin à une articulation d'un doigt, dans la pose (stud, #115 : os à nu)
 JOINT_SINK_MAX = 0.001
-# enfoncement toléré d'une griffe de la main qui serre dans le cuir (stud, #115 : griffes allongées)
-CLAW_SINK_MAX = 0.001
+# enfoncement toléré de la houppe d'un doigt de la main qui serre dans le cuir (stud, #115, itération 4 : plus de
+# griffe, le bout du doigt peut se poser sur le cuir ; os à nu, rien ne cède)
+TIP_SINK_MAX = 0.005
 
 
 def thumb_errors(grip_report):
@@ -51,11 +52,11 @@ def thumb_errors(grip_report):
     return errors
 
 
-def claw_errors(claw_report):
-    """Cette méthode permet de vérifier qu'aucune griffe de la main qui serre n'entre dans le cuir du manche (écart
-    minimal de ses sommets au cuir, mesuré par anatomy.build_hands) ; renvoie les erreurs."""
-    inside = {k: c["grip_gap"] for k, c in claw_report.items() if c.get("grip_gap", 1.0) < -CLAW_SINK_MAX}
-    return [f"griffe(s) dans le cuir du manche : {inside}"] if inside else []
+def tip_errors(tip_report):
+    """Cette méthode permet de vérifier qu'aucun bout de doigt de la main qui serre n'entre dans le cuir du manche
+    (écart minimal des sommets de la houppe au cuir, mesuré par anatomy.build_hands) ; renvoie les erreurs."""
+    inside = {k: c["grip_gap"] for k, c in tip_report.items() if c.get("grip_gap", 1.0) < -TIP_SINK_MAX}
+    return [f"bout(s) de doigt dans le cuir du manche : {inside}"] if inside else []
 
 
 def grip_contact():
@@ -170,8 +171,8 @@ def run():
         if wrap > hand.GRIP_WRAP_MAX:
             errors.append(f"{d} enroulé de {wrap}° autour du manche (> {hand.GRIP_WRAP_MAX}°)")
     errors += thumb_errors(hand.GRIP_REPORT)
-    report["claws"] = dict(anatomy.CLAW_REPORT)
-    errors += claw_errors(anatomy.CLAW_REPORT)
+    report["tips"] = dict(anatomy.TIP_REPORT)
+    errors += tip_errors(anatomy.TIP_REPORT)
     report["hands_joint_gaps"] = dict(anatomy.JOINT_GAPS)
     report["hands_tris"] = dict(anatomy.HAND_TRIS)
     for side, gaps in anatomy.JOINT_GAPS.items():

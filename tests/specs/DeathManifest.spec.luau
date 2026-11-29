@@ -409,27 +409,27 @@ return function(T, Loader)
 			T.expect(onTop, "le pouce ne se pose pas sur le dos de l'index ou du majeur")
 		end)
 
-		T.it("griffes osseuses longues, hors du cuir du manche (#115, itérations 2 et 3)", function()
-			-- phalange distale prolongée en griffe osseuse : partie libre de 0,09 à 0,12 stud au-delà du bout du doigt
-			-- d'avant (deux cassées court, sous 0,05) ; aucune griffe de la main qui serre n'entre dans le cuir de plus
-			-- de 0,001 stud
-			local claws = measured.checks.claws
-			T.expect(claws ~= nil, "griffes non mesurées")
-			local long, broken = 0, 0
-			for name, c in claws do
-				if c.free >= 0.09 and c.free <= 0.12 then
-					long += 1
-				elseif c.free < 0.05 then
-					broken += 1
-				else
-					T.expect(false, string.format("%s : partie libre de %.3f stud", name, c.free))
-				end
+		T.it("phalanges distales anatomiques, sans griffe, hors du cuir du manche (#115, itération 4)", function()
+			-- la phalange distale finit en houppe arrondie : d'un bout de l'os à l'autre, elle garde le rapport
+			-- distale / moyenne de la référence anatomique (à 2 % près), plus courte que la phalange moyenne, houppe
+			-- plus large que le fût ; aucune houppe de la main qui serre n'entre dans le cuir de plus de 0,005 stud
+			local tips = measured.checks.tips
+			T.expect(tips ~= nil, "phalanges distales non mesurées")
+			local count = 0
+			for name, c in tips do
+				count += 1
+				T.expect(
+					math.abs(c.ratio - c.ref_ratio) <= 0.02 * c.ref_ratio,
+					string.format("%s : rapport distale / moyenne %.3f (référence %.3f)", name, c.ratio, c.ref_ratio)
+				)
+				T.expect(c.length < c.middle, string.format("%s : distale plus longue que la moyenne", name))
+				T.expect(c.tuft > c.waist, string.format("%s : houppe pas plus large que le fût", name))
 				if string.sub(name, 1, 2) == "R_" then
 					T.expect(c.grip_gap ~= nil, name .. " : écart au cuir non mesuré")
-					T.expect(c.grip_gap >= -0.001, string.format("%s dans le cuir : %.4f stud", name, c.grip_gap or 0))
+					T.expect(c.grip_gap >= -0.005, string.format("%s dans le cuir : %.4f stud", name, c.grip_gap or 0))
 				end
 			end
-			T.expect(long >= 8 and broken <= 2, string.format("%d griffes longues, %d cassées", long, broken))
+			T.expect(count == 10, string.format("%d phalanges distales mesurées (10 attendues)", count))
 		end)
 
 		T.it(

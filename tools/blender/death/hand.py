@@ -6,7 +6,7 @@ puis, depuis #115 (itération 3), un squelette nu maillé sur ces os (death/skel
 1. repère canonique de la main (origine au poignet, Y vers la jointure du majeur, Z côté dos, X côté auriculaire pour
    la droite), mise à l'échelle (paume de PALM_LEN stud) ; la main gauche est le miroir de la droite ;
 2. proportions de spectre : avant-bras allongé (FOREARM), doigts très allongés (STRETCH) ;
-3. os à nu (death/skeleton.py) : métacarpiens, phalanges (la distale en griffe osseuse), carpe, radius et cubitus,
+3. os à nu (death/skeleton.py) : métacarpiens, phalanges (la distale finie en houppe), carpe, radius et cubitus,
    chacun pondéré à 100 % sur l'os du rig qui le porte ;
 4. pose par os : la droite serre le manche (doigts enroulés par un solveur de contact, pouce refermé par-dessus
    l'index), la gauche détendue, doigts mi-pliés.
@@ -346,32 +346,29 @@ GRIP_ANGLE_COST = 0.0006
 # contact d'un coussinet : écart au cuir toléré (stud) et enfoncement toléré (stud)
 GRIP_CONTACT_TOL = 0.005
 GRIP_SINK_OK = 0.01
-# flexion du bout (DIP) : cherchée avec la base et le milieu (#115, itération 2) pour poser le bout du doigt sur le
-# cuir, dans ces bornes (degrés) ; la griffe recourbée reste au-dessus du cuir d'au moins GRIP_CLAW_CLEAR (stud)
+# flexion du bout (DIP) : cherchée avec la base et le milieu (#115, itération 2) pour poser le bout du doigt (la
+# houppe, depuis l'itération 4) sur le cuir, dans ces bornes (degrés)
 GRIP_DIP_RANGE = (20.0, 80.0)
 # au-delà, pénalité forte (par degré) : os à nu (#115, itération 3), plus de peau qui se replie au bout du doigt
-# (faces retournées à 85° avec la peau, constaté) ; le bout se replie assez pour que la griffe revienne vers le cuir
+# (faces retournées à 85° avec la peau, constaté)
 GRIP_DIP_HARD = 0.01
-GRIP_CLAW_CLEAR = 0.003
 # extension maximale du milieu et du bout d'un doigt vers le dos (degrés, négatif)
 GRIP_HYPEREXT = -5.0
-# la griffe se couche sur le cuir (pointe à moins de GRIP_CLAW_REST, stud) au lieu de pointer dans le vide comme un
-# piquant ajouté ; poids de cet écart
-GRIP_CLAW_REST = 0.012
-GRIP_CLAW_WEIGHT = 0.15
+# houppe à moins de GRIP_TIP_REST du cuir (stud), poids de l'écart au-delà : le bout du doigt revient vers le manche au
+# lieu de sortir du poing (#115, itération 3 pour la griffe du majeur ; itération 4 : la houppe, plus courte, demande
+# un poids de 1 pour que le majeur garde son bout plié à 80° : 0,3 le laissait à 34°, houppe à 0,14 du cuir, mesuré)
+GRIP_TIP_REST = 0.03
+GRIP_TIP_WEIGHT_OUT = 1.0
 # enfoncement d'une phalange dans le cuir au-delà duquel la flexion est pénalisée (stud, négatif) et poids par stud
 GRIP_SINK_SOFT = -0.004
 GRIP_SINK_COST = 8.0
-# pointe de la griffe à moins de GRIP_TIP_REST du cuir (stud), poids de l'écart au-delà : la griffe suit le manche au
-# lieu de sortir du poing
-GRIP_TIP_REST = 0.03
-GRIP_TIP_WEIGHT_OUT = 0.3
-# poids du contact du bout du doigt face à celui de la base et du milieu (il se pose, il n'appuie pas)
-GRIP_TIP_WEIGHT = 0.3
+# poids du contact du bout du doigt face à celui de la base et du milieu (il se pose, il n'appuie pas ; #115,
+# itération 4 : 0,1, sinon le contact de la houppe passait devant celui du milieu du majeur)
+GRIP_TIP_WEIGHT = 0.1
 # jeu toléré sur le coussinet de la base et du milieu avant une pénalité forte (stud)
 GRIP_PAD_SLACK = 0.0005
-# poids par stud de ce jeu (#115, itération 3 : 2 avant ; la pointe de la griffe tirée vers le cuir décollait la
-# phalange de base de l'index de 0,009 stud)
+# poids par stud de ce jeu (#115, itération 3 : 2 avant ; le bout du doigt tiré vers le cuir décollait la phalange de
+# base de l'index de 0,009 stud)
 GRIP_PAD_COST = 10.0
 # départs de la descente qui affine la flexion d'un doigt (les meilleurs de la grille)
 GRIP_STARTS = 8
@@ -439,13 +436,12 @@ def contact_angle(gap_at, lo, hi, step=2.0):
     return hi, False
 
 
-def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None, claw_ids=None):
+def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None):
     """Cette méthode permet d'enrouler un doigt long sur le manche, angles nets aux jointures (phalanges droites) : le
     doigt est tourné à sa base (pente GRIP_SLOPE), puis la flexion de la base, du milieu et du bout est cherchée
-    ensemble (grille puis affinage) pour que les coussinets des trois phalanges appuient sur le cuir (bout du doigt
-    posé), angles dans `bounds` autant que le contact le permet, enroulement sous GRIP_WRAP_BY_FINGER (cascade), griffe
-    (sommets `claw_ids` de la phalange distale) hors du cuir et couchée vers lui ; renvoie (angles en degrés, contact
-    atteint)."""
+    ensemble (grille puis affinage) pour que les coussinets des trois phalanges appuient sur le cuir (houppe du bout du
+    doigt posée), angles dans `bounds` autant que le contact le permet, enroulement sous GRIP_WRAP_BY_FINGER (cascade) ;
+    renvoie (angles en degrés, contact atteint)."""
     bounds = bounds or GRIP_FLEX_RANGE
     names = [f"{d}{k}" for k in (1, 2, 3)]
     for n in names:
@@ -460,12 +456,9 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None, claw
         return (rotation(zw, a) @ dir0).normalized().dot(grip.ax) - GRIP_SLOPE[d]
 
     base = rotation(zw, bisect(slope, -1.2, 1.2)) if slope(-1.2) * slope(1.2) < 0 else Matrix.Identity(3)
-    claw_set = set(claw_ids or [])
-    ids = [[i for i in hand.owned({n}) if i not in claw_set] for n in names]
+    ids = [hand.owned({n}) for n in names]
+    tuft = hand.skeleton.tip_ids(d)
     wrap_max = GRIP_WRAP_BY_FINGER.get(d, GRIP_WRAP_MAX)
-    claw = [hand.verts[i] for i in sorted(claw_set)][::2]
-    tip_ids = [i for i in claw_set if hand.skeleton.claw_t[i] >= 0.999]
-    tip = hand.verts[tip_ids[-1]] if tip_ids else None
 
     def apply(mcp, pip, dip):
         """Cette méthode permet de plier le doigt de `mcp`, `pip` et `dip` degrés."""
@@ -481,19 +474,9 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None, claw
         """Cette méthode permet de mesurer de combien un angle sort de ses bornes (degrés)."""
         return max(0.0, lo - x, x - hi)
 
-    def claw_gap():
-        """Cette méthode permet de mesurer l'écart au cuir de la griffe posée (point le plus proche)."""
-        if not claw:
-            return 1.0
-        return min(grip.gap(hand.world_point(q, {names[2]: 1.0})) for q in claw)
-
-    def tip_gap():
-        """Cette méthode permet de mesurer l'écart au cuir de la pointe de la griffe posée."""
-        return grip.gap(hand.world_point(tip, {names[2]: 1.0})) if tip is not None else 0.0
-
     def cost(a):
-        """Cette méthode permet de noter une flexion : coussinets loin du cuir ou enfoncés, griffe dans le cuir ou
-        pointée hors du poing, angles hors bornes et enroulement au-delà de la limite du doigt pénalisés."""
+        """Cette méthode permet de noter une flexion : coussinets loin du cuir ou enfoncés, angles hors bornes et
+        enroulement au-delà de la limite du doigt pénalisés."""
         mcp, pip, dip = a
         apply(mcp, pip, dip)
         g1, g2, g3 = (min_gap(hand, grip, i) for i in ids)
@@ -502,13 +485,10 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None, claw
         c = abs(g1 - GRIP_TARGET) + abs(g2 - GRIP_TARGET) + GRIP_TIP_WEIGHT * abs(g3 - GRIP_TARGET)
         # la base et le milieu appuient d'abord (contrôle checks.grip_contact), la cascade et les bouts ensuite
         c += GRIP_PAD_COST * (max(0.0, g1 - GRIP_TARGET - GRIP_PAD_SLACK) + max(0.0, g2 - GRIP_TARGET - GRIP_PAD_SLACK))
-        cg = claw_gap()
-        c += 3 * max(0.0, -g3 - 0.002) + 5 * max(0.0, GRIP_CLAW_CLEAR - cg)
+        c += 3 * max(0.0, -g3 - 0.002)
+        c += GRIP_TIP_WEIGHT_OUT * max(0.0, min_gap(hand, grip, tuft) - GRIP_TIP_REST)
         # os à nu (#115, itération 3) : rien ne cède, une phalange qui entre dans le cuir se lit tout de suite
         c += GRIP_SINK_COST * sum(max(0.0, GRIP_SINK_SOFT - g) for g in (g1, g2, g3))
-        c += GRIP_CLAW_WEIGHT * max(0.0, cg - GRIP_CLAW_REST)  # griffe couchée sur le cuir, pas pointée dans le vide
-        # pointe recourbée vers le cuir (#115, itération 3 : la griffe du majeur sortait à l'horizontale du poing)
-        c += GRIP_TIP_WEIGHT_OUT * max(0.0, tip_gap() - GRIP_TIP_REST)
         c += GRIP_ANGLE_COST * (outside(mcp, *bounds[0]) + outside(pip, *bounds[1]) + outside(dip, *GRIP_DIP_RANGE))
         c += GRIP_DIP_HARD * max(0.0, dip - GRIP_DIP_RANGE[1])
         # jointures du milieu et du bout jamais renversées vers le dos (#115, itération 3 : sans peau, le solveur
@@ -545,7 +525,7 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None, claw
     g1, g2 = (min_gap(hand, grip, i) for i in ids[:2])
     ok = all(-GRIP_SINK_OK <= g - GRIP_TARGET <= GRIP_CONTACT_TOL for g in (g1, g2))
     GRIP_REPORT.setdefault("tips", {})[d] = {"gaps": [round(g1, 4), round(g2, 4), round(min_gap(hand, grip, ids[2]), 4)],
-                                              "claw_gap": round(claw_gap(), 4), "tip_gap": round(tip_gap(), 4)}
+                                              "tuft_gap": round(min_gap(hand, grip, tuft), 4)}
     return [round(x, 1) for x in a], ok
 
 
@@ -703,9 +683,7 @@ def grip_pose(hand, grip, wrist, forearm_dir):
     GRIP_REPORT.clear()
     GRIP_REPORT["palm_angle"] = round(alpha, 1)
     for d in FINGERS:
-        # griffe osseuse (partie libre, au-delà du bout du doigt d'avant) : elle ne doit pas entrer dans le cuir
-        angles, ok = curl_finger(hand, grip, wrist, rot, forearm_dir, local, d,
-                                 claw_ids=hand.skeleton.claw_ids(d))
+        angles, ok = curl_finger(hand, grip, wrist, rot, forearm_dir, local, d)
         GRIP_REPORT[d] = {"flex": angles, "contact": ok}
     GRIP_REPORT["thumb_gap"] = round(rest_thumb(hand, grip, wrist, rot, forearm_dir, local), 4)
     hand.fk(wrist, rot, forearm_dir, local)

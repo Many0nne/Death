@@ -8,7 +8,9 @@ Vues (main gauche, sauf la prise) :
 - hand_open_palm : main ouverte (doigts dépliés par la pose des os), vue côté paume, doigts vers le haut ;
 - hand_profile : main au repos de profil, côté pouce, poignet compris ;
 - hand_grip : main droite serrée sur le manche, gros plan de face (cadrage de la capture de référence) ;
-- hand_back : dos de la main ouverte (métacarpiens, carpe, griffes) ;
+- hand_back : dos de la main ouverte (métacarpiens, carpe, phalanges) ;
+- tip_index (#115, itération 4) : gros plan du bout de l'index de la main ouverte, de profil (phalange distale et
+  bout de la phalange moyenne), cadré sur l'os du rig `L_Index3` ;
 - grip_back : main droite vue du côté du corps (dos de la main, pouce, bouts des doigts sur le manche) ;
 - grip_fingers : main droite vue du côté des doigts, d'un peu sous la main (angles aux jointures, crochets) ;
 - grip_thumb (#115) : la prise vue du côté du pouce, qui doit se refermer par-dessus l'index et le majeur ;
@@ -38,6 +40,12 @@ FINGERS = ("Index", "Middle", "Ring", "Pinky", "Thumb")
 WIRE = 0.0007
 # vue de la prise côté pouce : angle autour du manche depuis la direction du poignet (degrés)
 GRIP_THUMB_TURN = -110.0
+# gros plan du bout de l'index : centre de l'image le long de l'os du rig `L_Index3` (0 : jointure, 1 : queue) et
+# distance de la caméra (stud, objectif de 50 mm : environ 0,4 stud de champ), hauteur de la caméra au-dessus du plan
+# de la main (part du dos face au côté index : les doigts voisins passent sous l'index au lieu de se superposer)
+TIP_FRAME = 0.15
+TIP_DIST = 0.55
+TIP_RISE = 0.7
 
 
 def args():
@@ -262,6 +270,11 @@ def main():
     centre = (wrist + (mw @ rig.pose.bones["L_Middle3"].tail)) / 2
     shots.shot("hand_open_palm", centre - axis * 0.15, -dorsal, axis, 2.2)
     shots.shot("hand_back", centre, dorsal, axis, 1.6)
+    # bout de l'index de profil (#115, itération 4) : côté index de la main, un peu au-dessus, l'axe du doigt à
+    # l'horizontale de l'image
+    head = mw @ rig.pose.bones["L_Index3"].head
+    tail = mw @ rig.pose.bones["L_Index3"].tail
+    shots.shot("tip_index", head.lerp(tail, TIP_FRAME), lat + dorsal * TIP_RISE, dorsal, TIP_DIST)
     if not opts["textured"]:
         shots.wire("wire_palm", centre - axis * 0.1, -dorsal, axis, 1.7)
         shots.wire("wire_back", centre - axis * 0.1, dorsal, axis, 1.7)

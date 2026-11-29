@@ -13,7 +13,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 CC0 = os.path.join(ROOT, "assets", "textures", "cc0")
 
 # os ivoire vieilli des mains (#115, itération 3), RGB linéaire : ivoire et ivoire clair (marbrure), taches brunes,
-# crasse des creux et des fêlures, arêtes éclaircies, pointe des griffes brunie ; parts de chacun
+# crasse des creux et des fêlures, arêtes éclaircies ; parts de chacun
 BONE_RGB = (0.4, 0.32, 0.19)
 BONE_LIGHT_RGB = (0.62, 0.54, 0.37)
 BONE_STAIN_RGB = (0.17, 0.1, 0.045)
@@ -24,16 +24,13 @@ CRACK_WIDTH = 0.012
 CRACK_MIX = 0.6
 BONE_GRIME_RGB = (0.05, 0.032, 0.018)
 BONE_CREST_RGB = (0.8, 0.74, 0.58)
-CLAW_TIP_RGB = (0.11, 0.07, 0.04)
-CLAW_TIP_MIX = 0.65
 # creux et arêtes fins (Pointiness de Cycles sur la version détaillée : 0,5 = plat) : plage ramenée à [0, 1], part
 CAVITY_RANGE = (0.5, 0.44)
 CAVITY_MIX = 0.75
 CREST_RANGE = (0.5, 0.56)
 CREST_MIX = 0.45
-# rugosité de l'os, et rugosité ôtée vers la pointe des griffes (polie)
+# rugosité de l'os
 BONE_ROUGH = (0.5, 0.75)
-CLAW_GLOSS = 0.25
 
 
 def cc0_path(asset, suffix):
@@ -216,7 +213,8 @@ def flesh_material(name, seed=0, tone=1.0):
 def bone_material(name, seed=0):
     """Cette méthode permet de créer l'os ivoire vieilli des mains (#115, itération 3) : ivoire jauni marbré de taches
     brunes, bouts articulaires salis (`bone_t`), creux et interstices bruns, arêtes plus claires (courbure de la
-    version détaillée), fêlures fines, pointe des griffes (`claw_t`) plus sombre et plus lisse."""
+    version détaillée), fêlures fines ; la houppe des phalanges distales suit les bouts articulaires (#115,
+    itération 4 : plus de pointe de griffe brunie)."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     n = _Net(mat, seed)
@@ -227,9 +225,6 @@ def bone_material(name, seed=0):
     # bouts articulaires (têtes et bases) salis : bone_t près de 0 ou de 1
     ends = n.op("ABSOLUTE", n.op("SUBTRACT", n.op("MULTIPLY", n.attr("bone_t"), 2.0), 1.0))
     bone = n.mix(bone, BONE_STAIN_RGB, n.op("MULTIPLY", n.ramp(ends, 0.45, 1.0), BONE_ENDS_MIX))
-    # griffe : la pointe brunie, comme un os poli par l'usage et sali
-    claw = n.attr("claw_t")
-    bone = n.mix(bone, CLAW_TIP_RGB, n.op("MULTIPLY", n.ramp(claw, 0.2, 1.0), CLAW_TIP_MIX))
     # fêlures fines : lignes où un bruit passe par sa valeur médiane (écart à 0,5 sous CRACK_WIDTH)
     off = n.op("ABSOLUTE", n.op("SUBTRACT", n.noise(11.0, detail=4.0, rough=0.5).outputs["Fac"], 0.5))
     bone = n.mix(bone, BONE_GRIME_RGB, n.op("MULTIPLY", n.ramp(off, CRACK_WIDTH, 0.0), CRACK_MIX))
@@ -239,7 +234,6 @@ def bone_material(name, seed=0):
     bone = n.mix(bone, BONE_CREST_RGB, n.op("MULTIPLY", n.ramp(geo.outputs["Pointiness"], *CREST_RANGE), CREST_MIX))
     n.links.new(bone, n.bsdf.inputs["Base Color"])
     rough = n.ramp(n.noise(18.0).outputs["Fac"], 0.0, 1.0, BONE_ROUGH)
-    rough = n.op("SUBTRACT", rough, n.op("MULTIPLY", n.ramp(claw, 0.2, 1.0), CLAW_GLOSS))
     n.links.new(rough, n.bsdf.inputs["Roughness"])
     n.bump(220.0, 0.25, 0.0015)  # grain poreux de l'os
     return mat

@@ -4,7 +4,8 @@ faux, la gauche détendue, doigts mi-pliés), torse aux côtes saillantes.
 Les mains et la faux sont ce que voit le plus le joueur Mort (première personne, #74) : elles ont le plus de détail.
 Depuis #115 (itération 3), les avant-bras et les mains sont des os à nu (death/skeleton.py, sur les articulations
 d'une vraie main MakeHuman CC0, death/hand.py) : carpe en petits os distincts, métacarpiens, phalanges de spectre très
-longues, phalange distale en griffe osseuse, radius et cubitus avec leurs styloïdes ; ivoire vieilli.
+longues, phalange distale anatomique (houppe arrondie, itération 4 : plus de griffe), radius et cubitus avec leurs
+styloïdes ; ivoire vieilli.
 """
 
 import math
@@ -27,9 +28,10 @@ FLESH_RGB = (0.24, 0.23, 0.21)
 # l'os, contact exigé) ; la base et le milieu des doigts longs doivent appuyer, bouts de doigts et pouce ne doivent
 # pas s'enfoncer
 GRIP_PATHS = []
-# mesures des griffes osseuses par côté et doigt (partie libre au-delà du bout du doigt d'avant, largeur de la houppe,
-# longueur de la phalange distale, écart au cuir pour la main qui serre), écrites dans les mesures
-CLAW_REPORT = {}
+# mesures des phalanges distales par côté et doigt (longueur d'un bout à l'autre de l'os, rapport à la phalange moyenne
+# et celui de la référence, largeur de la houppe et du fût ; écart de la houppe au cuir pour la main qui serre),
+# écrites dans les mesures
+TIP_REPORT = {}
 # faces retournées par la pose, par côté (contrôlé par checks.py : aucune)
 FLIPPED = {}
 # interstices des articulations des doigts dans la pose du modèle, par côté (checks.py : aucun os n'entre dans son
@@ -114,7 +116,7 @@ def hand_mesh(h, name, prefix, verts):
 
 def set_point_attr(ob, name, values):
     """Cette méthode permet de poser un attribut de sommet (réel) lu par la matière de cuisson des os : `bone_t` (0 à
-    la base de l'os, 1 au bout : bouts articulaires salis) et `claw_t` (part de la griffe libre, 0 à 1)."""
+    la base de l'os, 1 au bout : bouts articulaires salis)."""
     attr = ob.data.attributes.new(name, "FLOAT", "POINT")
     for d, x in zip(attr.data, values):
         d.value = float(x)
@@ -149,12 +151,13 @@ def bake_pose(low):
     return restore
 
 
-def _phalanx_paths(h, names):
-    """Cette méthode permet d'échantillonner des phalanges posées (9 points de la tête à la queue de chaque os)."""
+def _phalanx_paths(h, names, reach=1.0):
+    """Cette méthode permet d'échantillonner des phalanges posées (9 points de la tête de chaque os à la part `reach`
+    de sa longueur : la phalange distale s'arrête au bout de son os, avant la queue de l'os du rig)."""
     pts = []
     for name in names:
         head, tail = h.joint_world(name), h.joint_world(name, "tail")
-        pts += [head.lerp(tail, m / 8) for m in range(9)]
+        pts += [head.lerp(tail, reach * m / 8) for m in range(9)]
     return pts
 
 
@@ -195,12 +198,12 @@ def joint_gaps(h, posed):
 
 
 def build_hands():
-    """Cette méthode permet de construire les deux avant-bras et leurs mains, os à nu (griffes osseuses comprises),
+    """Cette méthode permet de construire les deux avant-bras et leurs mains, os à nu (phalanges distales comprises),
     dans la pièce `Hands` (skinnée sur les os du corps, chaque os à 100 % sur l'os du rig qui le porte) ; renvoie
     (objet, os du corps des bras (nom, tête, queue, parent))."""
     parts = []
     bones = []
-    CLAW_REPORT.clear()
+    TIP_REPORT.clear()
     GRIP_PATHS.clear()
     FLIPPED.clear()
     JOINT_GAPS.clear()
@@ -228,7 +231,6 @@ def build_hands():
         HAND_TRIS[p[:-1]] = sum(len(f) - 2 for f in h.faces)
         organic.set_zone(ob, 0)
         set_point_attr(ob, "bone_t", h.skeleton.bone_t)
-        set_point_attr(ob, "claw_t", h.skeleton.claw_t)
         ob.data.materials.append(ivory)
         parts.append(ob)
         bones += [(p + "UpperArm", sh, el, "Spine"), (p + "Forearm", el, wr, p + "UpperArm"),
@@ -244,17 +246,12 @@ def build_hands():
                     # contact exigé, ni enfoncement
                     if d == "Thumb" and k == 0:
                         continue
-                    GRIP_PATHS.append((p + name, _phalanx_paths(h, [name]), d != "Thumb" and k < 2))
-            info = h.skeleton.claws[d]
-            ids = h.skeleton.claw_ids(d)
-            # partie libre mesurée : pointe de la griffe au-delà du bout du doigt d'avant, le long de la phalange
-            b = h.bones[f"{d}3"]
-            reach = max((h.verts[i] - b.head).dot(b.axis) for i in ids) - info["end"]
-            CLAW_REPORT[p + d] = {"free": round(reach, 3), "width": info["width"], "distal": info["distal"]}
-            if side > 0:  # main sur le manche : la griffe ne doit pas entrer dans le cuir (checks.py)
-                CLAW_REPORT[p + d]["grip_gap"] = round(min(grip().gap(verts[i]) for i in ids), 4)
-                tip = max(ids, key=lambda i: (h.verts[i] - b.head).dot(b.axis))
-                CLAW_REPORT[p + d]["tip_gap"] = round(grip().gap(verts[tip]), 4)
+                    reach = h.skeleton.tips[d]["end"] / h.bones[name].length if k == 2 else 1.0
+                    GRIP_PATHS.append((p + name, _phalanx_paths(h, [name], reach), d != "Thumb" and k < 2))
+            info = {k: v for k, v in h.skeleton.tips[d].items() if k != "end"}
+            TIP_REPORT[p + d] = info
+            if side > 0:  # main sur le manche : la houppe se pose sur le cuir sans y entrer (checks.py)
+                info["grip_gap"] = round(min(grip().gap(verts[i]) for i in h.skeleton.tip_ids(d)), 4)
         # pose de cuisson : main ouverte (doigts dans le prolongement), même poignet ; la cuisson y est faite
         # (occlusion sans ombre entre des doigts serrés), puis appliquée à la pose du modèle
         h.fk(wr, rot, el - wr, {})

@@ -6,7 +6,7 @@ Le modèle est découpé en modules (tools/blender/death/) :
 - veil : suaire, robe trouée à os, lanières, manches ; drapés par simulation de tissu sur un corps de substitution ;
 - anatomy : avant-bras et mains en os à nu (#115), torse aux côtes saillantes ;
 - hand : os du rig de la main (articulations MakeHuman CC0, proportions de spectre), pose et prise de la faux ;
-- skeleton : os de la main et de l'avant-bras maillés (phalange distale en griffe osseuse) ;
+- skeleton : os de la main et de l'avant-bras maillés (phalange distale anatomique, finie en houppe) ;
 - scythe : faux forgée et ébréchée, manche de bois naturel ;
 - rig : armature du corps (os des bras, remontés sur le rig R15 dans Studio) ;
 - checks : contact des doigts, skinning, silhouette ;

@@ -19,8 +19,8 @@ tendent le tissu, des plis de tension en tombent vers le cou ; tête penchée, d
 lourde trouée sur une cage thoracique (côtes et sternum sous une chair desséchée, ventre creusé sous le rebord
 costal) ; manches très larges d'où sortent des avant-bras et des mains **en os à nu** (#115, itération 3 : squelette
 de faucheuse en ivoire vieilli, sur les articulations d'une main MakeHuman CC0, section « Base anatomique des
-mains » ; carpe en petits os distincts, métacarpiens, phalanges de spectre très longues, phalange distale prolongée
-en griffe osseuse recourbée, radius et cubitus avec leurs styloïdes ; la droite serre la faux, pouce par-dessus
+mains » ; carpe en petits os distincts, métacarpiens, phalanges de spectre très longues, phalange distale anatomique
+finie en houppe arrondie (itération 4 : plus de griffe), radius et cubitus avec leurs styloïdes ; la droite serre la faux, pouce par-dessus
 l'index, la gauche détendue, doigts mi-pliés) ; le bas se
 défait en 40 lanières de longueurs très inégales qui plongent vers l'arrière en traîne et se relèvent au-dessus du
 sol, sans reculer de plus de 2,6 studs derrière la racine (sans collision, une traîne plus longue traverserait le mur
@@ -43,7 +43,7 @@ rig R15 de #73 :
   `Cloak` (robe drapée par simulation de tissu, groupe `Veil`, à os : 16 chaînes de 4 os `Cxx_y` sous
   `HumanoidRootPart.Root`), `Tatters` (lanières, skinnées sur les mêmes os que la robe ; vues d'un mortel hors
   faisceau, cachées avec le reste du corps sous la colonne d'ombre, #98), `Hands` (os des avant-bras et des mains,
-  griffes osseuses comprises, chaque os pondéré à 100 % sur l'os du rig qui le porte, groupe `Arm`) et `Sleeves` (manches drapées, groupe `Arm`), ces deux-là **skinnées sur
+  chaque os pondéré à 100 % sur l'os du rig qui le porte, groupe `Arm`) et `Sleeves` (manches drapées, groupe `Arm`), ces deux-là **skinnées sur
   les os du corps** (`BodyRig`, racine `Spine`, 37 os : bras, main, trois phalanges par doigt), que le remontage
   range sous les pièces du rig R15 (`bones.body.attach` : `Spine` sous `UpperTorso`, `R_UpperArm` sous
   `RightUpperArm`, etc.) : tourner un os (`Bone.Transform`) ou une articulation du rig déforme les bras et les doigts
@@ -561,6 +561,35 @@ réexporté ; textures du torse inchangées au bit près. Mêmes caméras que ci
 portrait : écran de 1611 x 759 simulé par le Device Simulator le temps des captures, puis retiré) :
 `docs/mort/v115/iter3/` ; planches `docs/mort/v115/planches/` (avant | itération 2 | itération 3). Rendus Blender :
 `docs/renders/death/v115/iter3/` et planches `docs/renders/death/v115/planches/`.
+
+**Itération 4 (#115) : plus de griffe.** Retour de l'utilisateur : le crochet de la phalange distale était « vraiment
+moche ». La **phalange distale redevient anatomique** (`skeleton._phalanx`, `_distal_pivot`) : même section balayée que
+les autres phalanges, d'après les 11 stations de la table (fût court, puis houppe arrondie et un peu élargie), bout en
+dôme. D'un bout de l'os à l'autre, elle garde le **rapport distale / moyenne de la référence** (allongement « spectre »
+de la phalange moyenne appliqué à la distale), mesuré sur les maillages : pouce 0,159 / 0,200 stud (0,797), index
+0,128 / 0,167 (0,766), majeur 0,113 / 0,184 (0,614), annulaire 0,092 / 0,173 (0,530), auriculaire 0,077 / 0,105
+(0,734) ; houppe de 0,021 à 0,027 stud de large pour un fût de 0,017 à 0,021. Plus de griffe cassée. Le reste est
+inchangé (os, interstices, couleur). Retirés : la griffe (`CLAW_*`, `claw_ids`, attribut `claw_t`, pointe brunie de
+`textures.bone_material`, carène de `section`) ; `checks.claw_errors` devient `tip_errors` (aucune houppe de la main
+qui serre dans le cuir au-delà de 0,005 stud) et le test du manifeste contrôle le rapport distale / moyenne (à 2 %
+près). La référence posée des planches prend la même longueur de distale. Nouvelle vue `tip_index` de
+`render_hands.py` : bout de l'index de la main ouverte, de profil.
+- **Prise** : le solveur tire maintenant la houppe vers le cuir (`GRIP_TIP_REST` 0,03 stud, poids 1 : à 0,3, le
+  majeur gardait son bout plié à 34°, houppe à 0,14 du cuir, mesuré) et donne moins de poids au contact du bout
+  (`GRIP_TIP_WEIGHT` 0,1). Flexion base / milieu / bout : index 34,7 / 16,9 / 80°, majeur 39,4 / 40,6 / 80°,
+  annulaire 27,8 / 9,1 / 80°, auriculaire 6,9 / −5 / 66,6° ; enroulement 186,1, 218,8, 188,7 et 168°. La houppe de
+  l'auriculaire se pose sur le cuir (0,0016 stud) ; celles de l'index, du majeur et de l'annulaire restent à 0,087 à
+  0,098 stud (le doigt fait déjà le tour du manche, à reprendre au rig, #110). Contact réel des coussinets de
+  −0,0051 à 0,0039 stud, enfoncement maximal 0,0073 ; pouce par-dessus le dos de la phalange distale du majeur.
+- Mesures : triangles `Hands` 10 016 (5 008 par main), Mort 68 460 (70 000) ; interstices des articulations dans la
+  pose de 0,0028 à 0,0088 stud à droite, 0,0018 à 0,0088 à gauche ; normales cuites 0,90 % (2 % permis) ; textures du
+  torse inchangées.
+
+**Dans Studio (itération 4)** : modèle asset 86871152977686, images des mains 121283289725040 (couleur),
+125128858625819 (normales), 140251929591419 (rugosité), modération approuvée ; remontage : 15 pièces remplacées,
+65 os de robe, 37 os du corps, écart d'origine 0, aucun avertissement ; `Death.rbxm` réexporté. Mêmes caméras
+(écran de 1611 x 759 simulé par le Device Simulator, retiré ensuite) : `docs/mort/v115/iter4/` ; planches
+`docs/mort/v115/planches/` (avant | itération 3 | itération 4). Rendus Blender : `docs/renders/death/v115/iter4/`.
 
 ## Sculpt à la brosse (#89)
 
