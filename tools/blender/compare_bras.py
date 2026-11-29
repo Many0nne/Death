@@ -42,6 +42,8 @@ for n, f in ((1, "pouce"), (2, "index"), (3, "majeur"), (4, "annulaire"), (5, "a
     NAMES[f"pp{n}"] = f"Phalange proximale ({f})"
     NAMES[f"mp{n}"] = f"Phalange moyenne ({f})"
     NAMES[f"dp{n}"] = f"Phalange distale ({f})"
+NAMES["manche"] = "Manche (Ø 35 mm)"
+ELBOW = Vector((0.0, -0.010, -0.318))  # centre du coude (axe de la trochlée), repère Blender, m
 VIEWS = {  # direction de visée (caméra → os), axe vertical de l'image ; repère Blender : Z haut, -Y avant, +X gauche
     "anterieure": (Vector((0, 1, 0)), Vector((0, 0, 1))),
     "laterale": (Vector((1, 0, 0)), Vector((0, 0, 1))),
@@ -59,7 +61,7 @@ def args():
     k = 0
     while k < len(argv):
         a = argv[k]
-        if a in ("--bp3d", "--poses", "--out", "--sources"):
+        if a in ("--bp3d", "--poses", "--out", "--sources", "--json", "--dump", "--before"):
             o[a[2:]] = os.path.abspath(argv[k + 1])
             k += 1
         elif a == "--no-render":
@@ -189,6 +191,23 @@ def align(scan, model, it=40):
     return s, R, t, e, back
 
 
+def bvh_mm(ob):
+    """Cette méthode permet de construire l'arbre de recherche des triangles d'un objet en coordonnées monde (mm)."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bm.transform(Matrix.Scale(1000.0, 4) @ ob.matrix_world)
+    t = BVHTree.FromBMesh(bm)
+    bm.free()
+    return t
+
+
+def surface_stats(pts, bvh):
+    """Cette méthode permet de donner la moyenne, le 95e centile et le maximum des distances de points (mm) à une
+    surface lorsqu'on chiffre l'écart entre le modèle et le scan aligné."""
+    d = np.array([bvh.find_nearest(Vector(q))[3] for q in pts])
+    return float(d.mean()), float(np.percentile(d, 95)), float(d.max())
+
+
 def set_matrix(ob, s, R, t):
     """Cette méthode permet de poser sur un objet scan (sommets en mm × 0,001) la transformation trouvée en mm."""
     M = Matrix(((R[0][0], R[0][1], R[0][2], 0), (R[1][0], R[1][1], R[1][2], 0), (R[2][0], R[2][1], R[2][2], 0), (0, 0, 0, 1)))
@@ -251,13 +270,13 @@ def setup_render():
     return cam, sun, fill
 
 
-def shot(path, obs, view, cam, sun, fill, margin=1.12):
+def shot(path, obs, view, cam, sun, fill, margin=1.12, frame_pts=None):
     """Cette méthode permet de cadrer des objets dans une vue (caméra orthographique) avec la lumière rasante venant du
     haut et d'un côté de l'image, puis d'écrire le rendu."""
     d, up = VIEWS[view] if isinstance(view, str) else view
     right = d.cross(up).normalized()
     up = right.cross(d).normalized()
-    pts = [ob.matrix_world @ Vector(c) for ob in obs for c in ob.bound_box]
+    pts = frame_pts or [ob.matrix_world @ Vector(c) for ob in obs for c in ob.bound_box]
     rs, us, ds = [p.dot(right) for p in pts], [p.dot(up) for p in pts], [p.dot(d) for p in pts]
     c = right * (min(rs) + max(rs)) / 2 + up * (min(us) + max(us)) / 2 + d * (min(ds) + max(ds)) / 2
     w, h = max(rs) - min(rs), max(us) - min(us)
@@ -285,13 +304,30 @@ def compare(o, report):
         sc_ob = load_scan(o["bp3d"], k)
         mv, sv = verts(model[k]), verts(sc_ob)
         lm, ls = pca(mv)[2], pca(sv)[2]
-        s, R, t, e, back = align(sv, mv)
+        s, R, t, _e, _back = align(sv, mv)
         set_matrix(sc_ob, s, R, t)
+        bpy.context.view_layer.update()
         scans[k] = sc_ob
         src = model[k].get("source_mm")
-        rows.append((k, lm, src, ls, e, back))
-        print(f"{k:10s} modèle {lm:6.1f}  source {src}  scan {ls:6.1f}  écart surface {e:4.2f}/{back:4.2f} mm", flush=True)
+        a = surface_stats(verts(sc_ob), bvh_mm(model[k]))
+        b = surface_stats(mv, bvh_mm(sc_ob))
+        rows.append((k, lm, src, ls, a, b))
+        print(f"{k:10s} modèle {lm:6.1f}  source {src}  scan {ls:6.1f}  scan→modèle moy {a[0]:.2f} p95 {a[1]:.2f} max {a[2]:.2f}"
+              f"  modèle→scan moy {b[0]:.2f} p95 {b[1]:.2f} max {b[2]:.2f} mm", flush=True)
     report["rows"] = rows
+    if o.get("dump"):
+        import json
+
+        os.makedirs(o["dump"], exist_ok=True)
+        for k, ob in scans.items():
+            v = verts(ob)
+            with open(os.path.join(o["dump"], f"scan-{k}.json"), "w", encoding="utf-8") as fh:
+                json.dump(np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1).round(2).tolist(), fh)
+    if o.get("json"):
+        import json
+
+        with open(o["json"], "w", encoding="utf-8") as fh:
+            json.dump(rows, fh)
     if not o["render"]:
         return
     os.makedirs(o["out"], exist_ok=True)
@@ -316,17 +352,22 @@ def compare(o, report):
         set_matrix(hand_scan[k], s, R, t)
     report["hand_scale"] = s
     groups = {"humerus": (["humerus"], {"humerus": scans["humerus"]}), "radius": (["radius"], {"radius": scans["radius"]}),
-              "ulna": (["ulna"], {"ulna": scans["ulna"]}), "main": (HAND, hand_scan)}
+              "ulna": (["ulna"], {"ulna": scans["ulna"]}), "main": (HAND, hand_scan),
+              "coude": (list(LONG), {k: scans[k] for k in LONG})}
     every = list(model.values()) + list(scans.values()) + list(hand_scan.values())
     for g, (keys, scan_set) in groups.items():
         if o["only"] and g not in o["only"]:
             continue
         for view in VIEWS:
+            if g == "coude" and view == "laterale":
+                continue
             d, up = VIEWS[view]
             right = d.cross(up).normalized()
             mods = [model[k] for k in keys]
             scs = [scan_set[k] for k in keys]
-            pts = [ob.matrix_world @ Vector(c) for ob in mods for c in ob.bound_box]
+            # Gros plan du coude : humérus, ulna et radius assemblés (scans alignés os par os), cadre de 11 cm
+            box = [ELBOW + Vector((x, y, z)) * 0.055 for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)] if g == "coude" else None
+            pts = box or [ob.matrix_world @ Vector(c) for ob in mods for c in ob.bound_box]
             width = max(p.dot(right) for p in pts) - min(p.dot(right) for p in pts)
             step = right * width * 1.25
             dups = []
@@ -351,7 +392,8 @@ def compare(o, report):
                 c2.material_slots[0].link = "OBJECT"
                 c2.material_slots[0].material = ghost_m
             bpy.context.view_layer.update()
-            shot(os.path.join(o["out"], f"scan-{g}-{view}.png"), mods + dups, view, cam, sun, fill)
+            frame = [p + step * i for p in box for i in range(3)] if box else None
+            shot(os.path.join(o["out"], f"scan-{g}-{view}.png"), mods + dups, view, cam, sun, fill, frame_pts=frame)
             for c in dups:
                 bpy.data.objects.remove(c)
 
@@ -402,8 +444,10 @@ def collisions(o, report):
         if o["render"]:
             cam, sun, fill = setup_render()
             paint(bones.values(), material("Os", (0.86, 0.8, 0.68)))
+            if "manche" in bones:
+                paint([bones["manche"]], material("Manche", (0.45, 0.33, 0.22), 0.55))
             obs = list(bones.values())
-            hand = [bones[k] for k in HAND]
+            hand = [bones[k] for k in HAND] + ([bones["manche"]] if "manche" in bones else [])
             fore = [bones[k] for k in ("radius", "ulna")]
             shot(os.path.join(o["out"], f"pose-{pose}-anterieure.png"), obs, "anterieure", cam, sun, fill, 1.05)
             shot(os.path.join(o["out"], f"pose-{pose}-laterale.png"), obs, "laterale", cam, sun, fill, 1.05)
@@ -422,21 +466,22 @@ def write_report(o, report):
     """Cette méthode permet d'écrire le tableau des longueurs, les écarts au scan et les distances par pose dans le bloc
     « mesures » de sources.md."""
     L = ["<!-- mesures:debut (écrit par tools/blender/compare_bras.py, ne pas modifier à la main) -->", ""]
-    L.append("| Os | Modèle (mm) | Source (mm) | Écart | Scan BP3D (mm) | Écart de surface scan→modèle / modèle→scan (mm) |")
-    L.append("|---|---:|---:|---:|---:|---:|")
+    L.append("| Os | Modèle (mm) | Source (mm) | Écart | Scan BP3D (mm) | Écart moyen scan→modèle / modèle→scan (mm) | 95e centile (mm) | Maximum (mm) |")
+    L.append("|---|---:|---:|---:|---:|---:|---:|---:|")
     worst = 0.0
-    for k, lm, src, ls, e, back in report.get("rows", []):
+    for k, lm, src, ls, a, b in report.get("rows", []):
         if src:
             ec = (lm - src) / src * 100
             worst = max(worst, abs(ec))
             ecs = f"{ec:+.1f} %"
         else:
             ecs = "—"
-        L.append(f"| {NAMES[k]} | {lm:.1f} | {src if src else '—'} | {ecs} | {ls:.1f} | {e:.2f} / {back:.2f} |")
+        L.append(f"| {NAMES[k]} | {lm:.1f} | {src if src else '—'} | {ecs} | {ls:.1f} | {a[0]:.2f} / {b[0]:.2f} | {max(a[1], b[1]):.2f} | {max(a[2], b[2]):.2f} |")
     L.append("")
     L.append(f"Écart maximal aux sources : **{worst:.1f} %**. Longueur mesurée : étendue maximale des sommets le long de "
              "l'axe principal (ACP) de chaque os. Écart de surface : distance moyenne d'un point du scan, aligné (ICP "
-             "rigide, mis à l'échelle de la longueur du modèle), à la surface du modèle, et inversement.")
+             "rigide, mis à l'échelle de la longueur du modèle), à la surface du modèle, et inversement ; 95e centile et maximum : "
+             "le plus grand des deux sens.")
     if "hand_scale" in report:
         L.append(f"Main entière : scans replacés par similitude sur les centres des 27 os (échelle {report['hand_scale']:.3f}).")
     L.append("")
@@ -448,6 +493,28 @@ def write_report(o, report):
             ru = next((r[0] for r in res if {r[1], r[2]} == {"radius", "ulna"}), None)
             n = sum(1 for r in res if r[3])
             L.append(f"| {pose} | {d:.2f} mm | {NAMES[a]} – {NAMES[b]} | {n} | {ru:.2f} mm |" if ru is not None else f"| {pose} | {d:.2f} mm | {NAMES[a]} – {NAMES[b]} | {n} | — |")
+        L.append("")
+    grip = report.get("poses", {}).get("manche", [])
+    rows = sorted((r for r in grip if "manche" in (r[1], r[2])), key=lambda r: NAMES[r[2] if r[1] == "manche" else r[1]])
+    if rows:
+        L.append("Prise « manche » : distance de chaque os au manche (Ø 35 mm), aucun contact si > 0.")
+        L.append("")
+        L.append("| Os | Distance au manche | Triangles sécants |")
+        L.append("|---|---:|---:|")
+        for d, a, b, inter in rows:
+            L.append(f"| {NAMES[b if a == 'manche' else a]} | {f'{d:.2f} mm' if d < 1e8 else '> 8 mm'} | {inter} |")
+        L.append("")
+    if report.get("before"):
+        before = {r[0]: r for r in report["before"]}
+        L.append("Os longs, écart au scan aligné avant / après l'itération 2 (95e centile et maximum : le plus grand des deux sens) :")
+        L.append("")
+        L.append("| Os | Moyenne avant | Moyenne après | 95e centile avant | 95e centile après | Maximum avant | Maximum après |")
+        L.append("|---|---:|---:|---:|---:|---:|---:|")
+        for k, lm, src, ls, a, b in report.get("rows", []):
+            if k not in LONG or k not in before:
+                continue
+            _k, _lm, _src, _ls, a0, b0 = before[k]
+            L.append(f"| {NAMES[k]} | {(a0[0] + b0[0]) / 2:.2f} | {(a[0] + b[0]) / 2:.2f} | {max(a0[1], b0[1]):.2f} | {max(a[1], b[1]):.2f} | {max(a0[2], b0[2]):.2f} | {max(a[2], b[2]):.2f} |")
         L.append("")
     L.append("<!-- mesures:fin -->")
     block = "\n".join(L)
@@ -466,6 +533,10 @@ def main():
     """Cette méthode permet d'enchaîner comparaison au scan, test des poses et rapport."""
     o = args()
     report = {}
+    if o.get("before"):
+        import json
+
+        report["before"] = json.load(open(o["before"], encoding="utf-8"))
     if not o["skip_scan"]:
         compare(o, report)
     if not o["skip_poses"]:

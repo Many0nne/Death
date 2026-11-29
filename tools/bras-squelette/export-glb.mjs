@@ -4,6 +4,7 @@
 //
 //   node tools/bras-squelette/export-glb.mjs                 # écrit docs/reference/bras/bras-squelette.glb (repos)
 //   node tools/bras-squelette/export-glb.mjs --poses <dossier> # écrit aussi pose-<nom>.glb pour chaque préréglage
+//                                                               (pose-manche.glb contient aussi le manche « manche »)
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,7 +18,7 @@ async function loadModel() {
   const html = readFileSync(HTML, "utf8");
   const m = html.match(/\/\/ <modele>([\s\S]*?)\/\/ <\/modele>/);
   if (!m) throw new Error("bloc // <modele> introuvable dans " + HTML);
-  const code = m[1] + "\nexport { buildArm, poseTransforms, PRESETS, PARAMS, HF, mv };\n";
+  const code = m[1] + "\nexport { buildArm, poseTransforms, PRESETS, PARAMS, HF, mv, handleMesh };\n";
   return import("data:text/javascript;base64," + Buffer.from(code).toString("base64"));
 }
 
@@ -95,7 +96,8 @@ if (pi >= 0) {
   const dir = resolve(args[pi + 1]);
   for (const [k, p] of Object.entries(model.PRESETS)) {
     const T = model.poseTransforms(p.v);
-    writeGlb(join(dir, `pose-${k}.glb`), bones, T, k, handAxes(T));
+    // La prise « manche » emporte le manche (Ø 35 mm) pour le rendu et le test de contact
+    writeGlb(join(dir, `pose-${k}.glb`), k === "manche" ? [...bones, model.handleMesh()] : bones, T, k, handAxes(T));
     console.log("écrit " + join(dir, `pose-${k}.glb`));
   }
 }
