@@ -22,17 +22,22 @@ from . import posture, scythe
 FINGERS = handlib.FINGERS
 # chair grise et sale (couleur de la version jouable ; la texture cuite porte le détail)
 FLESH_RGB = (0.24, 0.23, 0.21)
-# chemins (points, rayons) des phalanges qui serrent la poignée, pour la mesure du contact : 3 par doigt (index ->
-# auriculaire), puis le pouce d'un trait
+# phalanges de la main droite autour de la poignée, pour la mesure du contact (checks.grip_contact) : (os, points de
+# l'os, contact exigé) ; la base et le milieu des doigts longs doivent appuyer, bouts de doigts et pouce ne doivent
+# pas s'enfoncer
 GRIP_PATHS = []
-# articulations des doigts (point, direction du doigt, côté dos, rayon), pour les plis de la chair (detail_strokes)
+# articulations des doigts dans la pose de cuisson (point, direction du doigt, côté dos, rayon), pour les plis de la
+# chair (detail_strokes)
 JOINTS = []
-# griffes posées (bout du doigt, direction, dos de l'ongle, longueur), pour les stries de la cuisson
+# griffes dans la pose de cuisson (bout du doigt, direction, dos de l'ongle, longueur libre, largeur), pour les stries
 CLAWS = []
+# mesures des ongles par côté et doigt (partie libre au-delà du bout du doigt, largeur et hauteur de la base, longueur
+# de la phalange distale), écrites dans les mesures
+CLAW_REPORT = {}
 # faces retournées par l'adaptation et par la pose, par côté (contrôlé par checks.py : aucune)
 FLIPPED = {}
-# repères des mains posées, pour les traits de la cuisson : {côté: (poignet, rotation de la main, jointures de base,
-# arbre de recherche de la peau)}
+# repères des mains dans la pose de cuisson, pour les traits : {côté: (poignet, rotation de la main, jointures de
+# base, arbre de recherche de la peau)}
 FRAMES = {}
 # main gauche : la main se casse un peu au poignet, vers l'avant et le bas, et tourne côté pouce vers le haut (degrés)
 LEFT_BEND = Vector((0.0, 0.25, -0.12))
@@ -86,8 +91,9 @@ def hand_mesh(h, name, prefix):
 
 
 def claw_creases(claw, rings):
-    """Cette méthode permet de garder vives la pointe et l'arête du dos d'une griffe (anneaux de hand.claw_rings, le
-    quatrième sommet de chaque anneau sur l'arête) lorsque la subdivision et le détail adouciraient le reste."""
+    """Cette méthode permet de garder vifs le bout ébréché et les bords de la tuile d'une griffe (anneaux de
+    hand.claw_rings : sommets 0 et 6 sur les bords, le quatrième sur l'arête) lorsque la subdivision et le détail
+    adouciraient le reste."""
     me = claw.data
     segs = handlib.CLAW_SEGS
     crease = me.attributes.new("crease_edge", "FLOAT", "EDGE")
@@ -101,10 +107,58 @@ def claw_creases(claw, rings):
     for e in me.edges:
         a, b = e.vertices
         ra, rb = ring(a), ring(b)
-        if all(r is None or r >= rings - 3 for r in (ra, rb)) and (ra is not None or rb is not None):
+        if ra == rb == rings - 1:  # bord du bout, ébréché net
             crease.data[e.index].value = 1.0
+        elif ra is not None and rb is not None and a % segs in (0, 6) and b % segs == a % segs:
+            crease.data[e.index].value = 0.8  # bords de la tuile
         elif ra is not None and rb is not None and a % segs == ridge and b % segs == ridge:
-            crease.data[e.index].value = 0.7
+            crease.data[e.index].value = 0.4
+
+
+def set_bake_co(ob, cos):
+    """Cette méthode permet de garder sur les sommets d'une pièce leur place dans la pose de cuisson (attribut
+    `bake_co`), lue par bake_pose."""
+    attr = ob.data.attributes.new("bake_co", "FLOAT_VECTOR", "POINT")
+    for d, co in zip(attr.data, cos):
+        d.vector = co
+
+
+def bake_pose(low):
+    """Cette méthode permet de passer la pièce `Hands` dans sa pose de cuisson (main ouverte) lorsque la chaîne la
+    cuit ; renvoie la fonction qui la remet dans la pose du modèle (None : pas de pose de cuisson)."""
+    attr = low.data.attributes.get("bake_co")
+    if attr is None:
+        return None
+    me = low.data
+    saved = [v.co.copy() for v in me.vertices]
+    for v, d in zip(me.vertices, attr.data):
+        v.co = d.vector
+    me.update()
+
+    def restore():
+        """Cette méthode permet de remettre la pièce dans la pose du modèle après la cuisson."""
+        for v, co in zip(me.vertices, saved):
+            v.co = co
+        me.update()
+
+    return restore
+
+
+def claw_coords(claw, rings, ts):
+    """Cette méthode permet de poser sur les sommets d'une griffe ses coordonnées de corne pour la cuisson : `claw_t`
+    (0 à la cuticule, 1 au bout) et `claw_s` (-1 à 1 en travers : stries en long) ; 0 ailleurs sur la pièce."""
+    me = claw.data
+    segs = handlib.CLAW_SEGS
+    at = me.attributes.new("claw_t", "FLOAT", "POINT")
+    as_ = me.attributes.new("claw_s", "FLOAT", "POINT")
+    n = len(rings) * segs
+    for v in me.vertices:
+        if v.index < n:
+            k, i = divmod(v.index, segs)
+            at.data[v.index].value = ts[k]
+            as_.data[v.index].value = math.cos(math.pi * i / 6) if i <= 6 else 0.8 * math.cos(math.pi * (1 - (i - 6) / 6))
+        else:  # centres des bouchons : début puis bout
+            at.data[v.index].value = ts[0] if v.index == n else ts[-1]
 
 
 def _phalanx_paths(h, names):
@@ -122,6 +176,7 @@ def build_hands():
     parts = []
     bones = []
     CLAWS.clear()
+    CLAW_REPORT.clear()
     GRIP_PATHS.clear()
     JOINTS.clear()
     FRAMES.clear()
@@ -129,12 +184,12 @@ def build_hands():
     flesh = material("Flesh", FLESH_RGB, 0.0, 0.7)
     for side in (1, -1):
         p = _side_prefix(side)
+        claws = {}
         h = handlib.Hand(side)
         h.reshape(posture.FOREARM)
         sh, el, wr = posture.arm_chain(side)
         if side > 0:
-            _g, _ax, palm, sd = scythe.hand_frame()
-            rot, local = handlib.grip_pose(h, grip(), wr, el - wr, (palm, sd))
+            rot, local = handlib.grip_pose(h, grip(), wr, el - wr)
         else:
             rot = left_rotation(wr, el)
             local = handlib.relaxed_pose(h, wr, rot, el - wr)
@@ -153,32 +208,58 @@ def build_hands():
                 name = f"{d}{k}"
                 parent = p + ("Hand" if k == 1 else f"{d}{k - 1}")
                 bones.append((p + name, h.joint_world(name), h.joint_world(name, "tail"), parent))
+            if side > 0:
+                names = [f"{d}{k}" for k in (1, 2, 3)]
+                for k, name in enumerate(names):
+                    # coussinets de la base et du milieu des doigts longs sur le cuir ; bout du doigt et pouce : ni
+                    # contact exigé, ni enfoncement
+                    touch = d != "Thumb" and k < 2
+                    if d == "Thumb" and k == 0:
+                        continue
+                    GRIP_PATHS.append((p + name, _phalanx_paths(h, [name]), touch))
+            # griffe : ongle corné qui couvre le bout du doigt et le prolonge ; elle suit la dernière phalange
+            rings, tip, fd, up, info = handlib.claw_rings(h, bvh, d)
+            cb = Builder(f"Claw{p}{d}")
+            cb.grid(rings, cap_start=True, cap_end=True)
+            claw = cb.finish(flesh)
+            # rigide : poids 1 sur la phalange distale, aucun fondu (l'ongle ne plie jamais)
+            claw.vertex_groups.new(name=f"{p}{d}3").add(list(range(len(claw.data.vertices))), 1.0, "REPLACE")
+            organic.set_zone(claw, 1)
+            claw_creases(claw, len(rings))
+            claw_coords(claw, rings, info["t"])
+            CLAW_REPORT[p + d] = {"free": round(info["free"], 3), "width": round(info["width"], 4),
+                                  "height": round(info["height"], 4),
+                                  "distal": round((h.joint_world(f"{d}3", "tail") - h.joint_world(f"{d}3")).length, 3)}
+            claws[d] = (claw, tip, fd, up, info)
+            parts.append(claw)
+        # pose de cuisson : main ouverte (doigts dans le prolongement de la base MakeHuman), même poignet ; la
+        # cuisson y est faite (occlusion sans ombre entre des doigts serrés), puis appliquée à la pose du modèle
+        posed_q = {n: q.copy() for n, q in h.pose_q.items()}
+        posed_h = {n: v.copy() for n, v in h.pose_h.items()}
+        h.fk(wr, rot, el - wr, {})
+        open_verts = h.posed()
+        set_bake_co(ob, open_verts)
+        bvh_open = BVHTree.FromPolygons(open_verts, h.faces)
+        for d, (claw, tip, fd, up, info) in claws.items():
+            name = f"{d}3"
+            delta = h.pose_q[name] @ posed_q[name].transposed()
+
+            def move(v, name=name, delta=delta):
+                """Cette méthode permet de porter un point de l'ongle de la pose du modèle à la pose de cuisson."""
+                return h.pose_h[name] + delta @ (v - posed_h[name])
+
+            set_bake_co(claw, [move(v.co) for v in claw.data.vertices])
+            CLAWS.append((move(tip), delta @ fd, delta @ up, info["free"], info["width"]))
+        for d in handlib.DIGITS:
+            for k in (1, 2, 3):
+                name = f"{d}{k}"
                 head = h.joint_world(name)
                 fd = (h.joint_world(name, "tail") - head).normalized()
                 z = h.pose_q[name] @ Vector((0, 0, 1))
                 dorsal = (z - fd * z.dot(fd)).normalized()
-                JOINTS.append((head, fd, dorsal, handlib.surface_dist(bvh, head, dorsal, 0.03)))
-            if side > 0:
-                names = [f"{d}{k}" for k in (1, 2, 3)]
-                if d == "Thumb":
-                    GRIP_PATHS.append((_phalanx_paths(h, names[1:]), []))
-                else:
-                    for name in names:
-                        GRIP_PATHS.append((_phalanx_paths(h, [name]), []))
-            # griffe : ongle corné qui couvre le bout du doigt et le prolonge ; elle suit la dernière phalange
-            rings, tip, fd, up = handlib.claw_rings(h, bvh, d)
-            cb = Builder(f"Claw{p}{d}")
-            cb.grid(rings, cap_start=True, cap_end=True)
-            claw = cb.finish(flesh)
-            claw.vertex_groups.new(name=f"{p}{d}3").add(list(range(len(claw.data.vertices))), 1.0, "REPLACE")
-            organic.set_zone(claw, 1)
-            claw_creases(claw, len(rings))
-            CLAWS.append((tip, fd, up, handlib.CLAW_LEN))
-            parts.append(claw)
-        if side > 0:  # pouce en dernier (les chemins des doigts longs d'abord, cf. checks.grip_contact)
-            thumb = GRIP_PATHS.pop(0)
-            GRIP_PATHS.append(thumb)
-        FRAMES[side] = (wr.copy(), rot.copy(), [h.joint_world(f"{d}1") for d in FINGERS], bvh)
+                JOINTS.append((head, fd, dorsal, handlib.surface_dist(bvh_open, head, dorsal, 0.03)))
+        FRAMES[side] = (wr.copy(), rot.copy(), [h.joint_world(f"{d}1") for d in FINGERS], bvh_open)
+        h.fk(wr, rot, el - wr, local)
     hands = organic.merge_objects("Hands", parts)
     # une seule matière (une MeshPart Roblox = une matière) : les griffes se distinguent par l'attribut de face
     # « zone » (1), lu par la matière détaillée à la cuisson
@@ -208,12 +289,14 @@ def detail_strokes():
         return out
 
     for p, fd, dorsal, r in JOINTS:
+        # rides profondes sur le dessus de chaque jointure : cinq plis serrés, irréguliers, les plus creux au milieu
         across = fd.cross(dorsal).normalized()
-        for k, off in enumerate((-0.016, -0.006, 0.004, 0.014)):
-            c = p + fd * off + dorsal * r * 0.95
-            half = r * (0.8 if k in (1, 2) else 0.55)
-            pts = [c - across * half + dorsal * (-0.3 * r), c, c + across * half + dorsal * (-0.3 * r)]
-            strokes.append((on_skin(pts), 0.005, 0.004 if k in (1, 2) else 0.0025))
+        for k, off in enumerate((-0.02, -0.011, -0.003, 0.006, 0.015)):
+            c = p + fd * (off + rnd.uniform(-0.002, 0.002)) + dorsal * r * 0.95
+            half = r * (0.85 if k in (1, 2, 3) else 0.6)
+            tilt = fd * rnd.uniform(-0.004, 0.004)
+            pts = [c - across * half - tilt + dorsal * (-0.3 * r), c, c + across * half + tilt + dorsal * (-0.3 * r)]
+            strokes.append((on_skin(pts), 0.0045, 0.0065 if k in (1, 2, 3) else 0.004))
     for side, (wr, rot, mcps, _bvh) in FRAMES.items():
         z = rot @ Vector((0, 0, 1))
         y = rot @ Vector((0, 1, 0))
@@ -231,17 +314,19 @@ def detail_strokes():
             for _k in range(5):
                 pts.append(pts[-1] - y * 0.06 + x * rnd.uniform(-0.025, 0.025))
             strokes.append((on_skin(pts), 0.006, -0.0018))
-        for k in range(3):  # plis de la peau en travers du poignet, sur le dos
+        for k in range(3):  # plis de la peau flasque en travers du poignet, sur le dos puis côté paume
             c = wr + y * (0.01 - 0.018 * k) + z * 0.05
-            strokes.append((on_skin([c - x * 0.06, c + z * 0.004, c + x * 0.06]), 0.006, 0.0022))
-    for tip, direction, up, length in CLAWS:  # stries de la corne le long de la griffe
+            strokes.append((on_skin([c - x * 0.06, c + z * 0.004, c + x * 0.06]), 0.006, 0.004))
+            c = wr + y * (0.03 - 0.016 * k) - z * 0.05
+            strokes.append((on_skin([c - x * 0.055, c - z * 0.004, c + x * 0.055]), 0.007, 0.0045))
+    for tip, direction, up, length, width in CLAWS:  # stries de la corne le long de la griffe, du milieu au bout
         d = direction.normalized()
         u = (up - d * up.dot(d)).normalized()
         lat = d.cross(u)
-        for sgn in (-1, 0, 1):
-            a = tip - d * 0.03 + u * 0.006 + lat * sgn * 0.005
-            b = tip + d * length * 0.6 - u * 0.01 + lat * sgn * 0.003
-            strokes.append(([a, b], 0.003, 0.0012))
+        for sgn in (-0.6, -0.2, 0.25, 0.65):
+            a = tip - d * 0.05 + u * 0.004 + lat * sgn * width * 0.5
+            b = tip + d * length * 0.8 - u * (handlib.CLAW_CURL * length * 0.6) + lat * sgn * width * 0.4
+            strokes.append(([a, a.lerp(b, 0.5), b], 0.0025, 0.0012))
     return strokes
 
 

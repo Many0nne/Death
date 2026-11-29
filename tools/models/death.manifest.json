@@ -87,12 +87,12 @@
       "bake": {
         "size": 1024, "shader": "flesh", "seed": 85,
         "subdiv": 2, "noise": [14.0, 0.004], "fine": [0.03, 0.0025], "cage": [0.006, 0.015],
-        "spikesMax": 2.0, "_spikes": "pointes et arêtes des griffes gardées vives, racine de l'ongle sous la peau (#109) : grandes corrections de normales voulues (vérifiées au rendu texturé), pas des taches"
+        "spikesMax": 2.0, "_spikes": "bords de la tuile et bout ébréché des ongles gardés vifs, racine de l ongle sous la peau (#109) : grandes corrections de normales voulues (vérifiées au rendu texturé), pas des taches"
       },
       "surface": {
-        "ColorMap": "rbxassetid://115429180197039",
-        "NormalMap": "rbxassetid://131069110247508",
-        "RoughnessMap": "rbxassetid://80545572060999"
+        "ColorMap": "rbxassetid://91721249357455",
+        "NormalMap": "rbxassetid://88057963391747",
+        "RoughnessMap": "rbxassetid://77554203196369"
       }
     },
     "Torso": {

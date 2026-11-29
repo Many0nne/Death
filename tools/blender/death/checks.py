@@ -7,15 +7,18 @@ from mathutils.bvhtree import BVHTree
 
 from lib import mesh
 
-from . import anatomy, posture, scythe
+from . import anatomy, hand, posture, scythe
 
-# écart maximal toléré entre une phalange et le cuir (stud) : chaque phalange qui serre doit le toucher (#109 :
-# phalanges droites d'une vraie main, qui touchent le manche en un point chacune, pas des doigts courbés sur le cuir)
+# écart maximal toléré entre le coussinet d'une phalange qui serre et le cuir (stud) : la base et le milieu des doigts
+# longs appuient (#109, itération 2 : angles nets aux jointures, le bout du doigt dépasse en crochet sans toucher)
 GRIP_TOLERANCE = 0.005
+# exceptions mesurées (stud) : l'auriculaire, court et bas dans la paume, appuie par le milieu, sa base reste au-dessus
+# du cuir quand il fait le tour du manche
+GRIP_TOLERANCE_BY_BONE = {"R_Pinky1": 0.03}
 # profondeur sous le cuir où commence la recherche de la peau d'un doigt (un doigt peut l'enfoncer jusque-là)
 GRIP_SINK_SEARCH = 0.03
-# enfoncement maximal toléré d'un doigt dans le cuir (stud) : au-delà, le doigt traverse la poignée
-GRIP_SINK_MAX = 0.02
+# enfoncement maximal toléré d'une phalange dans le cuir (stud), contact exigé ou non
+GRIP_SINK_MAX = 0.01
 # hauteur maximale du modèle, faux comprise (portes de 8 studs, HouseLayout.DOOR_HEIGHT)
 DOOR_CLEARANCE = 7.9
 # recul maximal des lanières derrière la racine (veil.TRAIL_MAX et une marge d'épaisseur)
@@ -26,8 +29,8 @@ MAX_INFLUENCES = 4
 
 def grip_contact():
     """Cette méthode permet de mesurer sur les maillages réels l'écart peau du doigt / cuir (négatif : le doigt presse)
-    lorsqu'on vérifie la prise ; renvoie (pire contact, contact moyen, points mesurés, plus fort enfoncement, rayons
-    perdus), le contact d'une phalange étant son point le plus proche du cuir."""
+    lorsqu'on vérifie la prise ; renvoie ({os: contact}, plus fort enfoncement, points mesurés, phalanges qui doivent
+    toucher et n'ont aucun point au-dessus du cuir), le contact d'une phalange étant son point le plus proche du cuir."""
     # un rayon part de l'axe du manche vers chaque point de l'os d'une phalange, touche le cuir puis la peau
     deps = bpy.context.evaluated_depsgraph_get()
 
@@ -39,16 +42,15 @@ def grip_contact():
     grip, hands = tree("Grip"), tree("Hands")
     g = scythe.shaft_point(scythe.GRIP_T)
     ax = scythe.shaft_axis(scythe.GRIP_T)
-    contacts, deepest, samples, missed = [], 0.0, 0, 0
-    for pts, _rs in anatomy.GRIP_PATHS:
+    contacts, deepest, samples, missed = {}, 0.0, 0, []
+    for bone, pts, touch in anatomy.GRIP_PATHS:
         gaps = []
         for p in pts:
             axis_pt = g + ax * (p - g).dot(ax)
             radial = (p - axis_pt).normalized()
             hit = grip.ray_cast(axis_pt, radial, 1.0)
             if hit[0] is None:
-                missed += 1  # phalange hors de la poignée : compté comme un échec, pas ignoré
-                continue
+                continue  # au-delà du bout du cuir (bout de doigt en crochet) : pas un point d'appui
             r_grip = (hit[0] - axis_pt).length
             # départ un peu sous le cuir : un doigt qui l'enfonce est aussi trouvé
             start = axis_pt + radial * (r_grip - GRIP_SINK_SEARCH)
@@ -58,13 +60,12 @@ def grip_contact():
             gaps.append((skin[0] - axis_pt).length - r_grip)
         samples += len(gaps)
         if not gaps:
-            missed += 1
+            if touch:
+                missed.append(bone)  # phalange qui doit serrer, hors de la poignée : un échec, pas ignoré
             continue
-        contacts.append(min(gaps))
+        contacts[bone] = (round(min(gaps), 4), touch)
         deepest = min(deepest, min(gaps))
-    if not contacts:
-        return float("inf"), float("inf"), 0, 0.0, missed
-    return max(contacts), sum(contacts) / len(contacts), samples, -deepest, missed
+    return contacts, -deepest, samples, missed
 
 
 def skin_report(name):
@@ -120,16 +121,24 @@ def silhouette():
 
 def run():
     """Cette méthode permet de rendre les mesures et les erreurs des contrôles du spectre pour le rapport."""
-    worst, mean, n, sink, missed = grip_contact()
-    report = {"grip_gap_max": round(worst, 4), "grip_gap_mean": round(mean, 4), "grip_samples": n,
-              "grip_phalanges": len(anatomy.GRIP_PATHS), "grip_sink_max": round(sink, 4), "grip_missed": missed}
+    contacts, sink, n, missed = grip_contact()
+    touching = {b: c for b, (c, touch) in contacts.items() if touch}
+    report = {"grip_contact": {b: c for b, (c, _t) in contacts.items()}, "grip_samples": n,
+              "grip_sink_max": round(sink, 4), "grip_missed": missed}
     errors = []
-    if worst > GRIP_TOLERANCE:
-        errors.append(f"phalange décollée de la poignée : écart minimal {worst:.3f} stud")
+    for bone, gap in touching.items():
+        if gap > GRIP_TOLERANCE_BY_BONE.get(bone, GRIP_TOLERANCE):
+            errors.append(f"coussinet de {bone} décollé de la poignée : écart minimal {gap:.3f} stud")
     if sink > GRIP_SINK_MAX:
         errors.append(f"doigt enfoncé dans la poignée de {sink:.3f} stud")
     if missed:
-        errors.append(f"{missed} point(s) ou phalange(s) de prise hors de la poignée ou de la main")
+        errors.append(f"phalange(s) qui doivent serrer hors de la poignée : {missed}")
+    report["grip_pose"] = dict(hand.GRIP_REPORT)
+    for d in hand.FINGERS:
+        wrap = hand.GRIP_REPORT.get(d, {}).get("wrap", 0.0)
+        if wrap > hand.GRIP_WRAP_MAX:
+            errors.append(f"{d} enroulé de {wrap}° autour du manche (> {hand.GRIP_WRAP_MAX}°)")
+    report["claws"] = dict(anatomy.CLAW_REPORT)
     report["hands_flipped"] = dict(anatomy.FLIPPED)
     if any(anatomy.FLIPPED.values()):
         errors.append(f"faces des mains retournées par l'adaptation ou la pose : {anatomy.FLIPPED}")

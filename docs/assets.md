@@ -17,10 +17,10 @@ grand (7,2 studs sans la faux, 7,6 avec, sous les portes de 8), sans pieds, qui 
 d'un seul tenant tendu sur un crâne étroit : arcade, orbites, pommettes, cavité nasale, maxillaire et mâchoire
 tendent le tissu, des plis de tension en tombent vers le cou ; tête penchée, dos voûté, épaules osseuses ; robe
 lourde trouée sur une cage thoracique (côtes et sternum sous une chair desséchée, ventre creusé sous le rebord
-costal) ; manches très larges d'où sortent des avant-bras maigres et des mains anatomiques de spectre (#109 : base MakeHuman
-CC0, section « Base anatomique des mains » ; doigts très longs, jointures noueuses, métacarpiens et tendons sous une
-peau desséchée, radius et cubitus, ongles cornés qui prolongent le bout des doigts ; la droite serre la faux, la gauche
-détendue, doigts mi-pliés) ; le bas se
+costal) ; manches très larges d'où sortent des avant-bras décharnés et des mains anatomiques de spectre (#109 : base
+MakeHuman CC0, section « Base anatomique des mains » ; doigts très longs, jointures noueuses, métacarpiens et tendons
+sous une peau desséchée qui pend un peu, radius et cubitus, ongles cornés épais qui dépassent du bout des doigts ; la
+droite serre la faux, doigts pliés aux jointures et bouts en crochet, la gauche détendue, doigts mi-pliés) ; le bas se
 défait en 40 lanières de longueurs très inégales qui plongent vers l'arrière en traîne et se relèvent au-dessus du
 sol, sans reculer de plus de 2,6 studs derrière la racine (sans collision, une traîne plus longue traverserait le mur
 auquel la Mort s'adosse et la trahirait dans la pièce voisine ; contrôlé par `checks.py`). Avant /
@@ -89,10 +89,10 @@ part, soudures retirées) : repos ![](mort/v101/viewmodel-repos.jpg), fauchage !
   rouillé CC0 pour `Blade` et `ScytheHead` (avec une carte de métal uniforme, `MetalnessMap` : sans elle la
   `SurfaceAppearance` rend le fer non métallique).
 - Contact de la main (#109, mesuré sur les maillages réels : un rayon part de l'axe du manche vers chaque point de
-  l'os d'une phalange, touche le cuir puis la peau du doigt) : les phalanges d'une vraie main sont droites et touchent
-  le manche en un point chacune (#89 courbait les doigts sur le cuir) ; chacune des 13 phalanges qui serrent (trois par
-  doigt, deux pour le pouce) touche le cuir à 0,005 stud près et aucune ne s'y enfonce de plus de 0,02 stud
-  (mesures dans `death.measured.json`, `checks`).
+  l'os d'une phalange, touche le cuir puis la peau du doigt) : phalanges droites, flexion aux seules jointures ; les
+  coussinets de la base et du milieu des doigts longs touchent le cuir à 0,005 stud près (la base de l'auriculaire,
+  court, à 0,03), aucune phalange ne s'y enfonce de plus de 0,01 stud, et aucun doigt ne fait plus de 220° autour du
+  manche (mesures dans `death.measured.json`, `checks`).
 
 **Preuve `SurfaceAppearance` (#79, cape seule)** : modèle envoyé en asset Model 104750013155394 (#76 :
 112747301669865), textures cuites de la cape en assets Image 90768318909720 (couleur), 75803274684492 (normales),
@@ -317,40 +317,53 @@ l'avant-bras droit à partir de 45 % de sa longueur (comme avant, le reste est d
    plus ; le métacarpien du pouce est pénalisé (sinon il emporte une part du dos de la main, qui se plie quand le
    pouce bouge : facettes constatées) ;
 3. proportions de spectre : avant-bras allongé à 1,34 stud, phalanges allongées de 1,7 à 2 fois (pouce de 1,2 à 1,6) ;
-4. chair desséchée : phalanges creusées au milieu, jointures renflées (la base du doigt plus grosse), pulpe sèche et
-   bout effilé ; métacarpiens et tendons en crêtes sur le dos de la main, jointures de base saillantes, paume creusée
-   (champ lissé sur les voisins : un relief brusque fait des marches d'ombrage) ; avant-bras amaigri (chaque anneau
-   recentré sur l'os et ramené au rayon de `FOREARM_RADIUS`, fenêtre glissante le long de l'os), sillon entre le
-   radius (côté pouce) et le cubitus (côté auriculaire), arête du cubitus, styloïde au poignet, carpe resserré ;
+4. chair desséchée : phalanges creusées au milieu, jointures noueuses (rayon à la jointure 1,1 à 1,46 fois celui du
+   milieu de la phalange), pulpe sèche ; métacarpiens et tendons en crêtes sur le dos de la main, creux entre eux,
+   jointures de base saillantes, paume creusée (champ lissé sur les voisins : un relief brusque fait des marches
+   d'ombrage) ; peau qui pend : palmure lâche entre le pouce et l'index, bourrelet de peau flasque au pli du poignet ;
+   avant-bras anatomique (itération 2 : chaque anneau ramené à `FOREARM_WIDTH` x `FOREARM_DEPTH`, plus large et plus
+   rond vers le coude), sillon entre le radius (côté pouce) et le cubitus (côté auriculaire), arête du cubitus, bord du
+   radius, styloïde au poignet, carpe resserré, bout ouvert effilé dans la manche ;
 5. pose par skinning linéaire (os tournés autour de leur tête ; pronation portée par l'avant-bras, pas de torsion au
-   poignet) : main droite posée par un solveur (paume contre le cuir, puis chaque phalange plie jusqu'à le toucher,
-   elle et les suivantes ; pouce qui fait le tour dans l'autre sens), main gauche détendue, doigts mi-pliés,
-   de plus en plus vers l'auriculaire ;
-6. griffes (`hand.claw_rings`) : ongle corné bombé qui naît sous la peau à mi-phalange (pas de marche), couvre le dos du
-   bout du doigt puis le prolonge de 0,1 stud en une pointe qui recourbe vers la paume (ni posée sur le dos de la
-   phalange, ni plantée) ; zone de matière 1 (corne jaunie à la cuisson).
+   poignet ; chaque phalange plie dans son propre plan) : main droite (itération 2) avec la rangée des jointures le long
+   du manche, paume tournée jusqu'à 0,035 stud du cuir près des jointures (le poignet, loin du manche, ne permet pas
+   une paume à plat), flexion de la base et du milieu de chaque doigt cherchée ensemble pour que les deux coussinets
+   appuient, bout plié de 24 à 46° sans toucher (crochet), doigts en pente le long du manche (pas en rangée) ; pouce
+   qui fait le tour par l'autre côté et se pose sur le bout de l'index (`hand.rest_thumb`) ; main gauche détendue,
+   doigts mi-pliés, de plus en plus vers l'auriculaire ;
+6. griffes (`hand.claw_rings`, itération 2) : ongle corné en tuile (dessus bombé, dessous creux), aussi large que le
+   bout du doigt (0,028 à 0,03 stud) et haut de 60 % de sa largeur, qui naît sous la peau à mi-phalange distale, couvre
+   le bout du doigt et le dépasse de 0,04 à 0,06 stud (un tiers de phalange distale) en se recourbant vers la paume ;
+   bout ébréché irrégulier, l'annulaire droit et l'index gauche cassés court (0,02) ; rigide (poids 1 sur la phalange
+   distale) ; zone de matière 1 et attributs `claw_t` / `claw_s` : corne jaune-brun sale, plus sombre vers la base et
+   dans des stries en long (cuisson).
 
 Les mains ne sont plus sculptées à la brosse : la base porte les formes, le détail fin de la version détaillée vient de
-traits scriptés (`anatomy.detail_strokes` : plis de la peau sur chaque jointure, tendons, veines sèches, plis du
-poignet, stries de la corne), et le sculpt `Hands__sculpt` est retiré du fichier versionné (`sculpt.drop`). Les os
+traits scriptés (`anatomy.detail_strokes` : rides profondes sur chaque jointure, tendons, veines sèches, plis de peau
+flasque au poignet, stries de la corne), et le sculpt `Hands__sculpt` est retiré du fichier versionné (`sculpt.drop`).
+**Cuisson en pose ouverte** (itération 2) : la pièce est cuite mains ouvertes (attribut `bake_co`, crochet
+`bake_pose` de `tools/blender/pipeline.py`), puis les cartes sont posées sur la pose du modèle : l'occlusion ne noircit
+plus l'espace entre des doigts serrés. Les os
 gardent leurs noms (`L_/R_Forearm`, `_Hand`, `_Index1` à `_Pinky3`, `_Thumb1` à `_Thumb3`), têtes aux articulations
 de la forme posée : le poids fin et les poses de test viennent avec #110.
 
 Mesures (#109, `blender -b`, main canonique droite, studs) : paume (poignet → jointure du majeur) 0,40, large de
-0,29 aux jointures (0,12 d'épaisseur) ; carpe 0,16 × 0,11 ; doigts (trois phalanges) : index 0,54, majeur 0,62
-(1,54 fois la paume), annulaire 0,58, auriculaire 0,42, pouce 0,49 avec son métacarpien. Avant-bras : 1,34 du coude au
-poignet (0,74 hors de la manche), rayon maximal autour de l'os 0,043 à 0,053 de 0,2 à 0,8 stud du poignet
-(`hand.FOREARM_RADIUS`) : **plus maigre que le carpe**, faute de place dans la manche d'ombre du viewmodel (rayon
-0,075) ; un avant-bras anatomique (0,15 à 0,16 de large) en dépassait au repos, au-dessus et au-dessous du noir
-(constaté dans Studio, `docs/mort/v109/essai-avant-bras-large/`), et élargir la manche cassait d'autres règles de
-cadrage (épaisseur au poignet, panneau du rôle pendant la lutte). À reprendre avec la vraie manche de #111. Triangles
-de `Hands` : 10 252 (budget 12 000 ; 2 × 3 446 pour la chair, 10 griffes de 336), total de la Mort 68 696 (budget
-70 000). Prise (`checks`) : les 13 phalanges touchent le cuir (écart le plus grand 0,0035 stud), enfoncement maximal
-0,0067 ; aucune face retournée. Viewmodel : points de la main cachée régénérés (`tools/blender/hand_points.py`), rayon
-de l'avant-bras des tests de cadrage mesuré (`ViewmodelFraming.STUMP`, 0,06 ; #74 l'estimait à 0,055), tests verts
-après un seul recalage (`DeathViewmodelPose.PULL.hold` abaissé de 0,02 stud : le poignet droit restait au bord du
-champ pendant la lutte) ; la main gauche détendue garde son pouce contre l'index et l'index rapproché du majeur, sinon
-une griffe entrait dans le champ du clone droit au fauchage.
+0,24 aux jointures ; doigts (trois phalanges) : index 0,54, majeur 0,62 (1,54 fois la paume), annulaire 0,58,
+auriculaire 0,42, pouce 0,49 avec son métacarpien. Avant-bras (itération 2) : 1,34 du coude au poignet (0,74 hors de
+la manche), large de 0,155 au poignet, 0,14 au carpe (plus étroit que la paume et que l'avant-bras), 0,15 à
+0,15 stud du poignet, 0,17 à 0,25 et 0,19 à 0,4, puis effilé dans la manche du modèle (bout ouvert). Itération 1 :
+avant-bras amaigri à un rayon de 0,043 à 0,053 pour tenir dans la manche d'ombre du viewmodel ; décision de
+l'orchestrateur à l'itération 2 : avant-bras anatomique, **débord hors de la manche d'ombre accepté** jusqu'à la vraie
+manche de #111 (`ViewmodelFraming.STUMP` ne contrôle plus que la forme de la manche d'ombre ; tests verts après deux
+recalages : bout ouvert effilé de 60 %, sinon l'autre main d'un clone entrait dans le champ, et
+`DeathViewmodelPose.PULL.hold` encore abaissé de 0,02 stud). Prise (itération 2, `checks`) : flexion base / milieu /
+bout de l'index 38 / 43 / 24°, du majeur 37 / 70 / 28°, de l'annulaire 30 / 38 / 38°, de l'auriculaire 6 / 18 / 46° ;
+enroulement autour du manche 184, 218, 196 et 169° ; pente des phalanges de base le long du manche +10, +2, −5 et
+−14° ; paume tournée de 22° vers le manche, à 0,035 stud du cuir ; poignet cassé de 73° (85° à l'itération 1 : le
+poignet, fixé par la posture et les poses calées du viewmodel, est à 0,46 stud de l'axe du manche). Ongles : base de
+0,028 à 0,03 de large, 0,017 à 0,018 de haut, partie libre de 0,04 à 0,06 (0,02 pour les deux cassés), phalanges
+distales de 0,15 à 0,2. Triangles de `Hands` : 8 812 (budget 12 000 ; 2 × 3 446 pour la chair, 10 ongles de 192),
+total de la Mort 67 256 (budget 70 000). Aucune face retournée.
 
 **Dans Studio (#109)** : modèle asset 110184020009722 (premier envoi 76321823574948, avant-bras anatomique large),
 images des mains 115429180197039 (couleur), 131069110247508 (normales), 80545572060999 (rugosité), modération approuvée
@@ -363,6 +376,17 @@ repos (joueur Mort en (12 ; 3,7 ; 17), regard vers le canapé, `DebugViewmodel =
 
 Rendus avant / après (Blender, mêmes angles, `tools/blender/render_hands.py`, vues cadrées sur les os du corps) :
 `docs/renders/death/v109/avant/` et `docs/renders/death/v109/apres/` (`textured/` : textures cuites).
+
+**Itération 2 dans Studio** : modèle asset 140425624985025, images des mains 91721249357455 (couleur), 88057963391747
+(normales), 77554203196369 (rugosité), modération approuvée tout de suite ; remontage : 15 pièces remplacées, 65 os
+de robe, 37 os du corps, écart d'origine 0, aucun avertissement, articulations du rig inchangées. Mémoire des
+textures non mesurée (mêmes tailles de cartes). Captures en Play, salon éclairé, racine en (3,5 ; 3,65 ; 27,5), les
+deux modèles sous les mêmes caméras : `docs/mort/v109/iter2/` (nouveau) et `docs/mort/v109/iter2/avant-memes-cameras/`
+(itération 1, `Death.rbxm` du commit `ec7a694` chargé dans la place le temps des captures) : `main-faux`,
+`main-faux-doigts`, `main-dos`, `main-profil`, `main-paume`, `mort-entiere` ; viewmodel au repos, même cadrage que
+l'itération 1 (`docs/mort/v109/apres/viewmodel-repos.jpg`) : `viewmodel-repos` (l'avant-bras droit dépasse de la
+manche d'ombre : accepté jusqu'à #111). Rendus Blender : `docs/renders/death/v109/iter2/` (avant : `apres/`, plus
+`grip_fingers`, la prise vue du côté des doigts, cadrée sur le repère fixe de la poignée).
 
 ## Sculpt à la brosse (#89)
 

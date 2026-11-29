@@ -100,6 +100,14 @@ def measures():
     return out
 
 
+def bake_pose(name, low):
+    """Cette méthode permet de passer une pièce dans sa pose de cuisson (mains ouvertes : pas d'ombre cuite entre des
+    doigts serrés) ; renvoie la fonction qui la remet en place, ou None : pipeline.py l'appelle autour de la cuisson."""
+    if name == "Hands":
+        return anatomy.bake_pose(low)
+    return None
+
+
 def bake_strokes(name, low):
     """Cette méthode permet de donner les traits de sculpt propres à une pièce (plis des jointures, tendons, veines,
     stries des griffes), ou None : pipeline.py les ajoute à la version détaillée avant cuisson."""

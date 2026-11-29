@@ -158,8 +158,40 @@ def flesh_material(name, seed=0, tone=1.0):
     vein_mix.inputs[1].default_value = 0.45
     links.new(inv.outputs["Value"], vein_mix.inputs[0])
     flesh = mix(flesh, (0.07, 0.065, 0.075), vein_mix.outputs["Value"])
-    # griffes : corne jaunie, striée en long
-    claw = mix((0.2, 0.16, 0.09), (0.42, 0.36, 0.22), ramp(noise(40.0, detail=2.0).outputs["Fac"], 0.35, 0.65))
+    # griffes : corne jaune-brun sale, plus sombre vers la base (cuticule) et dans les stries en long ; attributs
+    # `claw_t` (0 à la base, 1 au bout) et `claw_s` (-1 à 1 en travers) posés sur les ongles (death/anatomy.py)
+    def attr(name):
+        """Cette méthode permet de lire un attribut de sommet (0 là où il n'est pas posé)."""
+        a = nodes.new("ShaderNodeAttribute")
+        a.attribute_type = "GEOMETRY"
+        a.attribute_name = name
+        return a.outputs["Fac"]
+
+    def math_node(op, a, b=None):
+        """Cette méthode permet d'ajouter une opération mathématique (valeur ou sortie de nœud) au réseau."""
+        m = nodes.new("ShaderNodeMath")
+        m.operation = op
+        for k, val in enumerate((a, b)):
+            if val is None:
+                continue
+            if isinstance(val, float):
+                m.inputs[k].default_value = val
+            else:
+                links.new(val, m.inputs[k])
+        return m.outputs["Value"]
+
+    claw_t = attr("claw_t")
+    horn = mix((0.1, 0.075, 0.04), (0.38, 0.3, 0.15), ramp(claw_t, 0.05, 0.75))
+    horn = mix(horn, (0.2, 0.15, 0.08), ramp(noise(25.0, detail=3.0).outputs["Fac"], 0.45, 0.7))
+    # stries : bandes en long, irrégulières (bruit ajouté à la coordonnée en travers)
+    wobble = math_node("MULTIPLY", noise(18.0, detail=2.0).outputs["Fac"], 1.2)
+    phase = math_node("ADD", math_node("MULTIPLY", attr("claw_s"), 14.0), wobble)
+    band = math_node("ABSOLUTE", math_node("SINE", phase))
+    groove = ramp(band, 0.35, 0.0)
+    horn = mix(horn, (0.07, 0.05, 0.03), math_node("MULTIPLY", groove, 0.6))
+    # crasse au bout ébréché
+    horn = mix(horn, (0.09, 0.07, 0.05), math_node("MULTIPLY", ramp(claw_t, 0.85, 1.0), 0.5))
+    claw = horn
     zone = nodes.new("ShaderNodeAttribute")
     zone.attribute_type = "GEOMETRY"
     zone.attribute_name = "zone"
