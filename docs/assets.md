@@ -9,7 +9,7 @@ Studio : une modification non réexportée est perdue. La CI fait un checkout LF
 
 | Modèle | Fichier | Utilisé par |
 |---|---|---|
-| La Mort (#73, #76, #81, #89) | `assets/rbx/Characters/Death.rbxm` | `Server.DeathBody` : le joueur Mort le revêt, il retrouve son avatar ensuite ; `Client.CloakAnimator` anime le voile |
+| La Mort (#73, #76, #81, #89, #109) | `assets/rbx/Characters/Death.rbxm` | `Server.DeathBody` : le joueur Mort le revêt, il retrouve son avatar ensuite ; `Client.CloakAnimator` anime le voile |
 
 **La Mort** (#81, après #76 jugé « trop simpliste, un assemblage de formes basiques » ; outillage #79 ; deuxième passe
 sculptée #89) : un spectre décharné de l'archétype « détraqueur » (l'archétype, pas un personnage existant), très
@@ -17,8 +17,10 @@ grand (7,2 studs sans la faux, 7,6 avec, sous les portes de 8), sans pieds, qui 
 d'un seul tenant tendu sur un crâne étroit : arcade, orbites, pommettes, cavité nasale, maxillaire et mâchoire
 tendent le tissu, des plis de tension en tombent vers le cou ; tête penchée, dos voûté, épaules osseuses ; robe
 lourde trouée sur une cage thoracique (côtes et sternum sous une chair desséchée, ventre creusé sous le rebord
-costal) ; manches très larges d'où sortent des bras maigres et des mains griffues (jointures noueuses, tendons,
-griffes qui naissent sur le dos de la dernière phalange ; la droite serre la faux, la gauche se tend) ; le bas se
+costal) ; manches très larges d'où sortent des avant-bras maigres et des mains anatomiques de spectre (#109 : base MakeHuman
+CC0, section « Base anatomique des mains » ; doigts très longs, jointures noueuses, métacarpiens et tendons sous une
+peau desséchée, radius et cubitus, ongles cornés qui prolongent le bout des doigts ; la droite serre la faux, la gauche
+détendue, doigts mi-pliés) ; le bas se
 défait en 40 lanières de longueurs très inégales qui plongent vers l'arrière en traîne et se relèvent au-dessus du
 sol, sans reculer de plus de 2,6 studs derrière la racine (sans collision, une traîne plus longue traverserait le mur
 auquel la Mort s'adosse et la trahirait dans la pièce voisine ; contrôlé par `checks.py`). Avant /
@@ -26,8 +28,9 @@ après : `docs/renders/death/v76/`, `v81/` et `docs/renders/death/` (`textured/`
 silhouette du modèle seul ; un mortel voit hors faisceau la colonne d'ombre de #98).
 
 Écrite par script Blender (`tools/blender/death_model.py` et ses modules `tools/blender/death/` : `posture`, `veil`,
-`anatomy`, `scythe`, `rig`, `checks` ; rejouable, la source est le script), puis sculptée à la brosse pour la tête,
-le torse, les mains et la faux (section « Sculpt à la brosse »), produite par `tools/blender/pipeline.py`
+`anatomy`, `hand`, `scythe`, `rig`, `checks` ; rejouable, la source est le script), puis sculptée à la brosse pour la
+tête, le torse et la faux (section « Sculpt à la brosse » ; les mains ne le sont plus depuis #109), produite par
+`tools/blender/pipeline.py`
 (section « Produire un modèle détaillé sans crédits »), exportée en GLB, envoyée par Open Cloud (dossier d'envoi
 approuvé `worktrees/.export` du checkout principal), puis remontée dans Studio par `tools/rbxm/remount.luau` sur le
 rig R15 de #73 :
@@ -85,10 +88,11 @@ part, soudures retirées) : repos ![](mort/v101/viewmodel-repos.jpg), fauchage !
   (cendre grise marbrée, veines, rides, griffes de corne jaunie) pour `Hands` et `Torso`, bois CC0 pour `Shaft`, métal
   rouillé CC0 pour `Blade` et `ScytheHead` (avec une carte de métal uniforme, `MetalnessMap` : sans elle la
   `SurfaceAppearance` rend le fer non métallique).
-- Contact de la main (#89, mesuré sur les maillages réels, main sculptée comprise : un rayon part de l'axe du manche,
-  touche le cuir puis la peau du doigt) : les phalanges pressent le cuir de 0,005 stud au moins (110 points d'appui) ;
-  les deux bouts de chaque doigt, qui ne sont pas des appuis (jointure de base qui quitte la paume, bout arrondi d'où
-  part la griffe), sont à +0,01 stud au plus.
+- Contact de la main (#109, mesuré sur les maillages réels : un rayon part de l'axe du manche vers chaque point de
+  l'os d'une phalange, touche le cuir puis la peau du doigt) : les phalanges d'une vraie main sont droites et touchent
+  le manche en un point chacune (#89 courbait les doigts sur le cuir) ; chacune des 13 phalanges qui serrent (trois par
+  doigt, deux pour le pouce) touche le cuir à 0,005 stud près et aucune ne s'y enfonce de plus de 0,02 stud
+  (mesures dans `death.measured.json`, `checks`).
 
 **Preuve `SurfaceAppearance` (#79, cape seule)** : modèle envoyé en asset Model 104750013155394 (#76 :
 112747301669865), textures cuites de la cape en assets Image 90768318909720 (couleur), 75803274684492 (normales),
@@ -271,8 +275,9 @@ par script Blender (graine fixe, rejouable), avec la bibliothèque `tools/blende
 
 **Chaîne** : `tools/blender/pipeline.py` (construction, contrôles du manifeste et du modèle, cuisson avec `--bake`,
 mesures, export GLB des seules pièces du manifeste). Code 1 si un contrôle échoue. Contrôles propres à la Mort
-(`tools/blender/death/checks.py`) : contact des doigts avec la poignée, mesuré sur les maillages réels (appuis ≤ 0,005
-stud, bouts des doigts ≤ 0,012, aucun point hors de la poignée), skinning (aucun sommet sans os, 4 os au plus),
+(`tools/blender/death/checks.py`) : contact des doigts avec la poignée, mesuré sur les maillages réels (chaque phalange
+touche le cuir à 0,005 stud près, enfoncement ≤ 0,02, aucun point hors de la poignée), faces des mains retournées par
+l'adaptation ou la pose (aucune), skinning (aucun sommet sans os, 4 os au plus),
 silhouette (le tissu ne touche pas le sol, hauteur sous 8 studs, lanières à 2,7 studs au plus derrière la racine).
 Le sculpt périmé (base changée) fait aussi échouer la chaîne.
 
@@ -288,15 +293,87 @@ sculpt les arêtes anguleuses aggravait la mesure (lame 0,48 → 0,67 %, douille
 lissée à travers elles. `Tatters` n'a pas de carte de normales (`"normal": false`) :
 ses rubans fins se croisent, les rayons touchaient le voisin.
 
+## Base anatomique des mains (#109)
+
+Les avant-bras et les mains (pièce `Hands`) partent d'une **vraie main modélisée** au lieu de doigts en chapelets de
+sphères (#81 à #89, jugés « ridicules ») : le maillage de base **hm08 de MakeHuman**, licence **CC0 1.0** (assets publiés
+en CC0 en septembre 2020, déclaré dans l'en-tête du fichier ; pas d'attribution obligatoire), avec les articulations de
+son squelette par défaut (`default.mhskel`, CC0).
+
+| Base | Fichier | Source | Licence |
+|---|---|---|---|
+| Avant-bras et main droite (hm08), articulations du bras et des doigts | `assets/meshes/makehuman/hm08_arm_r.obj` (Git LFS) | [MakeHuman](https://github.com/makehumancommunity/makehuman), commit `a8bc2d5`, `makehuman/data/3dobjs/base.obj` et `rigs/default.mhskel` | CC0 1.0 |
+
+`python -I tools/blender/fetch_makehuman.py` (sans Blender, commit figé, licence vérifiée dans les fichiers) extrait
+l'avant-bras droit à partir de 45 % de sa longueur (comme avant, le reste est dans la manche) et la main, et écrit
+`sources.json`. Pas de génération par IA (mains peu fiables) ; une main de squelette nue aurait manqué la peau.
+
+**Adaptation par script** (`tools/blender/death/hand.py`, rejouable, sans interface) :
+1. repère canonique (poignet à l'origine, Y vers la jointure du majeur, Z côté dos), échelle d'une paume de 0,4 stud
+   (environ 4 studs par mètre, la Mort mesure 7,2 studs), paume et doigts resserrés de 10 % en largeur ; la main
+   gauche est le miroir de la droite (un seul jeu de mains, partagé par le modèle et le viewmodel) ;
+2. poids d'os calculés sur la forme d'origine, d'après les segments du squelette MakeHuman (avant-bras ; main = carpe
+   et quatre métacarpiens ; trois phalanges par doigt, métacarpien du pouce compris), fondu aux articulations, 4 os au
+   plus ; le métacarpien du pouce est pénalisé (sinon il emporte une part du dos de la main, qui se plie quand le
+   pouce bouge : facettes constatées) ;
+3. proportions de spectre : avant-bras allongé à 1,34 stud, phalanges allongées de 1,7 à 2 fois (pouce de 1,2 à 1,6) ;
+4. chair desséchée : phalanges creusées au milieu, jointures renflées (la base du doigt plus grosse), pulpe sèche et
+   bout effilé ; métacarpiens et tendons en crêtes sur le dos de la main, jointures de base saillantes, paume creusée
+   (champ lissé sur les voisins : un relief brusque fait des marches d'ombrage) ; avant-bras amaigri (chaque anneau
+   recentré sur l'os et ramené au rayon de `FOREARM_RADIUS`, fenêtre glissante le long de l'os), sillon entre le
+   radius (côté pouce) et le cubitus (côté auriculaire), arête du cubitus, styloïde au poignet, carpe resserré ;
+5. pose par skinning linéaire (os tournés autour de leur tête ; pronation portée par l'avant-bras, pas de torsion au
+   poignet) : main droite posée par un solveur (paume contre le cuir, puis chaque phalange plie jusqu'à le toucher,
+   elle et les suivantes ; pouce qui fait le tour dans l'autre sens), main gauche détendue, doigts mi-pliés,
+   de plus en plus vers l'auriculaire ;
+6. griffes (`hand.claw_rings`) : ongle corné bombé qui naît sous la peau à mi-phalange (pas de marche), couvre le dos du
+   bout du doigt puis le prolonge de 0,1 stud en une pointe qui recourbe vers la paume (ni posée sur le dos de la
+   phalange, ni plantée) ; zone de matière 1 (corne jaunie à la cuisson).
+
+Les mains ne sont plus sculptées à la brosse : la base porte les formes, le détail fin de la version détaillée vient de
+traits scriptés (`anatomy.detail_strokes` : plis de la peau sur chaque jointure, tendons, veines sèches, plis du
+poignet, stries de la corne), et le sculpt `Hands__sculpt` est retiré du fichier versionné (`sculpt.drop`). Les os
+gardent leurs noms (`L_/R_Forearm`, `_Hand`, `_Index1` à `_Pinky3`, `_Thumb1` à `_Thumb3`), têtes aux articulations
+de la forme posée : le poids fin et les poses de test viennent avec #110.
+
+Mesures (#109, `blender -b`, main canonique droite, studs) : paume (poignet → jointure du majeur) 0,40, large de
+0,29 aux jointures (0,12 d'épaisseur) ; carpe 0,16 × 0,11 ; doigts (trois phalanges) : index 0,54, majeur 0,62
+(1,54 fois la paume), annulaire 0,58, auriculaire 0,42, pouce 0,49 avec son métacarpien. Avant-bras : 1,34 du coude au
+poignet (0,74 hors de la manche), rayon maximal autour de l'os 0,043 à 0,053 de 0,2 à 0,8 stud du poignet
+(`hand.FOREARM_RADIUS`) : **plus maigre que le carpe**, faute de place dans la manche d'ombre du viewmodel (rayon
+0,075) ; un avant-bras anatomique (0,15 à 0,16 de large) en dépassait au repos, au-dessus et au-dessous du noir
+(constaté dans Studio, `docs/mort/v109/essai-avant-bras-large/`), et élargir la manche cassait d'autres règles de
+cadrage (épaisseur au poignet, panneau du rôle pendant la lutte). À reprendre avec la vraie manche de #111. Triangles
+de `Hands` : 10 252 (budget 12 000 ; 2 × 3 446 pour la chair, 10 griffes de 336), total de la Mort 68 696 (budget
+70 000). Prise (`checks`) : les 13 phalanges touchent le cuir (écart le plus grand 0,0035 stud), enfoncement maximal
+0,0067 ; aucune face retournée. Viewmodel : points de la main cachée régénérés (`tools/blender/hand_points.py`), rayon
+de l'avant-bras des tests de cadrage mesuré (`ViewmodelFraming.STUMP`, 0,06 ; #74 l'estimait à 0,055), tests verts
+après un seul recalage (`DeathViewmodelPose.PULL.hold` abaissé de 0,02 stud : le poignet droit restait au bord du
+champ pendant la lutte) ; la main gauche détendue garde son pouce contre l'index et l'index rapproché du majeur, sinon
+une griffe entrait dans le champ du clone droit au fauchage.
+
+**Dans Studio (#109)** : modèle asset 110184020009722 (premier envoi 76321823574948, avant-bras anatomique large),
+images des mains 115429180197039 (couleur), 131069110247508 (normales), 80545572060999 (rugosité), modération approuvée
+en moins d'une minute ; remontage : 15 pièces remplacées, 65 os de robe, 37 os du corps, écart d'origine 0, aucun
+avertissement ; articulations du rig inchangées (poignets en (−0,78 ; 1,2 ; −2,12) et (1,14 ; 0,4 ; −0,88)). Mémoire
+des textures non mesurée (mêmes tailles de cartes qu'avant : 1024 pour les mains). Captures en Play, salon éclairé,
+ancien et nouveau modèle posés tour à tour au même endroit (racine en (3,5 ; 3,65 ; 27,5)) sous les mêmes caméras :
+`docs/mort/v109/avant/` et `apres/` (`main-paume`, `main-profil`, `main-faux`, `main-dos`, `mort-entiere`), viewmodel au
+repos (joueur Mort en (12 ; 3,7 ; 17), regard vers le canapé, `DebugViewmodel = Rest`) : `viewmodel-repos`.
+
+Rendus avant / après (Blender, mêmes angles, `tools/blender/render_hands.py`, vues cadrées sur les os du corps) :
+`docs/renders/death/v109/avant/` et `docs/renders/death/v109/apres/` (`textured/` : textures cuites).
+
 ## Sculpt à la brosse (#89)
 
 Les formules ont plafonné sur les détails fins (tête, torse, mains, faux) : ces pièces sont **sculptées avec les vraies
 brosses de Blender** (Draw, Clay Strips, Crease, Inflate, Pinch, Smooth, Flatten…, multirésolution), dans la session
 avec interface (MCP `blender`), chaque geste regardé à l'image.
 
-- **Séances** `tools/blender/death/sessions/` (`head`, `torso`, `hands`, `scythe`) : suites de traits posés en 3D
-  sur la base construite par script (repères tirés de la posture : crâne, côtes, jointures relevées par
-  `anatomy.JOINTS`, profil de la lame). `tools/blender/death/brush.py` projette chaque trait depuis une vue
+- **Séances** `tools/blender/death/sessions/` (`head`, `torso`, `scythe` ; `hands` retirée en #109 : la base
+  anatomique porte les formes des mains, leur détail fin vient des traits scriptés de `anatomy.detail_strokes`) :
+  suites de traits posés en 3D sur la base construite par script (repères tirés de la posture : crâne, côtes, profil
+  de la lame). `tools/blender/death/brush.py` projette chaque trait depuis une vue
   orthographique tournée vers la zone et le joue avec `bpy.ops.sculpt.brush_stroke` (rayon en studs, pression qui
   effile le trait, symétrie miroir X pour la tête et le torse). Chaque séance repart de la base : elle est rejouable.
 - **Source versionnée** : `assets/sculpt/death_sculpt.blend` (Git LFS), un objet `<Pièce>__sculpt` par pièce (la base et
@@ -322,7 +399,7 @@ table de remontage (couleurs, matériaux, `SurfaceAppearance`, pièces et fumée
 versionnées (`death.measured.json`) tiennent dans les budgets.
 
 **Budgets** (triangles, mesurés après épaisseur) : au plus **12 000 par pièce** (limite Roblox d'environ 20 000), total
-de la Mort ≤ 70 000 (spectre de #81 : 59 000 environ ; #89 : 66 392, au plus 10 560 par pièce, détail dans
+de la Mort ≤ 70 000 (spectre de #81 : 59 000 environ ; #89 : 66 392 ; #109 : 68 696, au plus 10 560 par pièce, détail dans
 `death.measured.json`). Textures : 1024 pour les grandes pièces, 512 pour les petites (spectre : 1024 pour `Cloak`,
 `Shroud`, `Hands` et `Blade`, ce qu'on voit le plus, la lame longue et fine ; 512 pour `Torso`, visible seulement par
 les trous de la robe, `Tatters`, rubans fins et à demi effacés dans l'ombre, `Sleeves`, `Shaft` et `ScytheHead`) ;

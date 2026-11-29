@@ -163,9 +163,10 @@ end
 
 -- Avant-bras du maillage des mains, à couvrir par la manche : de `from` à `to` studs derrière le poignet (vers le
 -- coude ; le maillage s'arrête vers 0,75 stud, bout ouvert : boîte du modèle, tools/models/death.measured.json, os
--- R_Forearm), rayon `radius` (estimé sur les captures : l'avant-bras fait environ 0,035 d'écran à 2 studs). Depuis le
--- poignet même : rien de clair entre la main et la manche.
-Framing.STUMP = table.freeze({ from = 0, to = 0.8, radius = 0.055 })
+-- R_Forearm), rayon `radius` : rayon maximal de l'avant-bras autour de son os, mesuré sur le maillage (#109 : 0,05 à
+-- 0,058 de 0,2 à 0,8 stud du poignet, tools/blender/death/hand.py FOREARM_RADIUS ; #74 l'estimait à 0,055). Depuis
+-- le poignet même : rien de clair entre la main et la manche.
+Framing.STUMP = table.freeze({ from = 0, to = 0.8, radius = 0.06 })
 
 -- Cette méthode permet de mesurer de combien une manche d'ombre couvre un point lorsque le bout ouvert d'un
 -- avant-bras est contrôlé : plus grande demi-largeur opaque autour de ce point, moins son écart à l'axe (studs).
