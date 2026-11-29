@@ -300,6 +300,10 @@ sphères (#81 à #89, jugés « ridicules ») : le maillage de base **hm08 de Ma
 en CC0 en septembre 2020, déclaré dans l'en-tête du fichier ; pas d'attribution obligatoire), avec les articulations de
 son squelette par défaut (`default.mhskel`, CC0).
 
+**Référence de forme du squelette (#119)** : pour juger la fidélité anatomique des os du bras et de la main (plutôt que
+de se fier à la base MakeHuman), comparer à `docs/reference/bras-squelette.html` (bras droit en code, cotes sourcées,
+poses dont le poing et la prise de manche) ; sources, écarts au scan BodyParts3D et rendus : `docs/reference/bras/sources.md`.
+
 | Base | Fichier | Source | Licence |
 |---|---|---|---|
 | Avant-bras et main droite (hm08), articulations du bras et des doigts | `assets/meshes/makehuman/hm08_arm_r.obj` (Git LFS) | [MakeHuman](https://github.com/makehumancommunity/makehuman), commit `a8bc2d5`, `makehuman/data/3dobjs/base.obj` et `rigs/default.mhskel` | CC0 1.0 |

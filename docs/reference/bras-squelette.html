@@ -1,0 +1,1002 @@
+<!doctype html>
+<!-- Référence anatomique (#119) : bras droit squelettique, de l'humérus au bout des doigts, modelé en code (champs de
+     distance maillés en « surface nets »). Ouvrir directement dans un navigateur (Three.js chargé depuis jsDelivr).
+     Sources des cotes et comparaison aux scans : docs/reference/bras/sources.md. Le bloc « modele » ci-dessous n'utilise
+     pas Three.js : tools/bras-squelette/export-glb.mjs le relit pour écrire les .glb sans navigateur. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bras squelettique</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #16181d; color: #e8e8e8; font: 13px "Segoe UI", Helvetica, Arial, sans-serif; overflow: hidden; }
+  #ui { position: absolute; top: 10px; left: 10px; bottom: 10px; width: 300px; overflow-y: auto; background: rgba(20,22,28,.9); padding: 10px 12px; border-radius: 8px; }
+  #ui h1 { font-size: 15px; margin: 0 0 4px; }
+  #ui .sub { color: #9aa; font-size: 12px; margin-bottom: 8px; }
+  #ui button { background: #333844; color: #eee; border: 1px solid #555; border-radius: 5px; padding: 4px 8px; margin: 0 4px 6px 0; cursor: pointer; }
+  #ui button:hover { border-color: #e8892b; }
+  #ui details { margin: 4px 0; border-top: 1px solid #333; padding-top: 4px; }
+  #ui summary { cursor: pointer; font-weight: 600; margin-bottom: 2px; }
+  #ui label { display: block; margin: 3px 0; }
+  #ui label span { display: flex; justify-content: space-between; color: #ccd; }
+  #ui input[type=range] { width: 100%; }
+  #ui .hint { color: #9aa; font-size: 12px; margin-top: 8px; }
+  #tip { position: absolute; pointer-events: none; background: rgba(0,0,0,.85); padding: 4px 8px; border-radius: 4px; font-size: 12px; display: none; white-space: nowrap; }
+  #busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #ccc; background: #16181d; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <h1>Bras droit squelettique</h1>
+  <div class="sub" id="count">Référence anatomique neutre (adulte), cotes sourcées.</div>
+  <div id="presets"></div>
+  <div id="sliders"></div>
+  <button id="export">Exporter la pose en .glb</button>
+  <div class="hint">Clic gauche : tourner · clic droit : déplacer · molette : zoom · survol : nom de l'os et longueur
+    mesurée (source entre parenthèses). Repère : X vers la gauche du sujet, Y vers le haut, Z vers l'avant, en mm.</div>
+</div>
+<div id="tip"></div>
+<div id="busy">Calcul de la géométrie…</div>
+<script>
+  // Erreurs de chargement relevées pour les vérifications automatiques (window.brasErrors)
+  window.brasErrors = [];
+  addEventListener("error", (e) => window.brasErrors.push(String(e.message || e)));
+  addEventListener("unhandledrejection", (e) => window.brasErrors.push(String(e.reason)));
+</script>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+
+// <modele>
+// Modèle pur (sans Three.js) : vecteurs, champs de distance, maillage, os, articulations et préréglages.
+// Repère global en mm : X vers la gauche du sujet (donc médial pour ce bras droit), Y vers le haut, Z vers l'avant.
+// Position anatomique : bras pendant, coude tendu, avant-bras en supination, paume vers l'avant, pouce latéral (-X).
+
+const D2R = Math.PI / 180;
+const GAP = 1.2; // interligne articulaire (cartilage) laissé entre deux os en contact, en mm
+
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const neg = (a) => [-a[0], -a[1], -a[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len = (a) => Math.hypot(a[0], a[1], a[2]);
+const norm = (a) => mul(a, 1 / len(a));
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+
+/** Cette méthode permet de construire un repère orthonormé d'origine o lorsqu'on connaît son axe y et une direction
+ * approchée de son axe z ; p() et v() convertissent des coordonnées locales en points et vecteurs globaux. */
+function frame(o, yAxis, zHint) {
+  const y = norm(yAxis);
+  const x = norm(cross(y, zHint));
+  const z = cross(x, y);
+  return {
+    o, x, y, z,
+    p: (a, b, c) => [o[0] + x[0] * a + y[0] * b + z[0] * c, o[1] + x[1] * a + y[1] * b + z[1] * c, o[2] + x[2] * a + y[2] * b + z[2] * c],
+    v: (a, b, c) => [x[0] * a + y[0] * b + z[0] * c, x[1] * a + y[1] * b + z[1] * c, x[2] * a + y[2] * b + z[2] * c],
+  };
+}
+
+/** Cette méthode permet de donner la matrice 3x3 (par lignes) d'une rotation d'angle deg autour d'un axe lorsqu'on pose
+ * une articulation. */
+function rotM(axis, deg) {
+  const [x, y, z] = norm(axis);
+  const c = Math.cos(deg * D2R), s = Math.sin(deg * D2R), t = 1 - c;
+  return [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c];
+}
+const mv = (M, v) => [M[0] * v[0] + M[1] * v[1] + M[2] * v[2], M[3] * v[0] + M[4] * v[1] + M[5] * v[2], M[6] * v[0] + M[7] * v[1] + M[8] * v[2]];
+/** Cette méthode permet de multiplier deux matrices 3x3 lorsqu'on enchaîne deux rotations. */
+function mm(A, B) {
+  const R = new Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) R[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j];
+  return R;
+}
+const IDT = { M: [1, 0, 0, 0, 1, 0, 0, 0, 1], t: [0, 0, 0] };
+/** Cette méthode permet de donner la transformation rigide « rotation de deg autour de l'axe passant par p » lorsqu'on
+ * fléchit une articulation. */
+function about(p, axis, deg) {
+  const M = rotM(axis, deg);
+  return { M, t: sub(p, mv(M, p)) };
+}
+/** Cette méthode permet de composer deux transformations rigides (B d'abord, puis A) lorsqu'on descend la chaîne des os. */
+function comp(A, B) {
+  return { M: mm(A.M, B.M), t: add(mv(A.M, B.t), A.t) };
+}
+const apply = (T, p) => add(mv(T.M, p), T.t);
+
+/** Cette méthode permet d'interpoler des valeurs clés (spline de Catmull-Rom) lorsqu'on évalue un profil en t. */
+function spline(ks, vs, t) {
+  const n = ks.length;
+  if (t <= ks[0]) return vs[0];
+  if (t >= ks[n - 1]) return vs[n - 1];
+  let i = 0;
+  while (t > ks[i + 1]) i++;
+  const h = ks[i + 1] - ks[i], u = (t - ks[i]) / h;
+  const m0 = i > 0 ? ((vs[i + 1] - vs[i - 1]) / (ks[i + 1] - ks[i - 1])) * h : vs[i + 1] - vs[i];
+  const m1 = i < n - 2 ? ((vs[i + 2] - vs[i]) / (ks[i + 2] - ks[i])) * h : vs[i + 1] - vs[i];
+  const u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * vs[i] + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * vs[i + 1] + (u3 - u2) * m1;
+}
+
+// ---- Boîtes englobantes (accélèrent l'évaluation : une primitive lointaine n'est pas calculée)
+const bx = (c, r) => [[c[0] - r, c[1] - r, c[2] - r], [c[0] + r, c[1] + r, c[2] + r]];
+/** Cette méthode permet de réunir deux boîtes englobantes lorsqu'on combine des primitives. */
+function bunion(a, b) {
+  if (!a) return b;
+  if (!b) return a;
+  return [[Math.min(a[0][0], b[0][0]), Math.min(a[0][1], b[0][1]), Math.min(a[0][2], b[0][2])], [Math.max(a[1][0], b[1][0]), Math.max(a[1][1], b[1][1]), Math.max(a[1][2], b[1][2])]];
+}
+/** Cette méthode permet de donner la distance d'un point à une boîte (0 dedans) lorsqu'on écarte une primitive lointaine. */
+function boxDist(p, b) {
+  if (!b) return 0;
+  const dx = Math.max(b[0][0] - p[0], 0, p[0] - b[1][0]);
+  const dy = Math.max(b[0][1] - p[1], 0, p[1] - b[1][1]);
+  const dz = Math.max(b[0][2] - p[2], 0, p[2] - b[1][2]);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+const withBox = (f, box) => ((f.box = box), f);
+
+// ---- Primitives (distance signée, négative dedans)
+/** Cette méthode permet de décrire une sphère lorsqu'on modèle une tête articulaire ou un tubercule. */
+function sphere(c, r) {
+  return withBox((p) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r, bx(c, r));
+}
+/** Cette méthode permet de décrire un ellipsoïde (axes du repère F, ou axes globaux) lorsqu'on modèle un relief ou un
+ * corps d'os arrondi. */
+function ell(c, r, F) {
+  const A = F ? [F.x, F.y, F.z] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  const rm = Math.max(r[0], r[1], r[2]);
+  return withBox((p) => {
+    const d0 = p[0] - c[0], d1 = p[1] - c[1], d2 = p[2] - c[2];
+    const a = (d0 * A[0][0] + d1 * A[0][1] + d2 * A[0][2]) / r[0];
+    const b = (d0 * A[1][0] + d1 * A[1][1] + d2 * A[1][2]) / r[1];
+    const e = (d0 * A[2][0] + d1 * A[2][1] + d2 * A[2][2]) / r[2];
+    const k0 = Math.sqrt(a * a + b * b + e * e);
+    const k1 = Math.sqrt((a / r[0]) ** 2 + (b / r[1]) ** 2 + (e / r[2]) ** 2);
+    return k1 > 1e-9 ? (k0 * (k0 - 1)) / k1 : -Math.min(r[0], r[1], r[2]);
+  }, bx(c, rm));
+}
+/** Cette méthode permet de décrire un cône arrondi entre deux points (rayons r1 et r2) lorsqu'on modèle une crête, un
+ * processus ou un col. */
+function cone(a, b, r1, r2) {
+  const ba = sub(b, a), l2 = dot(ba, ba), rr = r1 - r2, a2 = l2 - rr * rr, il2 = 1 / l2;
+  return withBox((p) => {
+    const pa0 = p[0] - a[0], pa1 = p[1] - a[1], pa2 = p[2] - a[2];
+    const y = pa0 * ba[0] + pa1 * ba[1] + pa2 * ba[2], z = y - l2;
+    const q0 = pa0 * l2 - ba[0] * y, q1 = pa1 * l2 - ba[1] * y, q2 = pa2 * l2 - ba[2] * y;
+    const x2 = q0 * q0 + q1 * q1 + q2 * q2, y2 = y * y * l2, z2 = z * z * l2;
+    const k = Math.sign(rr) * rr * rr * x2;
+    if (Math.sign(z) * a2 * z2 > k) return Math.sqrt(x2 + z2) * il2 - r2;
+    if (Math.sign(y) * a2 * y2 < k) return Math.sqrt(x2 + y2) * il2 - r1;
+    return (Math.sqrt(x2 * a2 * il2) + y * rr) * il2 - r1;
+  }, bunion(bx(a, r1), bx(b, r2)));
+}
+/** Cette méthode permet de décrire une boîte aux arêtes arrondies (demi-côtés h, axes du repère F) lorsqu'on modèle un os
+ * du carpe ou une base d'os. */
+function rbox(c, h, F, rad) {
+  const A = F ? [F.x, F.y, F.z] : [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  return withBox((p) => {
+    const d0 = p[0] - c[0], d1 = p[1] - c[1], d2 = p[2] - c[2];
+    const q0 = Math.abs(d0 * A[0][0] + d1 * A[0][1] + d2 * A[0][2]) - h[0] + rad;
+    const q1 = Math.abs(d0 * A[1][0] + d1 * A[1][1] + d2 * A[1][2]) - h[1] + rad;
+    const q2 = Math.abs(d0 * A[2][0] + d1 * A[2][1] + d2 * A[2][2]) - h[2] + rad;
+    return Math.hypot(Math.max(q0, 0), Math.max(q1, 0), Math.max(q2, 0)) + Math.min(Math.max(q0, q1, q2), 0) - rad;
+  }, bx(c, len(h)));
+}
+/** Cette méthode permet de décrire un demi-espace (dehors du côté de n, décalé de off) lorsqu'on tranche une forme. */
+function plane(c, n, off) {
+  const u = norm(n);
+  return withBox((p) => (p[0] - c[0]) * u[0] + (p[1] - c[1]) * u[1] + (p[2] - c[2]) * u[2] - off, null);
+}
+/** Cette méthode permet de décrire un solide de révolution (profil [abscisse, rayon] le long d'un axe) lorsqu'on modèle
+ * une trochlée, une tête radiale ou une tête de phalange. */
+function rev(c, axis, prof) {
+  const ax = norm(axis), ks = prof.map((q) => q[0]), vs = prof.map((q) => q[1]);
+  const a0 = ks[0], a1 = ks[ks.length - 1], rmax = Math.max(...vs);
+  return withBox((p) => {
+    const d0 = p[0] - c[0], d1 = p[1] - c[1], d2 = p[2] - c[2];
+    const a = d0 * ax[0] + d1 * ax[1] + d2 * ax[2];
+    const rad = Math.hypot(d0 - ax[0] * a, d1 - ax[1] * a, d2 - ax[2] * a);
+    const dr = rad - spline(ks, vs, clamp(a, a0, a1));
+    const out = Math.max(a0 - a, a - a1);
+    if (out <= 0) return Math.max(dr, out);
+    return dr > 0 ? Math.hypot(dr, out) : out;
+  }, bunion(bx(add(c, mul(ax, a0)), rmax), bx(add(c, mul(ax, a1)), rmax)));
+}
+/** Cette méthode permet de décrire une diaphyse : section non circulaire (ellipse, part triangulaire, crêtes) qui varie le
+ * long du segment a→b, lorsqu'on modèle le corps d'un os long. Sections : [t, rx, rz, cx, cz, tri, rot°, [crêtes]]. */
+function shaft(o) {
+  const a = o.a, ba = sub(o.b, o.a), L = len(ba), n = mul(ba, 1 / L);
+  const x = norm(cross(o.z, n)), z = cross(n, x);
+  const S = o.secs, ks = S.map((s) => s[0]);
+  const col = (k) => S.map((s) => s[k] || 0);
+  const RX = col(1), RZ = col(2), CX = col(3), CZ = col(4), TRI = col(5), ROT = col(6).map((v) => v * D2R);
+  const CR = (o.crests || []).map((c, i) => ({ ang: c[0] * D2R, w: c[1] * D2R, h: S.map((s) => (s[7] || [])[i] || 0) }));
+  let rm = 0;
+  for (const s of S) rm = Math.max(rm, Math.max(s[1], s[2]) * (1 + Math.abs(s[5] || 0)) + Math.hypot(s[3] || 0, s[4] || 0) + Math.max(0, ...(s[7] || [0])));
+  return withBox((p) => {
+    const d0 = p[0] - a[0], d1 = p[1] - a[1], d2 = p[2] - a[2];
+    const s = d0 * n[0] + d1 * n[1] + d2 * n[2];
+    const t = clamp(s / L, 0, 1);
+    const u = d0 * x[0] + d1 * x[1] + d2 * x[2] - spline(ks, CX, t);
+    const v = d0 * z[0] + d1 * z[1] + d2 * z[2] - spline(ks, CZ, t);
+    const th = Math.atan2(v, u), rx = spline(ks, RX, t), rz = spline(ks, RZ, t);
+    const c = Math.cos(th), sn = Math.sin(th);
+    let r = (rx * rz) / Math.sqrt(rz * rz * c * c + rx * rx * sn * sn);
+    const tri = spline(ks, TRI, t);
+    if (tri) r *= 1 + tri * Math.cos(3 * (th - spline(ks, ROT, t)));
+    for (const cr of CR) {
+      const h = spline(ks, cr.h, t);
+      if (!h) continue;
+      const da = Math.atan2(Math.sin(th - cr.ang), Math.cos(th - cr.ang));
+      r += h * Math.exp(-(da * da) / (cr.w * cr.w));
+    }
+    const dr = Math.hypot(u, v) - r, out = Math.max(-s, s - L);
+    if (out <= 0) return Math.max(dr, out);
+    return dr > 0 ? Math.hypot(dr, out) : out;
+  }, bunion(bx(o.a, rm), bx(o.b, rm)));
+}
+
+// ---- Opérations booléennes lissées (k : rayon du congé en mm)
+const smin = (a, b, k) => {
+  if (k <= 0) return Math.min(a, b);
+  const h = Math.max(k - Math.abs(a - b), 0) / k;
+  return Math.min(a, b) - h * h * k * 0.25;
+};
+const smax = (a, b, k) => -smin(-a, -b, k);
+/** Cette méthode permet de réunir des formes avec un congé de rayon k lorsqu'on assemble les parties d'un os. */
+function U(k, ...fs) {
+  return withBox((p) => {
+    let d = fs[0](p);
+    for (let i = 1; i < fs.length; i++) {
+      if (boxDist(p, fs[i].box) > d + k) continue;
+      d = smin(d, fs[i](p), k);
+    }
+    return d;
+  }, fs.reduce((b, f) => bunion(b, f.box), null));
+}
+/** Cette méthode permet de creuser des formes dans une autre (fosses, sillons) avec un congé k. */
+function SUB(k, a, ...bs) {
+  return withBox((p) => {
+    let d = a(p);
+    for (const b of bs) {
+      if (boxDist(p, b.box) > 10) continue;
+      d = smax(d, -b(p), k);
+    }
+    return d;
+  }, a.box);
+}
+/** Cette méthode permet de garder l'intersection de formes (tranche, calotte) avec un congé k. */
+function INT(k, a, ...bs) {
+  return withBox((p) => {
+    let d = a(p);
+    for (const b of bs) d = smax(d, b(p), k);
+    return d;
+  }, a.box);
+}
+/** Cette méthode permet d'écarter un os de ses voisins d'au moins GAP (creuse les surfaces articulaires) lorsque deux os
+ * se touchent en position de repos. */
+function clear(f, nbrs, gap = GAP) {
+  return withBox((p) => {
+    let d = f(p);
+    for (const n of nbrs) {
+      if (boxDist(p, n.box) > gap + 3) continue;
+      d = smax(d, gap - n(p), 1);
+    }
+    return d;
+  }, f.box);
+}
+
+/** Cette méthode permet de voir un champ depuis un os posé par T (point ramené par T avant l'évaluation) lorsqu'on
+ * creuse un os par la place qu'occupe son voisin au cours d'un mouvement. */
+function pullback(f, T) {
+  const M = T.M, Mt = [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];
+  const inv = { M: Mt, t: neg(mv(Mt, T.t)) };
+  const [lo, hi] = f.box;
+  let box = null;
+  for (let c = 0; c < 8; c++) {
+    const q = apply(inv, [c & 1 ? hi[0] : lo[0], c & 2 ? hi[1] : lo[1], c & 4 ? hi[2] : lo[2]]);
+    box = bunion(box, [q, q]);
+  }
+  return withBox((p) => f(apply(T, p)), box);
+}
+/** Cette méthode permet de réunir les places successives d'un voisin pendant la flexion du coude (pas de 15°) lorsqu'on
+ * creuse l'ulna et le radius pour qu'ils tournent sans heurter l'humérus jusqu'à 145°. */
+function elbowSweep(f) {
+  const out = [];
+  for (let a = 0; a <= 145; a += a >= 135 ? 10 : 15) out.push(pullback(f, about(E, neg(eAx), a)));
+  return out;
+}
+
+/** Cette méthode permet de mailler la surface zéro d'un champ de distance (surface nets, sommets recalés sur la surface
+ * par un pas de Newton) lorsqu'on construit un os ; une grille grossière évite d'évaluer le champ loin de la surface. */
+function polygonize(f, box, h) {
+  const C = 4, pad = 2 * h;
+  const lo = box[0].map((v) => v - pad), hi = box[1].map((v) => v + pad);
+  const nc = [0, 1, 2].map((a) => Math.ceil((hi[a] - lo[a]) / h / C));
+  const nx = nc[0] * C + 1, ny = nc[1] * C + 1, nz = nc[2] * C + 1;
+  const p = [0, 0, 0];
+  const ev = (i, j, k) => ((p[0] = lo[0] + i * h), (p[1] = lo[1] + j * h), (p[2] = lo[2] + k * h), f(p));
+  const cx = nc[0] + 1, cy = nc[1] + 1, cz = nc[2] + 1;
+  const cv = new Float32Array(cx * cy * cz);
+  for (let k = 0; k < cz; k++) for (let j = 0; j < cy; j++) for (let i = 0; i < cx; i++) cv[i + cx * (j + cy * k)] = ev(i * C, j * C, k * C);
+  const thr = C * h * Math.sqrt(3) * 1.6;
+  const skip = new Int8Array(nc[0] * nc[1] * nc[2]);
+  for (let k = 0; k < nc[2]; k++) for (let j = 0; j < nc[1]; j++) for (let i = 0; i < nc[0]; i++) {
+    const s0 = cv[i + cx * (j + cy * k)];
+    let ok = Math.abs(s0) > thr;
+    for (let c = 1; ok && c < 8; c++) {
+      const v = cv[i + (c & 1) + cx * (j + ((c >> 1) & 1) + cy * (k + ((c >> 2) & 1)))];
+      if (Math.abs(v) <= thr || v > 0 !== s0 > 0) ok = false;
+    }
+    skip[i + nc[0] * (j + nc[1] * k)] = ok ? (s0 > 0 ? 1 : -1) : 0;
+  }
+  const val = new Float32Array(nx * ny * nz);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const s = skip[Math.min((i / C) | 0, nc[0] - 1) + nc[0] * (Math.min((j / C) | 0, nc[1] - 1) + nc[1] * Math.min((k / C) | 0, nc[2] - 1))];
+    val[i + nx * (j + ny * k)] = s ? s * thr : ev(i, j, k);
+  }
+  const E = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const vid = new Int32Array(nx * ny * nz).fill(-1);
+  const pos = [], tris = [], g = new Float32Array(8);
+  const R = [1, nx, nx * ny];
+  for (let k = 0; k < nz - 1; k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const m = i + nx * (j + ny * k);
+    let mask = 0;
+    for (let c = 0; c < 8; c++) {
+      g[c] = val[m + (c & 1) + nx * ((c >> 1) & 1) + nx * ny * ((c >> 2) & 1)];
+      if (g[c] < 0) mask |= 1 << c;
+    }
+    if (mask === 0 || mask === 255) continue;
+    let sx = 0, sy = 0, sz = 0, cnt = 0;
+    for (const [a, b] of E) {
+      if ((g[a] < 0) === (g[b] < 0)) continue;
+      const t = g[a] / (g[a] - g[b]);
+      sx += (a & 1) + t * ((b & 1) - (a & 1));
+      sy += ((a >> 1) & 1) + t * (((b >> 1) & 1) - ((a >> 1) & 1));
+      sz += ((a >> 2) & 1) + t * (((b >> 2) & 1) - ((a >> 2) & 1));
+      cnt++;
+    }
+    vid[m] = pos.length / 3;
+    pos.push(lo[0] + (i + sx / cnt) * h, lo[1] + (j + sy / cnt) * h, lo[2] + (k + sz / cnt) * h);
+    const xyz = [i, j, k];
+    for (let d = 0; d < 3; d++) {
+      if (!(((mask >> 0) & 1) ^ ((mask >> (1 << d)) & 1))) continue;
+      const iu = (d + 1) % 3, iv = (d + 2) % 3;
+      if (xyz[iu] === 0 || xyz[iv] === 0) continue;
+      const du = R[iu], dv = R[iv];
+      const q = [vid[m], vid[m - du], vid[m - du - dv], vid[m - dv]];
+      if (q.some((x) => x < 0)) continue;
+      tris.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+    }
+  }
+  // Recalage des sommets sur la surface et normales par le gradient du champ
+  const nv = pos.length / 3, P = new Float32Array(pos), N = new Float32Array(nv * 3);
+  const e = h * 0.25, q = [0, 0, 0];
+  const grad = (x, y, z) => {
+    q[0] = x + e; q[1] = y; q[2] = z; const a = f(q); q[0] = x - e; const b = f(q);
+    q[0] = x; q[1] = y + e; const c = f(q); q[1] = y - e; const d = f(q);
+    q[1] = y; q[2] = z + e; const ee = f(q); q[2] = z - e; const ff = f(q);
+    return [(a - b) / (2 * e), (c - d) / (2 * e), (ee - ff) / (2 * e)];
+  };
+  for (let v = 0; v < nv; v++) {
+    let x = P[3 * v], y = P[3 * v + 1], z = P[3 * v + 2];
+    q[0] = x; q[1] = y; q[2] = z;
+    const d = f(q);
+    let gr = grad(x, y, z), g2 = dot(gr, gr);
+    if (g2 > 1e-8) {
+      const st = clamp(d / g2, -h, h);
+      x -= gr[0] * st; y -= gr[1] * st; z -= gr[2] * st;
+      gr = grad(x, y, z);
+    }
+    P[3 * v] = x; P[3 * v + 1] = y; P[3 * v + 2] = z;
+    const gl = len(gr) || 1;
+    N[3 * v] = gr[0] / gl; N[3 * v + 1] = gr[1] / gl; N[3 * v + 2] = gr[2] / gl;
+  }
+  // Orientation des triangles : normale de face du côté du gradient (vers l'extérieur)
+  const I = new Uint32Array(tris);
+  for (let t = 0; t < I.length; t += 3) {
+    const a = I[t], b = I[t + 1], c = I[t + 2];
+    const ab = [P[3 * b] - P[3 * a], P[3 * b + 1] - P[3 * a + 1], P[3 * b + 2] - P[3 * a + 2]];
+    const ac = [P[3 * c] - P[3 * a], P[3 * c + 1] - P[3 * a + 1], P[3 * c + 2] - P[3 * a + 2]];
+    const fn = cross(ab, ac);
+    const s = fn[0] * (N[3 * a] + N[3 * b] + N[3 * c]) + fn[1] * (N[3 * a + 1] + N[3 * b + 1] + N[3 * c + 1]) + fn[2] * (N[3 * a + 2] + N[3 * b + 2] + N[3 * c + 2]);
+    if (s < 0) { I[t + 1] = c; I[t + 2] = b; }
+  }
+  return { pos: P, nor: N, idx: I };
+}
+
+// =====================================================================================================================
+// Cotes de référence (mm). Os longs : Mall et al. 2001, hommes adultes (Munich, Cologne). Main : Buryanov & Kotiuk 2010,
+// 66 adultes (Kiev), longueurs interarticulaires. Détail et écarts mesurés : docs/reference/bras/sources.md.
+const SRC = {
+  humerus: 334, ulna: 265, radius: 246,
+  mc1: 46.22, mc2: 68.12, mc3: 64.6, mc4: 58.0, mc5: 53.69,
+  pp1: 31.57, pp2: 39.78, pp3: 44.63, pp4: 41.37, pp5: 32.74,
+  mp2: 22.38, mp3: 26.33, mp4: 25.65, mp5: 18.11,
+  dp1: 21.67, dp2: 15.82, dp3: 17.4, dp4: 17.3, dp5: 15.96,
+};
+
+// ---- Coude : axe de flexion (trochlée-capitulum), incliné de 6° (bord médial plus bas)
+const E = [0, -318, 10];
+const eAx = [Math.cos(6 * D2R), -Math.sin(6 * D2R), 0];
+const eP = (a) => add(E, mul(eAx, a));
+const capC = eP(-15), capR = 10.5;
+// ---- Avant-bras : angle de port 12° (avant-bras dévié latéralement), repère x médial, y proximal, z antérieur
+const FA = frame(E, [Math.sin(12 * D2R), Math.cos(12 * D2R), 0], [0, 0, 1]);
+const Uh = FA.p(11, -233, -1); // centre de la tête ulnaire
+const psAx = norm(sub(Uh, capC)); // axe de prono-supination (centre du capitulum → tête ulnaire), vers le bas
+// ---- Poignet : centre de rotation dans la tête du capitatum ; main dans l'axe de l'avant-bras
+const W = FA.p(-5, -262, 1);
+const HF = frame(W, FA.y, FA.z);
+const RC = 19; // rayon de la surface radio-carpienne (sphère centrée sur W)
+const CAPH = 7.5; // rayon de la tête du capitatum
+// ---- Pouce : pivot de la trapézo-métacarpienne (centre de la selle) et direction du 1er métacarpien
+const P1 = HF.p(-23, -14, 8);
+const dir1 = norm(HF.v(-0.3, -0.9, 0.32));
+const R1 = 7; // rayon de la facette en selle du trapèze
+
+/** Cette méthode permet de construire l'humérus (tête, tubercules, sillon, tubérosité deltoïdienne, crêtes, épicondyles,
+ * trochlée, capitulum et fosses) lorsqu'on assemble le bras. */
+function humerus() {
+  // Extrémité proximale : calotte articulaire (≈ 150° d'arc) tournée en dedans, en haut et en arrière (rétroversion)
+  const hc = [13, -25, -5];
+  const nH = norm([0.64, 0.68, -0.36]);
+  const head = INT(4, sphere(hc, 24.5), plane(hc, neg(nH), -6));
+  const neck = ell(add(hc, mul(nH, -3)), [22.5, 22.5, 22.5]);
+  const meta = ell([-1, -38, 0], [17, 21, 16]);
+  const gTub = ell([-8, -21, 2], [12.5, 14, 14]);
+  const lTub = ell([5, -31, 16], [6.5, 9, 6]);
+  const gCrest = cone([-10, -36, 11], [-8.5, -105, 7.5], 2.6, 1.6);
+  const lCrest = cone([6.5, -42, 12.5], [3, -92, 7.5], 2.3, 1.4);
+  const groove = cone([-2.5, -22, 21], [-4, -88, 13], 4, 3.4);
+  const body = shaft({
+    a: [0, -48, 0.5], b: [2, -298, -1], z: [0, 0, 1],
+    crests: [[0, 18], [180, 18]],
+    secs: [
+      [0, 13.5, 13, 0, 0.5, 0, 0, [0, 0]],
+      [0.18, 12, 11.6, 0, 0.5, 0.02, 90, [0, 0]],
+      [0.42, 11.3, 11, -0.5, 0, 0.05, 90, [0, 0.6]],
+      [0.62, 11.8, 10.2, 0, -1, 0.08, 90, [0.8, 1.5]],
+      [0.8, 15.5, 9.3, 0.5, -1.5, 0.08, 90, [1.6, 2.6]],
+      [0.92, 21, 8.8, 1.5, -1, 0.04, 90, [2, 2.4]],
+      [1, 25, 9.5, 2, 0, 0, 90, [1.2, 1.5]],
+    ],
+  });
+  const deltoid = U(3, ell([-11, -130, 3.5], [2.6, 17, 4], frame([0, 0, 0], [0.12, 1, 0.1], [0, 0, 1])), ell([-10.5, -150, -1], [2.6, 14, 3.5], frame([0, 0, 0], [0.05, 1, -0.25], [0, 0, 1])));
+  const radialGroove = cone([-5, -112, -13.3], [-12.5, -178, -6.5], 3.5, 3.5);
+  // Extrémité distale : piliers, épicondyles, palette condylienne, fosses, trochlée et capitulum
+  const medEpi = ell([30, -306, -4], [9, 9, 8]);
+  const latEpi = ell([-21, -305, -1], [6.5, 9, 8.5]);
+  const medCol = cone([12, -262, -3], [29, -303, -4], 7, 8);
+  const latCol = cone([-12, -255, -2], [-20, -301, -1], 6.5, 7);
+  const plate = ell([3, -300, 4], [22, 16, 10]);
+  const latCond = ell([-15, -310, 4], [9, 10, 9]);
+  const medCond = ell([22, -309, 1], [8, 9, 8.5]);
+  const fossae = [ell([9, -302, 12], [9.5, 9, 8.5]), ell([-13, -302, 12], [7.5, 8.5, 8]), ell([7, -298, -6.5], [10.5, 11, 7.5])];
+  const prox = U(6, head, neck, meta, gTub, lTub);
+  const shaftAll = U(3, body, gCrest, lCrest, deltoid, medCol, latCol, medEpi, latEpi, plate, latCond, medCond);
+  const bone = SUB(2, U(6, prox, shaftAll), groove, radialGroove, ...fossae);
+  const full = U(4.5, bone, trochleaSurf(), capitulumSurf());
+  // Palette distale seule (sans la diaphyse) : voisin léger pour creuser l'ulna et le radius sur toute la flexion
+  const ends = SUB(2, U(3, medCol, latCol, medEpi, latEpi, plate, latCond, medCond), ...fossae);
+  full.distal = INT(0, U(4.5, ends, trochleaSurf(), capitulumSurf()), sphere(E, 42));
+  return full;
+}
+/** Cette méthode permet de décrire la trochlée humérale (poulie autour de l'axe du coude) lorsqu'on modèle l'humérus ou
+ * qu'on creuse l'incisure trochléaire de l'ulna. */
+function trochleaSurf() {
+  return rev(E, eAx, [[-2, 6], [-0.5, 9.5], [1.5, 11.2], [5, 10.4], [10, 9.6], [15, 11.6], [20, 13.8], [22.5, 13.4], [24.5, 11.5], [25.5, 8]]);
+}
+/** Cette méthode permet de décrire le capitulum (calotte antéro-inférieure) lorsqu'on modèle l'humérus ou la fovéa radiale. */
+function capitulumSurf() {
+  return INT(2, sphere(capC, capR), plane(capC, [0, 0.45, -0.89], 4));
+}
+
+/** Cette méthode permet de construire l'ulna (olécrane, incisure trochléaire, processus coronoïde, incisure radiale,
+ * tubérosité, crête interosseuse, tête et processus styloïde) lorsqu'on assemble l'avant-bras. */
+function ulna(radHead, hum) {
+  const F = FA;
+  // Bloc proximal creusé ensuite par la trochlée (incisure trochléaire) et la tête radiale (incisure radiale)
+  const block = INT(3, ell(F.p(10, -1, -9), [11.5, 22, 15.5], F), plane(F.p(0, 0, 0), F.v(0, 0.8, 0.6), 9.5));
+  const coro = ell(F.p(9, -8.5, 6.5), [9.5, 5.5, 8.5], F);
+  const notchBody = ell(F.p(8.5, -20, -3), [10, 14, 11], F);
+  const tub = ell(F.p(7, -31, 7.5), [4, 7, 3], F);
+  const supCrest = cone(F.p(0, -26, -8), F.p(2.5, -62, -9.5), 1.8, 1.2);
+  const body = shaft({
+    a: F.p(8.5, -28, -3), b: F.p(10.5, -226, -2), z: F.z,
+    crests: [[180, 20]],
+    secs: [
+      [0, 8.5, 11.5, 0, -1, 0, 180, [0]],
+      [0.17, 6.6, 9.4, 0, -6.5, 0.1, 180, [1.4]],
+      [0.42, 6.2, 7.4, 0, -9, 0.1, 180, [1.5]],
+      [0.67, 5.3, 5.9, 0, -6, 0.08, 180, [1.2]],
+      [0.89, 4.9, 5.5, 0, -1.5, 0.04, 180, [0.5]],
+      [1, 6.5, 6.5, 0, -0.5, 0, 180, [0]],
+    ],
+  });
+  const head = ulnaHead();
+  const styl = cone(F.p(13.5, -228, -5.5), F.p(15, -242.5, -5.5), 3.6, 1.5);
+  const bone = U(4, block, coro, notchBody, tub, supCrest, body, head, styl);
+  return clear(bone, [...elbowSweep(hum.distal), radHead]);
+}
+/** Cette méthode permet de décrire la tête ulnaire, symétrique autour de l'axe de prono-supination (le radius tourne
+ * autour sans la traverser) lorsqu'on modèle l'ulna ou qu'on creuse l'incisure ulnaire du radius. */
+function ulnaHead() {
+  return INT(2, sphere(Uh, 8.5), plane(Uh, psAx, 6.5), plane(Uh, neg(psAx), 6.5));
+}
+/** Cette méthode permet de décrire la tête radiale (disque autour de l'axe de prono-supination) lorsqu'on modèle le
+ * radius ou qu'on creuse l'incisure radiale de l'ulna. */
+function radialHead() {
+  return rev(capC, psAx, [[8.6, 9.5], [9.6, 12.0], [11.5, 12.5], [16.5, 12.4], [18.5, 11.2], [20.5, 7.6], [22, 7.0]]);
+}
+/** Cette méthode permet de construire le radius (tête et fovéa, col, tubérosité, courbure latérale, crête interosseuse,
+ * extrémité distale, tubercule de Lister, processus styloïde, incisure ulnaire) lorsqu'on assemble l'avant-bras. */
+function radius(hum) {
+  const F = FA;
+  const at = (s) => add(capC, mul(psAx, s));
+  const head = radialHead();
+  const neck = cone(at(20), at(34), 7, 7.2);
+  const tub = ell(add(at(41), F.v(4, 0, 3.8)), [3.8, 8.5, 4], F);
+  const body = shaft({
+    a: at(30), b: F.p(-15, -236, 1.5), z: F.z,
+    crests: [[0, 22]],
+    secs: [
+      [0, 7.2, 7.2, 0, 0, 0, 0, [0]],
+      [0.1, 7.6, 7.3, -0.5, 0.5, 0, 0, [0]],
+      [0.3, 7.0, 6.2, -3.2, -1.5, 0.12, 0, [2]],
+      [0.5, 7.2, 5.8, -4.2, -2, 0.12, 0, [2]],
+      [0.72, 8.4, 5.6, -3.5, -1, 0.08, 0, [1.8]],
+      [0.84, 11, 6.6, -1.5, 0.5, 0.04, 0, [1]],
+      [1, 9, 6, 0, 0.5, 0, 0, [0]],
+    ],
+  });
+  const distal = INT(2, U(6, ell(F.p(-13.5, -239, 1.5), [17.5, 11, 12], F), ell(F.p(-15, -224, 1.5), [12.5, 12, 8], F)), plane(F.p(0, -249, 0), F.v(0, -1, 0), 0));
+  const styl = cone(F.p(-23, -238, 0), F.p(-29.5, -253.6, -0.5), 6, 2.6);
+  const lister = ell(F.p(-12.5, -236, -10.5), [2.6, 6.5, 2.4], F);
+  const bone = U(4, U(2, head, neck), tub, body, distal, styl, lister);
+  return clear(bone, [...elbowSweep(hum.distal), ulnaHead(), sphere(W, RC)]);
+}
+
+// ---- Carpe (repère de la main HF : x ulnaire, y proximal, z palmaire, origine au centre de la tête du capitatum)
+/** Cette méthode permet de construire les 8 os du carpe en deux rangées (arche carpienne, facettes creusées par les
+ * voisins) lorsqu'on assemble la main ; renvoie leurs champs bruts et finis. */
+function carpals() {
+  const F = HF, P = (a, b, c) => F.p(a, b, c);
+  const rcShell = sphere(W, RC);
+  const raw = {};
+  raw.capitate = U(3, sphere(W, CAPH), ell(P(0.5, -5, 0.5), [5.5, 5, 7], F), rbox(P(0.5, -10.5, 0.5), [7, 6.5, 9.5], F, 5));
+  raw.hamate = U(2.5, rbox(P(11, -8.5, -0.5), [6.5, 7.5, 9], F, 5), ell(P(8.5, 0, -1), [4, 5, 6], F), cone(P(12, -9, 6), P(11, -10, 14.5), 3.6, 2.4));
+  raw.trapezoid = rbox(P(-10, -10, -2), [5.5, 6, 8], F, 4.5);
+  const trapBody = U(2.5, rbox(P(-19, -10, 4.5), [6.5, 7, 7.5], F, 4.5), ell(P(-23, -15, 8), [6, 6, 6], F), cone(P(-16, -6, 10.5), P(-15, -14, 11.5), 2.6, 2.2));
+  const saddle = withBox((p) => Math.min(Math.hypot(p[0] - P1[0], p[1] - P1[1], p[2] - P1[2]) - R1, dot(sub(p, P1), dir1) - R1 * 0.6), null);
+  raw.trapezium = SUB(1.5, INT(1, trapBody, saddle), cone(P(-14, -5, 12), P(-13.5, -13, 11), 2, 2));
+  raw.lunate = INT(1, ell(P(0.5, 13, 1), [8, 9, 11], F), rcShell);
+  raw.scaphoid = INT(1, U(3, ell(P(-11.5, 11, 0), [7.5, 8, 8.5], F), ell(P(-17.5, 0, 5), [7.5, 7, 8], F), ell(P(-19, -2, 10.5), [3.5, 4, 3.5], F)), rcShell);
+  raw.triquetrum = U(2, ell(P(13, 5, -1.5), [7, 7, 8], F), ell(P(16, 8, -2), [4.5, 4.5, 5], F));
+  raw.pisiform = ell(P(15, 4, 9.5), [4.5, 5.5, 4.5], F);
+  const fin = {
+    capitate: raw.capitate,
+    hamate: clear(raw.hamate, [raw.capitate]),
+    trapezoid: clear(raw.trapezoid, [raw.capitate]),
+    trapezium: clear(raw.trapezium, [raw.trapezoid]),
+    lunate: clear(raw.lunate, [raw.capitate, raw.hamate]),
+    scaphoid: clear(raw.scaphoid, [raw.capitate, raw.lunate, raw.trapezium, raw.trapezoid]),
+    triquetrum: clear(raw.triquetrum, [raw.lunate, raw.hamate]),
+    pisiform: clear(raw.pisiform, [raw.triquetrum]),
+  };
+  return { raw, fin };
+}
+
+/** Cette méthode permet de construire un métacarpien dans son repère (origine à l'extrémité proximale, y vers le
+ * poignet) : base, diaphyse triangulaire à crête palmaire, tête en came plus large côté palmaire. */
+function metacarpal(F, o) {
+  const L = o.L, hc = F.p(0, -(L - o.hr), 0.3);
+  const base = rbox(F.p(0, -5, 0.5), [o.bw / 2, 5, o.bd / 2], F, 3);
+  const body = shaft({
+    a: F.p(0, -6, 0.5), b: hc, z: F.z,
+    secs: [
+      [0, o.bw * 0.4, o.bd * 0.42, 0, 0, 0, 90],
+      [0.3, o.sw / 2, o.sd / 2, 0, -0.8, 0.12, 90],
+      [0.65, (o.sw / 2) * 0.95, (o.sd / 2) * 0.97, 0, -1, 0.1, 90],
+      [1, o.hwP * 0.75, o.hr * 0.75, 0, 0, 0, 90],
+    ],
+  });
+  const ball = sphere(hc, o.hr);
+  const slab = withBox((p) => {
+    const d = sub(p, hc), u = Math.abs(dot(d, F.x)), v = dot(d, F.z);
+    return u - (o.hwD + (o.hwP - o.hwD) * clamp((v + o.hr) / (2 * o.hr), 0, 1));
+  }, null);
+  const head = INT(1.2, ball, slab);
+  const tubs = [-1, 1].map((s) => sphere(F.p(s * (o.hwD + 0.2), -(L - o.hr) + 3.5, -o.hr * 0.5), 2));
+  const extra = o.extra ? o.extra(F) : [];
+  return { sdf: U(3.5, base, body, head, ...tubs, ...extra), head: ball, pivot: hc };
+}
+/** Cette méthode permet de construire une phalange proximale ou moyenne : base élargie (cupule creusée par la tête
+ * voisine), diaphyse en D à face palmaire plate, tête bicondylienne en poulie. */
+function phalanx(F, o) {
+  const L = o.L, hc = F.p(0, -(L - o.hr), 0.2);
+  const base = ell(F.p(0, -4.3, 0.5), [o.bw / 2, 5.2, o.bd / 2], F);
+  const body = shaft({
+    a: F.p(0, -4.5, 0.4), b: hc, z: F.z,
+    crests: [[90, 35], [55, 12], [125, 12]],
+    secs: [
+      [0, o.bw * 0.4, o.bd * 0.4, 0, 0, 0, 0, [0, 0, 0]],
+      [0.3, (o.sw / 2) * 1.02, o.sd / 2, 0, -0.5, 0, 0, [-o.sd * 0.15, 0.35, 0.35]],
+      [0.65, (o.sw / 2) * 0.95, (o.sd / 2) * 0.96, 0, -0.6, 0, 0, [-o.sd * 0.15, 0.3, 0.3]],
+      [1, (o.hw / 2) * 0.82, o.hr * 0.92, 0, 0, 0, 0, [0, 0, 0]],
+    ],
+  });
+  const w = o.hw / 2, r = o.hr;
+  const head = rev(hc, F.x, [[-w, r * 0.55], [-w + 1.2, r * 0.93], [-w / 2, r], [0, r - 0.7], [w / 2, r], [w - 1.2, r * 0.93], [w, r * 0.55]]);
+  return { sdf: U(3, base, body, head), head, pivot: hc };
+}
+/** Cette méthode permet de construire une phalange distale : base (cupule, tubercule palmaire), diaphyse effilée et
+ * tubérosité unguéale en spatule. */
+function distalPhalanx(F, o) {
+  const L = o.L;
+  const base = ell(F.p(0, -3.5, 0.4), [o.bw / 2, 4, o.bd / 2], F);
+  const palmTub = ell(F.p(0, -3.5, o.bd * 0.42), [o.bw * 0.22, 2.4, 1.4], F);
+  const body = shaft({
+    a: F.p(0, -4, 0.3), b: F.p(0, -(L - 2.6), 0.4), z: F.z,
+    secs: [[0, o.bw * 0.38, o.bd * 0.38, 0, 0], [0.45, o.sw / 2, o.sd / 2, 0, -0.2], [1, o.tw / 2 * 0.6, 1.4, 0, 0.2]],
+  });
+  const tuft = ell(F.p(0, -(L - 2.6), 0.5), [o.tw / 2, 2.6, 1.8], F);
+  const tuftPalm = ell(F.p(0, -(L - 4.5), 1.2), [o.tw / 2 * 0.85, 3.4, 1.3], F);
+  return { sdf: U(1.5, base, palmTub, body, tuft, tuftPalm) };
+}
+
+// Rayons des doigts II à V : origine (base, repère HF), direction du métacarpien, adduction de repos des phalanges,
+// dimensions (mm) : base, diaphyse, tête. Dimensions transverses d'après les planches de Gray et BodyParts3D.
+const RAYS = {
+  2: { o: [-10, -13.5, -1], d: [-0.12, -1, 0.02], add: 5,
+    mc: { L: SRC.mc2, bw: 16, bd: 13, sw: 8.2, sd: 8.5, hr: 7.8, hwP: 7.0, hwD: 5.2 },
+    pp: { L: SRC.pp2, bw: 14.5, bd: 11, sw: 9.5, sd: 6.5, hr: 4.6, hw: 11 },
+    mp: { L: SRC.mp2, bw: 12.5, bd: 9, sw: 8.2, sd: 5.4, hr: 3.9, hw: 9.5 },
+    dp: { L: SRC.dp2, bw: 10, bd: 7, sw: 5.5, sd: 3.8, tw: 7 } },
+  3: { o: [0.8, -16, -1.5], d: [0, -1, 0], add: 0,
+    mc: { L: SRC.mc3, bw: 14, bd: 14, sw: 8.2, sd: 8.3, hr: 8.0, hwP: 7.0, hwD: 5.3 },
+    pp: { L: SRC.pp3, bw: 15, bd: 11.5, sw: 10, sd: 6.8, hr: 4.8, hw: 11.5 },
+    mp: { L: SRC.mp3, bw: 13, bd: 9.5, sw: 8.6, sd: 5.6, hr: 4.1, hw: 10 },
+    dp: { L: SRC.dp3, bw: 10.5, bd: 7.3, sw: 5.8, sd: 4.0, tw: 7.5 } },
+  4: { o: [11, -16, -1], d: [0.1, -1, 0.03], add: -4,
+    mc: { L: SRC.mc4, bw: 11, bd: 12, sw: 7.2, sd: 7.5, hr: 7.0, hwP: 6.0, hwD: 4.6 },
+    pp: { L: SRC.pp4, bw: 14, bd: 10.5, sw: 9.4, sd: 6.4, hr: 4.6, hw: 10.8 },
+    mp: { L: SRC.mp4, bw: 12.5, bd: 9.2, sw: 8.3, sd: 5.4, hr: 3.9, hw: 9.5 },
+    dp: { L: SRC.dp4, bw: 10, bd: 7, sw: 5.5, sd: 3.8, tw: 7.2 } },
+  5: { o: [19.5, -14.5, 0.5], d: [0.22, -1, 0.08], add: -8,
+    mc: { L: SRC.mc5, bw: 12, bd: 11, sw: 7.5, sd: 7.4, hr: 6.7, hwP: 5.8, hwD: 4.4 },
+    pp: { L: SRC.pp5, bw: 12.5, bd: 9.5, sw: 8.3, sd: 5.8, hr: 4.2, hw: 9.5 },
+    mp: { L: SRC.mp5, bw: 11, bd: 8.3, sw: 7.4, sd: 4.9, hr: 3.5, hw: 8.4 },
+    dp: { L: SRC.dp5, bw: 9, bd: 6.5, sw: 5, sd: 3.6, tw: 6.4 } },
+};
+const THUMB = {
+  mc: { L: SRC.mc1, bw: 15, bd: 13, sw: 9.5, sd: 8, hr: 7.5, hwP: 7.5, hwD: 6.0 },
+  pp: { L: SRC.pp1, bw: 16, bd: 11, sw: 10.5, sd: 7, hr: 5.0, hw: 13 },
+  dp: { L: SRC.dp1, bw: 13, bd: 8, sw: 7, sd: 4.5, tw: 10 },
+};
+const CUP = 2; // profondeur de la cupule d'une base de phalange (les bords dépassent vers la tête voisine)
+
+/** Cette méthode permet de placer les os d'un doigt long (métacarpien, trois phalanges) et ses pivots articulaires
+ * lorsqu'on assemble la main. */
+function finger(n, carp, prev) {
+  const r = RAYS[n];
+  const d = norm(HF.v(...r.d));
+  const Fm = frame(HF.p(...r.o), neg(d), HF.z);
+  const nb = { 2: ["trapezoid", "trapezium", "capitate"], 3: ["capitate", "trapezoid"], 4: ["hamate", "capitate"], 5: ["hamate"] }[n];
+  const extra = n === 3 ? (F) => [cone(F.p(-4.5, -3, -4.5), F.p(-5.5, 1.5, -5.5), 2.6, 1.8)] : n === 5 ? (F) => [ell(F.p(5.5, -4, 0), [2.5, 3, 3], F)] : null;
+  const mc = metacarpal(Fm, { ...r.mc, extra });
+  const dph = norm(mv(rotM(HF.z, r.add), d));
+  const o1 = add(mc.pivot, mul(dph, r.mc.hr + GAP - CUP));
+  const Fp = frame(o1, neg(dph), HF.z);
+  const pp = phalanx(Fp, r.pp);
+  const o2 = add(pp.pivot, mul(dph, r.pp.hr + GAP - CUP * 0.6));
+  const Fmid = frame(o2, neg(dph), HF.z);
+  const mp = phalanx(Fmid, r.mp);
+  const o3 = add(mp.pivot, mul(dph, r.mp.hr + GAP - CUP * 0.5));
+  const Fd = frame(o3, neg(dph), HF.z);
+  const dp = distalPhalanx(Fd, r.dp);
+  return {
+    mc: { sdf: clear(mc.sdf, [...nb.map((k) => carp.raw[k]), ...(prev ? [prev] : [])]), raw: mc.sdf, axis: d },
+    pp: { sdf: clear(pp.sdf, [mc.head]), axis: dph },
+    mp: { sdf: clear(mp.sdf, [pp.head]), axis: dph },
+    dp: { sdf: clear(dp.sdf, [mp.head]), axis: dph },
+    piv: { mcp: mc.pivot, pip: pp.pivot, dip: mp.pivot },
+    fr: Fp,
+  };
+}
+/** Cette méthode permet de placer les os du pouce (1er métacarpien sur la selle du trapèze, phalanges proximale et
+ * distale) et ses pivots lorsqu'on assemble la main. */
+function thumb(carp) {
+  const palm = norm(sub(HF.v(0.75, 0, 0.66), mul(dir1, dot(HF.v(0.75, 0, 0.66), dir1))));
+  const o0 = add(P1, mul(dir1, R1 + GAP - CUP));
+  const Fm = frame(o0, neg(dir1), palm);
+  const mc = metacarpal(Fm, THUMB.mc);
+  const o1 = add(mc.pivot, mul(dir1, THUMB.mc.hr + GAP - CUP));
+  const Fp = frame(o1, neg(dir1), palm);
+  const pp = phalanx(Fp, THUMB.pp);
+  const o2 = add(pp.pivot, mul(dir1, THUMB.pp.hr + GAP - CUP * 0.6));
+  const dp = distalPhalanx(frame(o2, neg(dir1), palm), THUMB.dp);
+  return {
+    mc: { sdf: clear(mc.sdf, [carp.raw.trapezium]), axis: dir1 },
+    pp: { sdf: clear(pp.sdf, [mc.head]), axis: dir1 },
+    dp: { sdf: clear(dp.sdf, [pp.head]), axis: dir1 },
+    piv: { mcp: mc.pivot, ip: pp.pivot },
+    fr: Fp,
+  };
+}
+
+const LABELS = {
+  humerus: "Humérus", ulna: "Ulna (cubitus)", radius: "Radius",
+  scaphoid: "Scaphoïde", lunate: "Lunatum (semi-lunaire)", triquetrum: "Triquétrum (pyramidal)", pisiform: "Pisiforme",
+  trapezium: "Trapèze", trapezoid: "Trapézoïde", capitate: "Capitatum (grand os)", hamate: "Hamatum (os crochu)",
+  mc1: "1er métacarpien", mc2: "2e métacarpien", mc3: "3e métacarpien", mc4: "4e métacarpien", mc5: "5e métacarpien",
+  pp1: "Phalange proximale du pouce", dp1: "Phalange distale du pouce",
+  pp2: "Phalange proximale de l'index", mp2: "Phalange moyenne de l'index", dp2: "Phalange distale de l'index",
+  pp3: "Phalange proximale du majeur", mp3: "Phalange moyenne du majeur", dp3: "Phalange distale du majeur",
+  pp4: "Phalange proximale de l'annulaire", mp4: "Phalange moyenne de l'annulaire", dp4: "Phalange distale de l'annulaire",
+  pp5: "Phalange proximale de l'auriculaire", mp5: "Phalange moyenne de l'auriculaire", dp5: "Phalange distale de l'auriculaire",
+};
+
+let RIG = null;
+/** Cette méthode permet de décrire tous les os (champ de distance, pas de maillage, axe de mesure) et les pivots des
+ * articulations, une seule fois, lorsqu'on construit ou qu'on pose le bras. */
+function rig() {
+  if (RIG) return RIG;
+  const carp = carpals();
+  const radH = radialHead();
+  const hum = humerus();
+  const defs = [
+    { id: "humerus", sdf: hum, h: 1.3, axis: [0, -1, 0] },
+    { id: "ulna", sdf: ulna(radH, hum), h: 0.85, axis: neg(FA.y) },
+    { id: "radius", sdf: radius(hum), h: 1.0, axis: neg(FA.y) },
+  ];
+  for (const k of Object.keys(carp.fin)) defs.push({ id: k, sdf: carp.fin[k], h: 0.55, axis: neg(HF.y) });
+  const th = thumb(carp);
+  defs.push({ id: "mc1", sdf: th.mc.sdf, h: 0.65, axis: th.mc.axis }, { id: "pp1", sdf: th.pp.sdf, h: 0.6, axis: dir1 }, { id: "dp1", sdf: th.dp.sdf, h: 0.5, axis: dir1 });
+  const fingers = {};
+  for (const n of [2, 3, 4, 5]) {
+    const f = (fingers[n] = finger(n, carp, fingers[n - 1] && fingers[n - 1].mc.raw));
+    defs.push({ id: "mc" + n, sdf: f.mc.sdf, h: 0.65, axis: f.mc.axis }, { id: "pp" + n, sdf: f.pp.sdf, h: 0.6, axis: f.pp.axis }, { id: "mp" + n, sdf: f.mp.sdf, h: 0.55, axis: f.mp.axis }, { id: "dp" + n, sdf: f.dp.sdf, h: 0.5, axis: f.dp.axis });
+  }
+  for (const d of defs) { d.label = LABELS[d.id]; d.src = SRC[d.id] || null; }
+  RIG = { defs, thumb: th, fingers };
+  return RIG;
+}
+
+/** Cette méthode permet de mailler tous les os du bras en position anatomique lorsqu'on ouvre la page ou qu'on exporte ;
+ * chaque os porte sa longueur mesurée le long de son axe. */
+function buildArm(onBone) {
+  const out = [];
+  for (const d of rig().defs) {
+    const m = polygonize(d.sdf, d.sdf.box, d.h);
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < m.pos.length; i += 3) {
+      const s = m.pos[i] * d.axis[0] + m.pos[i + 1] * d.axis[1] + m.pos[i + 2] * d.axis[2];
+      if (s < lo) lo = s;
+      if (s > hi) hi = s;
+    }
+    const b = { id: d.id, label: d.label, src: d.src, length: hi - lo, ...m };
+    out.push(b);
+    if (onBone) onBone(b);
+  }
+  return out;
+}
+
+// ---- Articulations pilotables
+const PARAMS = [
+  { k: "coude", g: "Coude", l: "Flexion", min: 0, max: 145, v: 0 },
+  { k: "prono", g: "Avant-bras", l: "Supination (−) / pronation (+)", min: -80, max: 80, v: -80 },
+  { k: "pFlex", g: "Poignet", l: "Extension (−) / flexion (+)", min: -70, max: 80, v: 0 },
+  { k: "pInc", g: "Poignet", l: "Inclinaison radiale (−) / ulnaire (+)", min: -20, max: 35, v: 0 },
+  { k: "opp", g: "Pouce", l: "Opposition (%)", min: 0, max: 100, v: 0 },
+  { k: "cmcAbd", g: "Pouce", l: "Trapézo-métacarpienne : abduction palmaire", min: -10, max: 50, v: 0 },
+  { k: "cmcFlex", g: "Pouce", l: "Trapézo-métacarpienne : flexion", min: -20, max: 40, v: 0 },
+  { k: "mcp1", g: "Pouce", l: "Métacarpo-phalangienne", min: -10, max: 60, v: 0 },
+  { k: "ip1", g: "Pouce", l: "Interphalangienne", min: -15, max: 80, v: 0 },
+];
+const FNAMES = { 2: "Index", 3: "Majeur", 4: "Annulaire", 5: "Auriculaire" };
+for (const n of [2, 3, 4, 5]) {
+  PARAMS.push(
+    { k: "mcp" + n, g: FNAMES[n], l: "Métacarpo-phalangienne (MCP)", min: -20, max: 90, v: 0 },
+    { k: "ecart" + n, g: FNAMES[n], l: "Écartement (abduction)", min: -15, max: 20, v: 0 },
+    { k: "ipp" + n, g: FNAMES[n], l: "Interphalangienne proximale (IPP)", min: 0, max: 110, v: 0 },
+    { k: "ipd" + n, g: FNAMES[n], l: "Interphalangienne distale (IPD)", min: 0, max: 80, v: 0 },
+  );
+}
+const defaults = () => Object.fromEntries(PARAMS.map((p) => [p.k, p.v]));
+const fingersPose = (mcp, ipp, ipd) => Object.fromEntries([2, 3, 4, 5].flatMap((n, i) => [["mcp" + n, mcp[i]], ["ipp" + n, ipp[i]], ["ipd" + n, ipd[i]]]));
+const PRESETS = {
+  repos: { label: "Repos anatomique", v: {} },
+  pronation: { label: "Pronation", v: { prono: 80 } },
+  poing: { label: "Poing fermé", v: { pFlex: -10, opp: 25, cmcAbd: 25, cmcFlex: 5, mcp1: 50, ip1: 60, ...fingersPose([85, 88, 90, 92], [100, 102, 100, 95], [65, 70, 70, 65]) } },
+  manche: { label: "Prise d'un manche", v: { coude: 30, prono: 0, pFlex: -15, pInc: 10, opp: 50, cmcAbd: 20, mcp1: 15, ip1: 15, ...fingersPose([50, 55, 60, 65], [65, 70, 72, 75], [30, 35, 35, 35]) } },
+};
+
+/** Cette méthode permet de calculer la transformation de chaque os pour un jeu de valeurs d'articulations (degrés),
+ * en descendant la chaîne coude → avant-bras → poignet → doigts. */
+function poseTransforms(vals) {
+  const P = { ...defaults(), ...vals };
+  const R = rig();
+  const T = { humerus: IDT };
+  const fore = about(E, neg(eAx), P.coude);
+  T.ulna = fore;
+  const rad = comp(fore, about(capC, neg(psAx), P.prono + 80));
+  T.radius = rad;
+  const hand = comp(rad, comp(about(W, HF.z, P.pInc), about(W, neg(HF.x), P.pFlex)));
+  for (const k of ["scaphoid", "lunate", "triquetrum", "pisiform", "trapezium", "trapezoid", "capitate", "hamate"]) T[k] = hand;
+  // Pouce : l'opposition combine abduction palmaire, flexion et rotation axiale (pronation) du 1er métacarpien
+  const th = R.thumb;
+  const abdAx = norm(cross(dir1, HF.z)), flxAx = norm(cross(dir1, HF.x));
+  const o = P.opp / 100;
+  const cmc = comp(about(P1, abdAx, P.cmcAbd + 40 * o), comp(about(P1, flxAx, P.cmcFlex + 25 * o), about(P1, dir1, -45 * o)));
+  T.mc1 = comp(hand, cmc);
+  const tAx = neg(th.fr.x);
+  T.pp1 = comp(T.mc1, about(th.piv.mcp, tAx, P.mcp1));
+  T.dp1 = comp(T.pp1, about(th.piv.ip, tAx, P.ip1));
+  for (const n of [2, 3, 4, 5]) {
+    const f = R.fingers[n];
+    T["mc" + n] = hand;
+    const fl = neg(f.fr.x), side = n === 2 || n === 3 ? -1 : 1;
+    const mcp = comp(hand, comp(about(f.piv.mcp, f.fr.z, side * P["ecart" + n]), about(f.piv.mcp, fl, P["mcp" + n])));
+    T["pp" + n] = mcp;
+    T["mp" + n] = comp(mcp, about(f.piv.pip, fl, P["ipp" + n]));
+    T["dp" + n] = comp(T["mp" + n], about(f.piv.dip, fl, P["ipd" + n]));
+  }
+  return T;
+}
+// </modele>
+
+// ---- Affichage Three.js
+const busy = document.getElementById("busy");
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x16181d);
+const camera = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 5000);
+camera.position.set(-150, -260, 1100);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(-20, -290, 20);
+controls.update();
+scene.add(new THREE.HemisphereLight(0xdde4ff, 0x2a2520, 0.45));
+const key = new THREE.DirectionalLight(0xfff4e6, 2.2); // lumière rasante, côté latéral
+key.position.set(-900, 250, 350);
+scene.add(key);
+const fill = new THREE.DirectionalLight(0xb8c8ff, 0.35);
+fill.position.set(700, -200, 500);
+scene.add(fill);
+
+const root = new THREE.Group();
+root.name = "bras-squelette";
+scene.add(root);
+const material = new THREE.MeshStandardMaterial({ color: 0xe4dac4, roughness: 0.88, metalness: 0 });
+const meshes = [];
+const values = defaults();
+
+/** Cette méthode permet d'appliquer les valeurs courantes des curseurs aux matrices des os lorsqu'un curseur bouge. */
+function applyPose() {
+  const T = poseTransforms(values);
+  for (const m of meshes) {
+    const t = T[m.name], M = t.M;
+    m.matrix.set(M[0], M[1], M[2], t.t[0], M[3], M[4], M[5], t.t[1], M[6], M[7], M[8], t.t[2], 0, 0, 0, 1);
+    m.matrixWorldNeedsUpdate = true;
+  }
+}
+
+/** Cette méthode permet de construire les curseurs (groupés par articulation) et les boutons de préréglage lorsque la
+ * page s'ouvre. */
+function buildUi() {
+  const pre = document.getElementById("presets");
+  for (const [k, p] of Object.entries(PRESETS)) {
+    const b = document.createElement("button");
+    b.textContent = p.label;
+    b.dataset.preset = k;
+    b.onclick = () => setPreset(k);
+    pre.appendChild(b);
+  }
+  const box = document.getElementById("sliders");
+  const groups = {};
+  for (const p of PARAMS) {
+    if (!groups[p.g]) {
+      const d = document.createElement("details");
+      d.open = ["Coude", "Avant-bras", "Poignet"].includes(p.g);
+      d.innerHTML = `<summary>${p.g}</summary>`;
+      box.appendChild(d);
+      groups[p.g] = d;
+    }
+    const lab = document.createElement("label");
+    lab.innerHTML = `<span>${p.l}<b id="v-${p.k}">${p.v}°</b></span>`;
+    const inp = document.createElement("input");
+    Object.assign(inp, { type: "range", min: p.min, max: p.max, step: 1, value: p.v, id: "s-" + p.k });
+    inp.oninput = () => { values[p.k] = +inp.value; document.getElementById("v-" + p.k).textContent = inp.value + (p.k === "opp" ? " %" : "°"); applyPose(); };
+    lab.appendChild(inp);
+    groups[p.g].appendChild(lab);
+  }
+}
+/** Cette méthode permet de poser un préréglage (repos, pronation, poing, manche) et de recaler les curseurs. */
+function setPreset(k) {
+  Object.assign(values, defaults(), PRESETS[k].v);
+  for (const p of PARAMS) {
+    document.getElementById("s-" + p.k).value = values[p.k];
+    document.getElementById("v-" + p.k).textContent = values[p.k] + (p.k === "opp" ? " %" : "°");
+  }
+  applyPose();
+}
+
+const tip = document.getElementById("tip");
+const ray = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+let hovered = null;
+renderer.domElement.addEventListener("pointermove", (ev) => {
+  mouse.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(meshes, false)[0];
+  if (hovered && (!hit || hit.object !== hovered)) { hovered.material = material; hovered = null; }
+  if (!hit) { tip.style.display = "none"; return; }
+  if (hit.object !== hovered) {
+    hovered = hit.object;
+    hovered.material = hoverMat;
+  }
+  const u = hovered.userData;
+  tip.textContent = `${u.label} : ${u.length.toFixed(1)} mm` + (u.src ? ` (source ${u.src} mm)` : "");
+  tip.style.display = "block";
+  tip.style.left = ev.clientX + 14 + "px";
+  tip.style.top = ev.clientY + 10 + "px";
+});
+const hoverMat = material.clone();
+hoverMat.color.set(0xf2b46b);
+
+document.getElementById("export").onclick = () => {
+  root.scale.setScalar(0.001); // glTF en mètres
+  root.updateMatrixWorld(true);
+  new GLTFExporter().parse(root, (glb) => {
+    root.scale.setScalar(1);
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([glb], { type: "model/gltf-binary" }));
+    a.download = "bras-squelette.glb";
+    a.click();
+  }, (err) => { root.scale.setScalar(1); console.error(err); }, { binary: true });
+};
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+window.bras = { ready: false, values, setPreset, meshes };
+requestAnimationFrame(() => setTimeout(() => {
+  const t0 = performance.now();
+  buildArm((b) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(b.pos, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(b.nor, 3));
+    g.setIndex(new THREE.BufferAttribute(b.idx, 1));
+    const m = new THREE.Mesh(g, material);
+    m.name = b.id;
+    m.userData = { label: b.label, length: b.length, src: b.src };
+    m.matrixAutoUpdate = false;
+    root.add(m);
+    meshes.push(m);
+  });
+  buildUi();
+  applyPose();
+  const long = meshes.filter((m) => ["humerus", "ulna", "radius"].includes(m.name)).length;
+  document.getElementById("count").textContent = `${meshes.length} os (${long} longs + ${meshes.length - long} de la main), calculés en ${((performance.now() - t0) / 1000).toFixed(1)} s.`;
+  busy.remove();
+  Object.assign(window.bras, { ready: true, bones: meshes.length, longBones: long, handBones: meshes.length - long });
+  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+}, 0));
+</script>
+</body>
+</html>

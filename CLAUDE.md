@@ -38,6 +38,7 @@ toujours avec lui.
 | Plan de la carte sans Studio (généré : `lune run tools/house-map`) | `docs/plan/plan.svg`, `docs/plan/maison-3d.html` |
 | Captures de la carte dans Studio, versionnées (procédure de reprise) | `docs/captures/README.md` |
 | Modèles 3D (`assets/rbx`), production par l'IA de Studio, export `.rbxm` | `docs/assets.md` |
+| Référence anatomique du bras squelettique (forme des bras et mains de la Mort), sources et écarts | `docs/reference/bras-squelette.html`, `docs/reference/bras/sources.md` |
 
 ## Rojo et Studio
 - Mapping : `src/shared` → `ReplicatedStorage/Shared`, `src/server` → `ServerScriptService/Server`,
