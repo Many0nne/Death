@@ -285,8 +285,9 @@ Le sculpt périmé (base changée) fait aussi échouer la chaîne.
 qui se croisaient dans un pli serré (2 006 pixels, 0,19 % : 553 une fois les traits additionnés puis lissés et les faces
 retournées ramenées), le reste des plis de l'ourlet couchés au sol, où un rayon long touche l'autre couche du pli
 (232 avec des rayons courts). Rayons courts par défaut (`cage` du manifeste : extrusion 0,05, portée 0,1) ; la cuisson
-est refusée au-delà de 0,2 % de pixels très inclinés (`spikesMax` par pièce : 2 % pour `Hands`, dont les griffes
-gardées vives demandent de grandes corrections voulues ; pièces dures de la faux, #89 : 0,8 % pour `Blade`, piqûres
+est refusée au-delà de 0,2 % de pixels très inclinés (`spikesMax` par pièce : 3,5 % pour `Hands`, dont les griffes
+gardées vives demandent de grandes corrections voulues et dont l'ongle enchâssé de #115 a des faces cachées dans la
+peau : 63 % de ses pixels très inclinés, mesuré face par face, environ 1 % hors faces cachées ; pièces dures de la faux, #89 : 0,8 % pour `Blade`, piqûres
 profondes et parois des ébréchures, 1,5 % pour `Shaft`, moignons de branches à 8 facettes, 6 % pour `ScytheHead`,
 rivets à 8 facettes, colliers et sertissures que la carte arrondit ; vérifiés au rendu texturé). Garder vives au
 sculpt les arêtes anguleuses aggravait la mesure (lame 0,48 → 0,67 %, douille 4,2 → 5,4 %) : la pièce jouable est
@@ -393,6 +394,53 @@ deux modèles sous les mêmes caméras : `docs/mort/v109/iter2/` (nouveau) et `d
 l'itération 1 (`docs/mort/v109/apres/viewmodel-repos.jpg`) : `viewmodel-repos` (l'avant-bras droit dépasse de la
 manche d'ombre : accepté jusqu'à #111). Rendus Blender : `docs/renders/death/v109/iter2/` (avant : `apres/`, plus
 `grip_fingers`, la prise vue du côté des doigts, cadrée sur le repère fixe de la poignée).
+
+### Mains squelettiques : les os d'abord, la peau tendue dessus (#115)
+
+Retour sur #109 : « quelqu'un de maigre avec une couleur bizarre », pas une main squelettique. Depuis #115, la forme part
+des **os** : la peau MakeHuman (même topologie, mêmes poids, mêmes os du rig) est tendue en coque mince sur un
+squelette de la main et de l'avant-bras.
+
+**Référence anatomique** : les 29 os de la main et de l'avant-bras droits de **BodyParts3D** (© The Database Center
+for Life Science, licence **CC BY-SA 2.1 Japon**), par le miroir
+[Kevin-Mattheus-Moerman/BodyParts3D](https://github.com/Kevin-Mattheus-Moerman/BodyParts3D), commit `2c83c69`.
+**Référence de forme et de proportions seulement : aucun maillage de BodyParts3D n'est livré dans le jeu** (licence à
+partage à l'identique). `python -I tools/blender/fetch_bodyparts3d.py` les télécharge dans `tools/blender/.ref/`
+(ignoré par git) ; `tools/blender/measure_bone_ref.py` en tire `tools/blender/death/bone_profiles.json` : longueur et
+sections de chaque os long à 11 stations (coupes par un plan), ellipsoïdes des huit os du carpe, sections du radius
+et du cubitus depuis le poignet (styloïdes comprises), en millimètres de la main de référence. Aucune source CC0 de
+squelette de main utilisable n'a été trouvée (Z-Anatomy est aussi en CC BY-SA).
+
+**Os de la Mort** (`tools/blender/death/skeleton.py`) : chaque os est une chaîne d'ellipsoïdes (un tous les
+0,006 stud, recouvrement de 2,6 écarts) aux sections de la table, posée sur les articulations MakeHuman allongées en
+spectre (métacarpiens, trois phalanges, phalange distale sur 86 % de son articulation, la pulpe au-delà) ; carpe et
+bout de l'avant-bras passés par une transformation affine ajustée sur le poignet et les métacarpiens (écart maximal
+0,047 stud), carpe grossi de 30 % (ligaments) ; radius et cubitus partent du **centre** du poignet (l'articulation
+MakeHuman du poignet est sur la peau du dos : le bout des deux os laissait un vide sous le carpe), à l'échelle de la
+paume sur 60 mm puis étirés jusqu'au coude ; tendons extenseurs tendus de la tête des métacarpiens au dos du carpe.
+Os 15 % plus grêles que la référence mise à l'échelle de la paume (`BONE_GIRTH`), avant-bras 20 % (`FOREARM_GIRTH`).
+Champ de distance aux os (fondu de 0,0028 stud entre os voisins) calculé avec numpy.
+
+**Peau tendue** (`skeleton.shrink`) : chaque sommet est rabattu sur les os jusqu'à l'épaisseur de peau de sa zone
+(`SKIN` : dos 0,0022, doigts côté paume 0,0035, paume 0,0045, avant-bras 0,003 stud) plus une part de la chair
+d'origine (`FLESH_KEEP` : dos 0, doigts 8 %, bout des doigts 30 % pour porter le lit de l'ongle, paume 14 %, éminence
+du pouce 12 %, avant-bras de 22 % au poignet à 30 % vers le coude, caché dans la manche), en 7 passes dont le
+déplacement est lissé sur les voisins (la peau reste tendue d'un os à l'autre : espaces entre les métacarpiens
+creusés), puis les faces retournées sont détendues. Dans la pose du modèle, la peau du dos et des côtés qui
+s'enfonce dans les os posés (têtes des métacarpiens et des phalanges aux articulations pliées) est repoussée à
+0,0016 stud (`skeleton.push_out`) ; côté paume, la chair du pli se tasse (repoussée, elle entrait dans le cuir).
+Ongles (`hand.claw_rings`) : plaque de corne posée dans son lit sur le dessus de la phalange distale, calculée dans le
+repère de l'os distal (racine à 36 % de la phalange, glissée sous un repli de peau, bords sous la peau), qui dépasse
+le bout du doigt et se prolonge en griffe recourbée vers la paume, épaissie, bout émoussé ou cassé ; plaque large de
+0,022 stud au moins (plus étroite, elle se lisait comme une aiguille) ; repli de la racine, replis latéraux et lit
+creusé dans la peau (`hand.nail_folds`, lissés sur les voisins). Prise : le pouce se referme par-dessus les doigts,
+coussinet sur le dos de la phalange distale de l'index là où elle ressort en crochet (pli distal de l'index porté à
+48°, du majeur ramené à 22° pour rester sous 220° d'enroulement) ; `checks.thumb_errors` et le test du manifeste
+contrôlent qu'aucun point du pouce proche d'un doigt n'est sous ce doigt ou entre deux doigts, et qu'il se pose sur le
+dos de l'index ou du majeur.
+
+Planches (`tools/blender/render_hands.py --ref tools/blender/.ref/bodyparts3d` rend aussi les os de la Mort et la
+référence posée comme la main, sous les mêmes caméras ; vues filaires `wire_*` pour #110) : `docs/renders/death/v115/`.
 
 ## Sculpt à la brosse (#89)
 

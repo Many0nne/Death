@@ -14,3 +14,6 @@ __pycache__/
 
 # Worktrees des tâches parallèles (un dossier par branche, briefs et état d'exécution)
 /worktrees/
+
+# référence anatomique BodyParts3D (CC BY-SA, jamais livrée) : python -I tools/blender/fetch_bodyparts3d.py
+tools/blender/.ref/

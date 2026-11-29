@@ -392,6 +392,23 @@ return function(T, Loader)
 			T.expect(checks.grip_sink_max <= 0.01, string.format("doigt enfoncé : %.4f stud", checks.grip_sink_max))
 		end)
 
+		T.it("le pouce se referme par-dessus l'index ou le majeur, jamais entre deux doigts (#115)", function()
+			-- mesuré sur les os par hand.thumb_crossing : chaque point du pouce proche d'un doigt est du côté dos de
+			-- ce doigt (cosinus >= -0,3) et plus loin de l'axe du manche ; la phalange distale touche le dos de
+			-- l'index ou du majeur
+			local crossing = measured.checks.grip_pose.thumb_crossing
+			T.expect(crossing ~= nil, "croisement du pouce non mesuré")
+			local onTop = false
+			for _, c in crossing do
+				T.expect(c.over and c.dorsal >= -0.3, string.format("pouce sous %s (dos %.2f)", c.finger, c.dorsal))
+				local finger = string.sub(c.finger, 1, -2)
+				if (finger == "Index" or finger == "Middle") and c.dorsal > 0 then
+					onTop = true
+				end
+			end
+			T.expect(onTop, "le pouce ne se pose pas sur le dos de l'index ou du majeur")
+		end)
+
 		T.it("chaque pièce cuite a toutes ses images dans sa SurfaceAppearance", function()
 			for name, part in manifest.parts do
 				local bake = part.bake

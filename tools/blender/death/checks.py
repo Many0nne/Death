@@ -25,6 +25,28 @@ DOOR_CLEARANCE = 7.9
 TRAIL_LIMIT = 2.7
 # Roblox lit au plus 4 os par sommet
 MAX_INFLUENCES = 4
+# pouce sur le manche (#115) : près d'un doigt, il en est du côté dos (cosinus minimal entre l'écart pouce -> doigt et
+# le dos du doigt) et plus loin de l'axe du manche (par-dessus), jamais dessous ni entre deux doigts
+THUMB_DORSAL_MIN = -0.3
+# épaisseur minimale de peau sur les os, main canonique (stud) : en deçà, un os perce la peau
+SHELL_MIN = 0.0005
+
+
+def thumb_errors(grip_report):
+    """Cette méthode permet de vérifier que le pouce se referme par-dessus l'index ou le majeur : sa phalange distale
+    est du côté dos de l'un d'eux, et aucun point du pouce proche d'un doigt n'est sous ce doigt ou entre deux doigts
+    (mesures de hand.thumb_crossing, sur les os) ; renvoie les erreurs."""
+    crossing = grip_report.get("thumb_crossing")
+    if crossing is None:
+        return ["prise : mesure du pouce absente (hand.thumb_crossing)"]
+    errors = []
+    under = [c for c in crossing if not c["over"] or c["dorsal"] < THUMB_DORSAL_MIN]
+    if under:
+        errors.append(f"pouce sous un doigt ou entre deux doigts : {under}")
+    on_top = [c for c in crossing if c["finger"][:-1] in ("Index", "Middle") and c["dorsal"] > 0 and c["over"]]
+    if not on_top:
+        errors.append("pouce qui ne se referme pas par-dessus l'index ou le majeur (côté dos)")
+    return errors
 
 
 def grip_contact():
@@ -138,7 +160,12 @@ def run():
         wrap = hand.GRIP_REPORT.get(d, {}).get("wrap", 0.0)
         if wrap > hand.GRIP_WRAP_MAX:
             errors.append(f"{d} enroulé de {wrap}° autour du manche (> {hand.GRIP_WRAP_MAX}°)")
+    errors += thumb_errors(hand.GRIP_REPORT)
     report["claws"] = dict(anatomy.CLAW_REPORT)
+    report["hands_shell"] = dict(anatomy.SHELL)
+    for side, sh in anatomy.SHELL.items():
+        if sh["min"] < SHELL_MIN:
+            errors.append(f"os qui perce la peau de la main {side} : peau de {sh['min']} stud sur l'os (< {SHELL_MIN})")
     report["hands_flipped"] = dict(anatomy.FLIPPED)
     if any(anatomy.FLIPPED.values()):
         errors.append(f"faces des mains retournées par l'adaptation ou la pose : {anatomy.FLIPPED}")

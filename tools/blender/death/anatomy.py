@@ -8,6 +8,7 @@ radius et cubitus, doigts de spectre très longs, griffes qui prolongent l'ongle
 """
 
 import math
+import os
 import random
 
 from mathutils import Matrix, Vector
@@ -17,7 +18,7 @@ from lib import mesh, organic
 from lib.mesh import Builder, interp, material, smoothstep
 
 from . import hand as handlib
-from . import posture, scythe
+from . import posture, scythe, skeleton
 
 FINGERS = handlib.FINGERS
 # chair grise et sale (couleur de la version jouable ; la texture cuite porte le détail)
@@ -36,6 +37,11 @@ CLAWS = []
 CLAW_REPORT = {}
 # faces retournées par l'adaptation et par la pose, par côté (contrôlé par checks.py : aucune)
 FLIPPED = {}
+# peau tendue sur les os, par côté : chair entre la peau et l'os avant et après (centiles 10, 50, 90, stud), extrêmes
+SHELL = {}
+# épaisseur de peau minimale sur les os dans la pose du modèle (stud) : la peau qui s'y enfonce aux articulations
+# pliées par le skinning linéaire est repoussée
+POSE_SKIN = 0.0016
 # repères des mains dans la pose de cuisson, pour les traits : {côté: (poignet, rotation de la main, jointures de
 # base, arbre de recherche de la peau)}
 FRAMES = {}
@@ -70,11 +76,35 @@ def left_rotation(wr, el):
     return Matrix((y.cross(z), y, z)).transposed()
 
 
-def hand_mesh(h, name, prefix):
-    """Cette méthode permet de créer l'objet Blender d'une main posée, avec ses groupes d'os (préfixe du côté)."""
+def debug_bones(h, name, geometry, rgb):
+    """Cette méthode permet de créer, caché au rendu, un objet d'os posés (squelette de la Mort, ou référence
+    anatomique posée comme la main) lorsqu'on prépare une planche de comparaison (variable d'environnement
+    DTH_HAND_DEBUG, jamais dans la chaîne d'export)."""
     import bpy
 
-    verts = h.posed()
+    verts, faces, owner = geometry
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    for poly in me.polygons:
+        poly.use_smooth = True
+    ob = mesh.link(bpy.data.objects.new(name, me))
+    ob.data.materials.append(material(name, rgb, 0.0, 0.6))
+    prefix = _side_prefix(h.side)
+    groups = {}
+    for i, bone in enumerate(owner):  # os du rig de chaque sommet : l'objet suit la pose des rendus (main ouverte)
+        if bone not in groups:
+            groups[bone] = ob.vertex_groups.new(name=prefix + bone)
+        groups[bone].add([i], 1.0, "REPLACE")
+    ob.hide_render = True
+    return ob
+
+
+def hand_mesh(h, name, prefix, verts):
+    """Cette méthode permet de créer l'objet Blender d'une main posée (sommets `verts`), avec ses groupes d'os
+    (préfixe du côté)."""
+    import bpy
+
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], h.faces)
     me.update()
@@ -181,6 +211,7 @@ def build_hands():
     JOINTS.clear()
     FRAMES.clear()
     FLIPPED.clear()
+    SHELL.clear()
     flesh = material("Flesh", FLESH_RGB, 0.0, 0.7)
     for side in (1, -1):
         p = _side_prefix(side)
@@ -194,13 +225,21 @@ def build_hands():
             rot = left_rotation(wr, el)
             local = handlib.relaxed_pose(h, wr, rot, el - wr)
         h.fk(wr, rot, el - wr, local)
-        ob, verts = hand_mesh(h, f"Hands{'R' if side > 0 else 'L'}", p)
+        if os.environ.get("DTH_HAND_DEBUG"):
+            sfx = "R" if side > 0 else "L"
+            debug_bones(h, f"DebugBones{sfx}", skeleton.debug_mesh(h.skeleton, h), (0.78, 0.74, 0.64))
+            if os.environ.get("DTH_HAND_REF"):
+                debug_bones(h, f"DebugRef{sfx}", skeleton.reference_mesh(h.skeleton, h, os.environ["DTH_HAND_REF"]),
+                            (0.86, 0.82, 0.7))
+        # skinning linéaire, puis la peau qui s'enfonce dans les os aux articulations pliées est repoussée dehors
+        verts, pushed, push_max = skeleton.push_out(h.skeleton, h, h.posed(), h.faces, POSE_SKIN)
+        ob, verts = hand_mesh(h, f"Hands{'R' if side > 0 else 'L'}", p, verts)
+        SHELL[p[:-1]] = dict(h.shell_report, pose_pushed=pushed, pose_push_max=push_max)
         FLIPPED[p + "reshape"] = h.reshape_flips
         FLIPPED[p + "pose"] = h.flipped_faces(verts)
         organic.set_zone(ob, 0)
         ob.data.materials.append(flesh)
         parts.append(ob)
-        bvh = BVHTree.FromPolygons(verts, h.faces)
         bones += [(p + "UpperArm", sh, el, "Spine"), (p + "Forearm", el, wr, p + "UpperArm"),
                   (p + "Hand", wr, h.joint_world("Hand", "tail"), p + "Forearm")]
         for d in handlib.DIGITS:
@@ -217,8 +256,13 @@ def build_hands():
                     if d == "Thumb" and k == 0:
                         continue
                     GRIP_PATHS.append((p + name, _phalanx_paths(h, [name]), touch))
-            # griffe : ongle corné qui couvre le bout du doigt et le prolonge ; elle suit la dernière phalange
-            rings, tip, fd, up, info = handlib.claw_rings(h, bvh, d)
+            # ongle enchâssé dans son lit, calculé sur la peau canonique dans le repère de l'os distal, puis posé avec
+            # cet os sans déformation
+            rings, tip, fd, up, info = handlib.claw_rings(h, h.bvh, d)
+            dist = f"{d}3"
+            rings = [[h.world_point(q, {dist: 1.0}) for q in ring] for ring in rings]
+            tip = h.world_point(tip, {dist: 1.0})
+            fd, up = h.pose_q[dist] @ fd, h.pose_q[dist] @ up
             cb = Builder(f"Claw{p}{d}")
             cb.grid(rings, cap_start=True, cap_end=True)
             claw = cb.finish(flesh)
@@ -228,7 +272,7 @@ def build_hands():
             claw_creases(claw, len(rings))
             claw_coords(claw, rings, info["t"])
             CLAW_REPORT[p + d] = {"free": round(info["free"], 3), "width": round(info["width"], 4),
-                                  "height": round(info["height"], 4),
+                                  "height": round(info["height"], 4), "root": round(info["root"], 2),
                                   "distal": round((h.joint_world(f"{d}3", "tail") - h.joint_world(f"{d}3")).length, 3)}
             claws[d] = (claw, tip, fd, up, info)
             parts.append(claw)
