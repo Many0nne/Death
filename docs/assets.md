@@ -9,7 +9,7 @@ Studio : une modification non réexportée est perdue. La CI fait un checkout LF
 
 | Modèle | Fichier | Utilisé par |
 |---|---|---|
-| La Mort (#73, #76, #81, #89) | `assets/rbx/Characters/Death.rbxm` | `Server.DeathBody` : le joueur Mort le revêt, il retrouve son avatar ensuite ; `Client.CloakAnimator` anime le voile |
+| La Mort (#73, #76, #81, #89, #109) | `assets/rbx/Characters/Death.rbxm` | `Server.DeathBody` : le joueur Mort le revêt, il retrouve son avatar ensuite ; `Client.CloakAnimator` anime le voile |
 
 **La Mort** (#81, après #76 jugé « trop simpliste, un assemblage de formes basiques » ; outillage #79 ; deuxième passe
 sculptée #89) : un spectre décharné de l'archétype « détraqueur » (l'archétype, pas un personnage existant), très
@@ -319,9 +319,9 @@ l'avant-bras droit à partir de 45 % de sa longueur (comme avant, le reste est d
 3. proportions de spectre : avant-bras allongé à 1,34 stud, phalanges allongées de 1,7 à 2 fois (pouce de 1,2 à 1,6) ;
 4. chair desséchée : phalanges creusées au milieu, jointures renflées (la base du doigt plus grosse), pulpe sèche et
    bout effilé ; métacarpiens et tendons en crêtes sur le dos de la main, jointures de base saillantes, paume creusée
-   (champ lissé sur les voisins : un relief brusque fait des marches d'ombrage) ; avant-bras amaigri, sillon entre le
-   radius (côté pouce) et le cubitus (côté auriculaire), arête du cubitus, styloïde au poignet, poignet resserré, plus
-   large vers le coude ;
+   (champ lissé sur les voisins : un relief brusque fait des marches d'ombrage) ; avant-bras amaigri (chaque anneau
+   recentré sur l'os et ramené au rayon de `FOREARM_RADIUS`, fenêtre glissante le long de l'os), sillon entre le
+   radius (côté pouce) et le cubitus (côté auriculaire), arête du cubitus, styloïde au poignet, carpe resserré ;
 5. pose par skinning linéaire (os tournés autour de leur tête ; pronation portée par l'avant-bras, pas de torsion au
    poignet) : main droite posée par un solveur (paume contre le cuir, puis chaque phalange plie jusqu'à le toucher,
    elle et les suivantes ; pouce qui fait le tour dans l'autre sens), main gauche détendue, doigts mi-pliés,
@@ -337,15 +337,29 @@ gardent leurs noms (`L_/R_Forearm`, `_Hand`, `_Index1` à `_Pinky3`, `_Thumb1` �
 de la forme posée : le poids fin et les poses de test viennent avec #110.
 
 Mesures (#109, `blender -b`, main canonique droite, studs) : paume (poignet → jointure du majeur) 0,40, large de
-0,29 aux jointures (0,12 d'épaisseur) ; poignet 0,15 × 0,10, avant-bras 0,16 de large à 0,4 du poignet (1,34 du coude
-au poignet, 0,74 visible hors de la manche) ; doigts (trois phalanges) : index 0,54, majeur 0,62 (1,54 fois la paume),
-annulaire 0,58, auriculaire 0,42, pouce 0,49 avec son métacarpien. Triangles de `Hands` : 10 252 (budget 12 000 ;
-2 × 3 446 pour la chair, 10 griffes de 336), total de la Mort 68 696 (budget 70 000). Prise (`checks`) : les 13
-phalanges touchent le cuir (écart le plus grand 0,0035 stud), enfoncement maximal 0,0067 ; aucune face retournée.
-Viewmodel : points de la main cachée régénérés (`tools/blender/hand_points.py`), tests de cadrage verts après un
-seul recalage (`DeathViewmodelPose.PULL.hold` abaissé de 0,02 stud : le poignet droit, plus large qu'un tube,
-restait au bord du champ pendant la lutte) ; la main gauche détendue garde son pouce contre l'index et l'index
-rapproché du majeur, sinon une griffe entrait dans le champ du clone droit au fauchage.
+0,29 aux jointures (0,12 d'épaisseur) ; carpe 0,16 × 0,11 ; doigts (trois phalanges) : index 0,54, majeur 0,62
+(1,54 fois la paume), annulaire 0,58, auriculaire 0,42, pouce 0,49 avec son métacarpien. Avant-bras : 1,34 du coude au
+poignet (0,74 hors de la manche), rayon maximal autour de l'os 0,043 à 0,053 de 0,2 à 0,8 stud du poignet
+(`hand.FOREARM_RADIUS`) : **plus maigre que le carpe**, faute de place dans la manche d'ombre du viewmodel (rayon
+0,075) ; un avant-bras anatomique (0,15 à 0,16 de large) en dépassait au repos, au-dessus et au-dessous du noir
+(constaté dans Studio, `docs/mort/v109/essai-avant-bras-large/`), et élargir la manche cassait d'autres règles de
+cadrage (épaisseur au poignet, panneau du rôle pendant la lutte). À reprendre avec la vraie manche de #111. Triangles
+de `Hands` : 10 252 (budget 12 000 ; 2 × 3 446 pour la chair, 10 griffes de 336), total de la Mort 68 696 (budget
+70 000). Prise (`checks`) : les 13 phalanges touchent le cuir (écart le plus grand 0,0035 stud), enfoncement maximal
+0,0067 ; aucune face retournée. Viewmodel : points de la main cachée régénérés (`tools/blender/hand_points.py`), rayon
+de l'avant-bras des tests de cadrage mesuré (`ViewmodelFraming.STUMP`, 0,06 ; #74 l'estimait à 0,055), tests verts
+après un seul recalage (`DeathViewmodelPose.PULL.hold` abaissé de 0,02 stud : le poignet droit restait au bord du
+champ pendant la lutte) ; la main gauche détendue garde son pouce contre l'index et l'index rapproché du majeur, sinon
+une griffe entrait dans le champ du clone droit au fauchage.
+
+**Dans Studio (#109)** : modèle asset 110184020009722 (premier envoi 76321823574948, avant-bras anatomique large),
+images des mains 115429180197039 (couleur), 131069110247508 (normales), 80545572060999 (rugosité), modération approuvée
+en moins d'une minute ; remontage : 15 pièces remplacées, 65 os de robe, 37 os du corps, écart d'origine 0, aucun
+avertissement ; articulations du rig inchangées (poignets en (−0,78 ; 1,2 ; −2,12) et (1,14 ; 0,4 ; −0,88)). Mémoire
+des textures non mesurée (mêmes tailles de cartes qu'avant : 1024 pour les mains). Captures en Play, salon éclairé,
+ancien et nouveau modèle posés tour à tour au même endroit (racine en (3,5 ; 3,65 ; 27,5)) sous les mêmes caméras :
+`docs/mort/v109/avant/` et `apres/` (`main-paume`, `main-profil`, `main-faux`, `main-dos`, `mort-entiere`), viewmodel au
+repos (joueur Mort en (12 ; 3,7 ; 17), regard vers le canapé, `DebugViewmodel = Rest`) : `viewmodel-repos`.
 
 Rendus avant / après (Blender, mêmes angles, `tools/blender/render_hands.py`, vues cadrées sur les os du corps) :
 `docs/renders/death/v109/avant/` et `docs/renders/death/v109/apres/` (`textured/` : textures cuites).

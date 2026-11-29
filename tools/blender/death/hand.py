@@ -46,11 +46,12 @@ STRETCH = {"Thumb": (1.2, 1.45, 1.6), "Index": (1.7, 1.85, 1.95), "Middle": (1.7
 FINGER_THIN = 0.8
 KNOB = 0.26
 # avant-bras : chair desséchée qui colle au radius et au cubitus
-FOREARM_THIN = (0.74, 0.72)  # largeur, épaisseur
-FOREARM_GROOVE = 0.012  # sillon entre les deux os, sur le dos et côté paume (stud)
-FOREARM_WIDEN = 0.25  # élargi vers le coude
-WRIST_PINCH = 0.2  # poignet resserré (carpe), plus étroit que la paume et que l'avant-bras
-FOREARM_STUMP = 0.5  # resserrement du bout ouvert (dans la manche)
+# rayon maximal de l'avant-bras autour de son os (stud), au poignet puis vers le coude : il tient dans la manche d'ombre
+# du viewmodel (rayon 0,075, Shared.DeathViewmodelPose.SLEEVE) ; sans quoi la peau en dépassait (constaté dans Studio)
+FOREARM_RADIUS = (0.05, 0.058)
+FOREARM_WINDOW = 0.035  # demi-largeur de la fenêtre d'un anneau de l'avant-bras (stud)
+FOREARM_GROOVE = 0.008  # sillon entre les deux os, sur le dos et côté paume (stud)
+WRIST_PINCH = 0.12  # poignet resserré (carpe), plus étroit que la paume et que l'avant-bras
 # poids d'os : distances multipliées (> 1 : l'os prend moins de chair autour de lui)
 WEIGHT_BIAS = {"Thumb1": 1.5, "Hand": 0.9}
 # largeur du fondu des poids entre deux os (stud) : plus large au poignet et au pouce (pli de la base du pouce écrasé
@@ -291,21 +292,36 @@ class Hand:
         return [n.normalized() if n.length > 1e-12 else Vector((0, 0, 1)) for n in ns]
 
     def _forearm_bones(self):
-        """Cette méthode permet de creuser l'avant-bras entre le radius (côté pouce) et le cubitus (côté auriculaire),
-        de l'élargir vers le coude et de resserrer le poignet, chair collée aux os."""
+        """Cette méthode permet d'amaigrir l'avant-bras sur ses deux os : chaque tranche est recentrée sur l'axe et
+        ramenée au rayon de FOREARM_RADIUS (plus large vers le coude), puis creusée entre le radius (côté pouce) et le
+        cubitus (côté auriculaire), arête et styloïde du cubitus en relief ; le poignet se resserre (carpe)."""
         fore = self.bones["Forearm"]
         ax = fore.axis  # poignet -> coude
         z = Vector((0, 0, 1))
         dor = (z - ax * z.dot(ax)).normalized()
-        lat = ax.cross(dor)  # côté du cubitus pour la droite (auriculaire) : signe selon le côté
+        lat = ax.cross(dor)
         ulna = 1.0 if lat.dot(Vector((1, 0, 0))) * self.side > 0 else -1.0
-        # demi-largeur par tranche (studs depuis le poignet)
-        bands = {}
+        # anneau autour de chaque position : sommets portés par l'avant-bras à FOREARM_WINDOW stud près le long de l'os
+        # (fenêtre glissante : des tranches fixes mêlaient deux anneaux du maillage étiré, rayon irrégulier constaté)
+        ring = []
         for p, w in zip(self.verts, self.weights):
             if w.get("Forearm", 0) > 0.5:
-                key = int((p - fore.head).dot(ax) / 0.05)
-                bands[key] = max(bands.get(key, 0.0), abs((p - fore.head).dot(lat)))
-        end = max((p - fore.head).dot(ax) for p in self.verts)  # bout ouvert, dans la manche
+                q = p - fore.head
+                u = q.dot(ax)
+                ring.append((u, q - ax * u))
+
+        end = max(r[0] for r in ring)  # bout ouvert, dans la manche
+
+        def section(u):
+            """Cette méthode permet de donner le centre et le rayon maximal de l'avant-bras à la position u (lu à
+            0,06 stud du poignet au plus près : au poignet, les sommets de l'avant-bras ne font plus un anneau entier)."""
+            u = max(u, 0.06)
+            near = [perp for v, perp in ring if abs(v - u) < FOREARM_WINDOW]
+            if not near:
+                near = [min(ring, key=lambda r: abs(r[0] - u))[1]]
+            c = sum(near, Vector()) / len(near)
+            return c, max((perp - c).length for perp in near)
+
         for i, (p, w) in enumerate(zip(self.verts, self.weights)):
             wf = w.get("Forearm", 0.0)
             if wf <= 0:
@@ -314,22 +330,21 @@ class Hand:
             u = q.dot(ax)
             if u < -0.02:
                 continue
-            x, y = q.dot(lat), q.dot(dor)
-            half = max(bands.get(int(u / 0.05), 0.05), 0.03)
-            widen = 1 + FOREARM_WIDEN * smoothstep(0.05, 0.7, u)
-            k = smoothstep(-0.02, 0.06, u)
-            # bout ouvert resserré : il reste dans la manche, y compris dans le viewmodel (tests de cadrage)
-            stump = 1 - FOREARM_STUMP * smoothstep(end - 0.15, end, u)
-            sx = 1 + (FOREARM_THIN[0] * widen * stump - 1) * k
-            sy = 1 + (FOREARM_THIN[1] * widen * stump - 1) * k
-            groove = FOREARM_GROOVE * math.exp(-((x / (0.32 * half)) ** 2)) * smoothstep(0.06, 0.2, u)
+            perp = q - ax * u
+            target = FOREARM_RADIUS[0] + (FOREARM_RADIUS[1] - FOREARM_RADIUS[0]) * smoothstep(0.05, 0.7, u)
+            # bout ouvert un peu resserré : il reste caché dans le viewmodel (tests de cadrage, lutte pour l'âme)
+            target *= 1 - 0.25 * smoothstep(end - 0.12, end, u)
+            c, rm = section(u)
+            local = (perp - c) * min(1.0, target / max(rm, 1e-3))  # on ne fait qu'amaigrir
+            x, y = local.dot(lat), local.dot(dor)
+            groove = FOREARM_GROOVE * math.exp(-((x / (0.32 * target)) ** 2)) * smoothstep(0.06, 0.2, u)
             # styloïde du cubitus : bosse au poignet, côté auriculaire, sur le dos
-            styl = 0.012 * math.exp(-(((u - 0.04) / 0.035) ** 2)) * math.exp(-(((x * ulna / half) - 0.75) / 0.3) ** 2)
+            styl = 0.008 * math.exp(-(((u - 0.04) / 0.035) ** 2)) * math.exp(-(((x * ulna / target) - 0.75) / 0.3) ** 2)
             # arête du cubitus le long du dos (os sous la peau)
-            ridge = 0.006 * math.exp(-(((x * ulna / half) - 0.55) / 0.25) ** 2) * smoothstep(0.1, 0.3, u)
-            ny = y * sy - math.copysign(groove, y) + (styl + ridge) * smoothstep(-0.2, 0.3, y / half)
-            nx = x * sx
-            moved = fore.head + ax * u + lat * nx + dor * ny
+            ridge = 0.004 * math.exp(-(((x * ulna / target) - 0.55) / 0.25) ** 2) * smoothstep(0.1, 0.3, u)
+            ny = y - math.copysign(groove, y) + (styl + ridge) * smoothstep(-0.2, 0.3, y / target)
+            k = smoothstep(-0.02, 0.14, u)
+            moved = fore.head + ax * u + perp.lerp(lat * x + dor * ny, k)
             self.verts[i] = p.lerp(moved, wf)
         # carpe : le poignet se resserre, plus étroit que la paume et que l'avant-bras, quel que soit l'os qui porte
         # le sommet (main ou avant-bras)

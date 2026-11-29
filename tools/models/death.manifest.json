@@ -90,9 +90,9 @@
         "spikesMax": 2.0, "_spikes": "pointes et arêtes des griffes gardées vives, racine de l'ongle sous la peau (#109) : grandes corrections de normales voulues (vérifiées au rendu texturé), pas des taches"
       },
       "surface": {
-        "ColorMap": "rbxassetid://79851149970926",
-        "NormalMap": "rbxassetid://112317386561575",
-        "RoughnessMap": "rbxassetid://129206312120056"
+        "ColorMap": "rbxassetid://115429180197039",
+        "NormalMap": "rbxassetid://131069110247508",
+        "RoughnessMap": "rbxassetid://80545572060999"
       }
     },
     "Torso": {

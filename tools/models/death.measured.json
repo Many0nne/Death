@@ -66,14 +66,14 @@
       "group": "Arm",
       "tris": 10252,
       "center": [
-        0.3532,
-        0.8006,
-        -1.5187
+        0.3739,
+        0.7989,
+        -1.5141
       ],
       "size": [
-        2.6124,
-        0.9511,
-        2.592
+        2.571,
+        0.9545,
+        2.6011
       ]
     },
     "Torso": {
@@ -369,14 +369,14 @@
     "frames": 70,
     "vertices": 2422,
     "fingerprint": "995cbf268752",
-    "sources": "be2055e5796e",
+    "sources": "ca01a5750660",
     "blender": "5.2.3 LTS"
   },
   "bakeSpikesPct": {
     "Cloak": 0.072,
     "Shroud": 0.045,
     "Sleeves": 0.12,
-    "Hands": 0.94,
+    "Hands": 1.209,
     "Torso": 0.011,
     "Blade": 0.474,
     "ScytheHead": 4.207,
