@@ -563,14 +563,14 @@
     "frames": 70,
     "vertices": 2422,
     "fingerprint": "995cbf268752",
-    "sources": "f351445abeb4",
+    "sources": "81c624cc7716",
     "blender": "5.2.3 LTS"
   },
   "bakeSpikesPct": {
     "Cloak": 0.072,
     "Shroud": 0.045,
     "Sleeves": 0.12,
-    "Hands": 3.111,
+    "Hands": 0.767,
     "Torso": 0.011,
     "Blade": 0.474,
     "ScytheHead": 4.207,

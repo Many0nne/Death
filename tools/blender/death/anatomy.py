@@ -14,7 +14,7 @@ import random
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-from lib import mesh, organic
+from lib import detail, mesh, organic
 from lib.mesh import Builder, interp, material, smoothstep
 
 from . import hand as handlib
@@ -42,6 +42,9 @@ SHELL = {}
 # épaisseur de peau minimale sur les os dans la pose du modèle (stud) : la peau qui s'y enfonce aux articulations
 # pliées par le skinning linéaire est repoussée
 POSE_SKIN = 0.0016
+# part du bruit de la version détaillée gardée sur la corne des ongles (la peau garde tout) : la plaque est plus
+# fine (0,0024 stud) que les bosses de la peau (0,004)
+CLAW_DETAIL = 0.15
 # repères des mains dans la pose de cuisson, pour les traits : {côté: (poignet, rotation de la main, jointures de
 # base, arbre de recherche de la peau)}
 FRAMES = {}
@@ -145,6 +148,14 @@ def claw_creases(claw, rings):
             crease.data[e.index].value = 0.4
 
 
+def set_detail_mask(ob, value):
+    """Cette méthode permet de doser le bruit de la version détaillée sur une pièce (attribut lu par lib.detail) :
+    la plaque de l'ongle, plus fine que les bosses de la peau, s'y retournait (occlusion noire, normales fausses)."""
+    attr = ob.data.attributes.new(detail.MASK, "FLOAT", "POINT")
+    for d in attr.data:
+        d.value = value
+
+
 def set_bake_co(ob, cos):
     """Cette méthode permet de garder sur les sommets d'une pièce leur place dans la pose de cuisson (attribut
     `bake_co`), lue par bake_pose."""
@@ -238,6 +249,7 @@ def build_hands():
         FLIPPED[p + "reshape"] = h.reshape_flips
         FLIPPED[p + "pose"] = h.flipped_faces(verts)
         organic.set_zone(ob, 0)
+        set_detail_mask(ob, 1.0)
         ob.data.materials.append(flesh)
         parts.append(ob)
         bones += [(p + "UpperArm", sh, el, "Spine"), (p + "Forearm", el, wr, p + "UpperArm"),
@@ -269,6 +281,7 @@ def build_hands():
             # rigide : poids 1 sur la phalange distale, aucun fondu (l'ongle ne plie jamais)
             claw.vertex_groups.new(name=f"{p}{d}3").add(list(range(len(claw.data.vertices))), 1.0, "REPLACE")
             organic.set_zone(claw, 1)
+            set_detail_mask(claw, CLAW_DETAIL)
             claw_creases(claw, len(rings))
             claw_coords(claw, rings, info["t"])
             CLAW_REPORT[p + d] = {"free": round(info["free"], 3), "width": round(info["width"], 4),

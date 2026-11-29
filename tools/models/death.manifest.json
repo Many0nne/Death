@@ -87,12 +87,12 @@
       "bake": {
         "size": 1024, "shader": "flesh", "seed": 85,
         "subdiv": 2, "noise": [14.0, 0.004], "fine": [0.03, 0.0025], "cage": [0.006, 0.015],
-        "spikesMax": 3.5, "_spikes": "bords de la tuile et bout ébréché des ongles gardés vifs (#109) ; #115 : ongle enchâssé dans son lit, 63 % des pixels très inclinés sont sur des faces cachées (dessous de la plaque dans la peau, peau sous la plaque), mesuré face par face ; hors faces cachées, environ 1 %"
+        "spikesMax": 2.0, "_spikes": "bords de la tuile et bout ébréché des ongles gardés vifs, racine de l ongle sous la peau (#109) : grandes corrections de normales voulues (vérifiées au rendu texturé), pas des taches ; #115 : bruit de la version détaillée dosé à 15 % sur la corne (attribut detail_mask), sinon la plaque fine se retournait (3,1 % sans, 0,77 % avec)"
       },
       "surface": {
-        "ColorMap": "rbxassetid://91721249357455",
-        "NormalMap": "rbxassetid://88057963391747",
-        "RoughnessMap": "rbxassetid://77554203196369"
+        "ColorMap": "rbxassetid://95387679440664",
+        "NormalMap": "rbxassetid://113438028318609",
+        "RoughnessMap": "rbxassetid://95570790142281"
       }
     },
     "Torso": {

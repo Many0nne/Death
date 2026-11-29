@@ -285,9 +285,10 @@ Le sculpt périmé (base changée) fait aussi échouer la chaîne.
 qui se croisaient dans un pli serré (2 006 pixels, 0,19 % : 553 une fois les traits additionnés puis lissés et les faces
 retournées ramenées), le reste des plis de l'ourlet couchés au sol, où un rayon long touche l'autre couche du pli
 (232 avec des rayons courts). Rayons courts par défaut (`cage` du manifeste : extrusion 0,05, portée 0,1) ; la cuisson
-est refusée au-delà de 0,2 % de pixels très inclinés (`spikesMax` par pièce : 3,5 % pour `Hands`, dont les griffes
-gardées vives demandent de grandes corrections voulues et dont l'ongle enchâssé de #115 a des faces cachées dans la
-peau : 63 % de ses pixels très inclinés, mesuré face par face, environ 1 % hors faces cachées ; pièces dures de la faux, #89 : 0,8 % pour `Blade`, piqûres
+est refusée au-delà de 0,2 % de pixels très inclinés (`spikesMax` par pièce : 2 % pour `Hands`, dont les griffes
+gardées vives demandent de grandes corrections voulues ; #115 : le bruit de la version détaillée est dosé à 15 % sur
+la corne par l'attribut de sommet `detail_mask` (`lib/detail.py`), sinon la plaque d'ongle, plus fine que les bosses, se
+retournait : 3,1 % de pixels très inclinés et taches noires sur la corne, 0,77 % avec le masque ; pièces dures de la faux, #89 : 0,8 % pour `Blade`, piqûres
 profondes et parois des ébréchures, 1,5 % pour `Shaft`, moignons de branches à 8 facettes, 6 % pour `ScytheHead`,
 rivets à 8 facettes, colliers et sertissures que la carte arrondit ; vérifiés au rendu texturé). Garder vives au
 sculpt les arêtes anguleuses aggravait la mesure (lame 0,48 → 0,67 %, douille 4,2 → 5,4 %) : la pièce jouable est
@@ -441,6 +442,34 @@ dos de l'index ou du majeur.
 
 Planches (`tools/blender/render_hands.py --ref tools/blender/.ref/bodyparts3d` rend aussi les os de la Mort et la
 référence posée comme la main, sous les mêmes caméras ; vues filaires `wire_*` pour #110) : `docs/renders/death/v115/`.
+
+Mesures (#115, main canonique droite, `blender -b`) : chair entre la peau et l'os, centiles 10 / 50 / 90, de 0,0054 /
+0,0125 / 0,0329 stud (MakeHuman allongée) à 0,002 / 0,0042 / 0,0079 ; dos des doigts 0,003 (médiane), côté paume 0,0046,
+dos de la main 0,0026, paume 0,007 ; aucun os ne perce la peau (0,0011 stud au moins). Largeur × épaisseur depuis le
+centre du poignet : 0,186 × 0,069 au poignet, 0,179 × 0,067 à 0,08 stud, 0,172 × 0,058 à 0,15, 0,17 × 0,043 à 0,25
+(radius et cubitus nus), puis dans la manche ; carpe 0,207 × 0,091 à 0,04 stud côté main : jonction continue, sans
+marche. Jointure / milieu de phalange (rayon de la peau autour de l'os) : 0,026 / 0,021 à l'index, 0,032 / 0,02 à
+l'annulaire. Ongles : plaque de 0,027 à 0,031 de large, racine à 36 % de la phalange distale, partie libre de 0,04 à
+0,06 (0,02 pour les deux cassés). Pose : 65 sommets de la main droite repoussés hors des os (0,024 stud au plus), 69 à
+gauche. Prise : pouce sur le dos de la phalange distale de l'index (0,022 stud entre les os, côté dos) ; flexion base /
+milieu / bout de l'index 33 / 53 / 48°, du majeur 34 / 73 / 22°, de l'annulaire 25 / 44 / 38°, de l'auriculaire
+0 / 24 / 46° ; enroulement 211, 219, 202 et 172° ; enfoncement maximal 0,0047. Triangles : `Hands` 9 052 (12 000),
+Mort 67 496 (70 000). Le viewmodel n'est pas refait (#111) : avant-bras de 0,17 à 0,19 de large, il déborde de la
+manche d'ombre (rayon 0,075), débord déjà accepté ; `DeathViewmodelPose.PULL.hold` encore abaissé de 0,02 stud (le
+poignet osseux, plus large, entrait au bord du champ du clone gauche pendant la lutte).
+
+**Dans Studio (#115)** : modèle asset 122533259178151, images des mains 95387679440664 (couleur), 113438028318609
+(normales), 95570790142281 (rugosité), modération approuvée ; remontage : 15 pièces remplacées, 65 os de robe, 37 os
+du corps, écart d'origine 0, aucun avertissement, articulations du rig inchangées ; `Death.rbxm` réexporté. Mémoire
+des textures non mesurée (mêmes tailles de cartes). Captures en Play, salon, racine du modèle en (3,5 ; 3,65 ; 27,5),
+avant (itération 2 de #109, le modèle de la place avant le remontage) puis après, **sous les mêmes caméras** (position
+→ cible, studs) : `main-faux` (5,05 ; 7,22 ; 25,45) → (4,95 ; 7,12 ; 26,35) ; `main-faux-pouce` (5,75 ; 7,3 ; 25,7) →
+(4,95 ; 7,12 ; 26,3) ; `main-dos` (2,95 ; 8,75 ; 24,75) → (2,8 ; 7,7 ; 25) ; `main-paume` (2,9 ; 6,9 ; 24,2) → idem ;
+`main-profil` (1,8 ; 7,85 ; 24,9) → idem ; `mort-entiere` (6 ; 6 ; 18,5) → (3,5 ; 5 ; 27,5) ; bot Mort au même endroit,
+lampe (PointLight 6, portée 5, en (4,9 ; 7,6 ; 25)) : `bot-lampe` (5,4 ; 7,9 ; 23,5) → (4 ; 7,35 ; 26) et
+`bot-lampe-gros-plan` (4,85 ; 7,75 ; 24,3) → (3,9 ; 7,45 ; 26,1) ; viewmodel au repos (joueur Mort en (12 ; 3,7 ; 17),
+regard vers le canapé, `DebugViewmodel = Rest`), avant = capture de #109. `docs/mort/v115/avant/`, `apres/`,
+`planches/`.
 
 ## Sculpt à la brosse (#89)
 
