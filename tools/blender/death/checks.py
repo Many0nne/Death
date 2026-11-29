@@ -28,8 +28,8 @@ MAX_INFLUENCES = 4
 # pouce sur le manche (#115) : près d'un doigt, il en est du côté dos (cosinus minimal entre l'écart pouce -> doigt et
 # le dos du doigt) et plus loin de l'axe du manche (par-dessus), jamais dessous ni entre deux doigts
 THUMB_DORSAL_MIN = -0.3
-# épaisseur minimale de peau sur les os, main canonique (stud) : en deçà, un os perce la peau
-SHELL_MIN = 0.0005
+# enfoncement toléré d'un os dans son voisin à une articulation d'un doigt, dans la pose (stud, #115 : os à nu)
+JOINT_SINK_MAX = 0.001
 # enfoncement toléré d'une griffe de la main qui serre dans le cuir (stud, #115 : griffes allongées)
 CLAW_SINK_MAX = 0.001
 
@@ -172,13 +172,15 @@ def run():
     errors += thumb_errors(hand.GRIP_REPORT)
     report["claws"] = dict(anatomy.CLAW_REPORT)
     errors += claw_errors(anatomy.CLAW_REPORT)
-    report["hands_shell"] = dict(anatomy.SHELL)
-    for side, sh in anatomy.SHELL.items():
-        if sh["min"] < SHELL_MIN:
-            errors.append(f"os qui perce la peau de la main {side} : peau de {sh['min']} stud sur l'os (< {SHELL_MIN})")
+    report["hands_joint_gaps"] = dict(anatomy.JOINT_GAPS)
+    report["hands_tris"] = dict(anatomy.HAND_TRIS)
+    for side, gaps in anatomy.JOINT_GAPS.items():
+        sunk = {j: g for j, g in gaps.items() if g < -JOINT_SINK_MAX}
+        if sunk:
+            errors.append(f"os de la main {side} entrés dans leur voisin à l'articulation : {sunk}")
     report["hands_flipped"] = dict(anatomy.FLIPPED)
     if any(anatomy.FLIPPED.values()):
-        errors.append(f"faces des mains retournées par l'adaptation ou la pose : {anatomy.FLIPPED}")
+        errors.append(f"faces des mains retournées par la pose : {anatomy.FLIPPED}")
     for name in ("Hands", "Sleeves", "Tatters", "Cloak"):
         r, e = skin_report(name)
         report[f"skin_{name}"] = r

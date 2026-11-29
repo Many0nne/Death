@@ -2,13 +2,13 @@
 valables pour toute version du modèle (avant / après sous les mêmes angles).
 
   blender -b --factory-startup --python tools/blender/render_hands.py -- <dossier> [--script <death_model.py>]
-          [--textured] [--no-drape] [--bones] [--ref <dossier des STL BodyParts3D>]
+          [--textured] [--no-drape] [--ref <dossier des STL BodyParts3D>]
 
 Vues (main gauche, sauf la prise) :
 - hand_open_palm : main ouverte (doigts dépliés par la pose des os), vue côté paume, doigts vers le haut ;
 - hand_profile : main au repos de profil, côté pouce, poignet compris ;
 - hand_grip : main droite serrée sur le manche, gros plan de face (cadrage de la capture de référence) ;
-- hand_back : dos de la main ouverte (tendons, jointures, ongles) ;
+- hand_back : dos de la main ouverte (métacarpiens, carpe, griffes) ;
 - grip_back : main droite vue du côté du corps (dos de la main, pouce, bouts des doigts sur le manche) ;
 - grip_fingers : main droite vue du côté des doigts, d'un peu sous la main (angles aux jointures, crochets) ;
 - grip_thumb (#115) : la prise vue du côté du pouce, qui doit se refermer par-dessus l'index et le majeur ;
@@ -17,9 +17,8 @@ Vues (main gauche, sauf la prise) :
 Robe, suaire, lanières et torse sont cachés (ils masqueraient la main) ; manches et faux restent, sauf pour la main
 ouverte (manches cachées : poignet et avant-bras visibles).
 
-`--bones` rend aussi, sous les mêmes caméras, les os de la Mort sans la peau (`bones/`) ; `--ref` y ajoute la référence
-anatomique BodyParts3D posée comme la main (`ref/`), pour les planches de comparaison. Ni l'une ni l'autre ne sont
-exportées.
+`--ref` rend aussi, sous les mêmes caméras, la référence anatomique BodyParts3D posée comme la main (`ref/`), pour les
+planches de comparaison ; jamais exportée. Depuis #115 (itération 3), la pièce des mains est le squelette lui-même.
 """
 
 import math
@@ -45,7 +44,7 @@ def args():
     """Cette méthode permet de lire le dossier de sortie et les options passés après `--`."""
     argv = sys.argv[sys.argv.index("--") + 1 :]
     opts = {"out": os.path.abspath(argv[0]), "model": "death", "script": None, "textured": False, "drape": True,
-            "silhouette": False, "bones": False, "ref": None}
+            "silhouette": False, "ref": None}
     k = 1
     while k < len(argv):
         a = argv[k]
@@ -54,14 +53,11 @@ def args():
             k += 1
         elif a == "--ref":
             opts["ref"] = os.path.abspath(argv[k + 1])
-            opts["bones"] = True
             k += 1
         elif a == "--textured":
             opts["textured"] = True
         elif a == "--no-drape":
             opts["drape"] = False
-        elif a == "--bones":
-            opts["bones"] = True
         else:
             raise SystemExit(f"option inconnue : {a}")
         k += 1
@@ -119,9 +115,9 @@ def hands_objects():
 
 
 def skin_debug(rig):
-    """Cette méthode permet de faire suivre la pose des rendus (main ouverte) aux objets de débogage (os de la Mort,
-    référence posée) : modificateur d'armature sur le rig du corps."""
-    for o in objects("DebugBones") + objects("DebugRef"):
+    """Cette méthode permet de faire suivre la pose des rendus (main ouverte) à la référence posée (objets de débogage) :
+    modificateur d'armature sur le rig du corps."""
+    for o in objects("DebugRef"):
         mod = o.modifiers.new("Armature", "ARMATURE")
         mod.object = rig
 
@@ -146,17 +142,15 @@ def wire_copy(src):
 
 
 class Shots:
-    """Rendus d'une série de vues, avec les variantes os de la Mort et référence sous la même caméra."""
+    """Rendus d'une série de vues, avec la référence posée sous la même caméra."""
 
     def __init__(self, sc, cam, opts):
         """Cette méthode permet de préparer les rendus (scène, caméra, options)."""
         self.sc, self.cam, self.opts = sc, cam, opts
         self.skin = hands_objects()
-        self.bones = objects("DebugBones")
         self.ref = objects("DebugRef")
-        for sub in ("bones", "ref"):
-            if (sub == "bones" and self.bones) or (sub == "ref" and self.ref):
-                os.makedirs(os.path.join(opts["out"], sub), exist_ok=True)
+        if self.ref:
+            os.makedirs(os.path.join(opts["out"], "ref"), exist_ok=True)
 
     def place(self, target, view_dir, up, dist, lens):
         """Cette méthode permet de poser la caméra du côté `view_dir` de `target`, `up` vers le haut de l'image."""
@@ -174,12 +168,12 @@ class Shots:
         bpy.ops.render.render(write_still=True)
 
     def shot(self, name, target, view_dir, up, dist, lens=50):
-        """Cette méthode permet de rendre une vue de la peau, puis, s'ils existent, des os de la Mort et de la
-        référence posée, sous la même caméra."""
+        """Cette méthode permet de rendre une vue des mains, puis, si elle existe, de la référence posée, sous la même
+        caméra."""
         self.place(target, view_dir, up, dist, lens)
         out = self.opts["out"]
         self.render(os.path.join(out, f"{name}.png"))
-        for sub, obs in (("bones", self.bones), ("ref", self.ref)):
+        for sub, obs in (("ref", self.ref),):
             if not obs:
                 continue
             for o in self.skin:
@@ -206,8 +200,6 @@ class Shots:
 def main():
     """Cette méthode permet de construire le modèle puis de rendre les gros plans des mains."""
     opts = args()
-    if opts["bones"]:
-        os.environ["DTH_HAND_DEBUG"] = "1"
     if opts["ref"]:
         os.environ["DTH_HAND_REF"] = opts["ref"]
     render_views.build(opts)
@@ -215,7 +207,7 @@ def main():
         import death.anatomy as anatomy
         import death.hand as handlib
 
-        print("HANDS shell", getattr(anatomy, "SHELL", None), "flipped", anatomy.FLIPPED)
+        print("HANDS joints", getattr(anatomy, "JOINT_GAPS", None), "flipped", anatomy.FLIPPED)
         print("HANDS thumb", {k: v for k, v in handlib.GRIP_REPORT.items() if k.startswith("thumb")})
     except (ImportError, AttributeError):
         pass

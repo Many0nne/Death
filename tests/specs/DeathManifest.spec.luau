@@ -409,11 +409,12 @@ return function(T, Loader)
 			T.expect(onTop, "le pouce ne se pose pas sur le dos de l'index ou du majeur")
 		end)
 
-		T.it("ongles allongés en griffe, hors du cuir du manche (#115, itération 2)", function()
-			-- ongle anatomique prolongé en griffe : partie libre de 0,09 à 0,12 stud (deux cassés court, sous 0,05) ;
-			-- aucune griffe de la main qui serre n'entre dans le cuir de plus de 0,001 stud
+		T.it("griffes osseuses longues, hors du cuir du manche (#115, itérations 2 et 3)", function()
+			-- phalange distale prolongée en griffe osseuse : partie libre de 0,09 à 0,12 stud au-delà du bout du doigt
+			-- d'avant (deux cassées court, sous 0,05) ; aucune griffe de la main qui serre n'entre dans le cuir de plus
+			-- de 0,001 stud
 			local claws = measured.checks.claws
-			T.expect(claws ~= nil, "ongles non mesurés")
+			T.expect(claws ~= nil, "griffes non mesurées")
 			local long, broken = 0, 0
 			for name, c in claws do
 				if c.free >= 0.09 and c.free <= 0.12 then
@@ -430,6 +431,20 @@ return function(T, Loader)
 			end
 			T.expect(long >= 8 and broken <= 2, string.format("%d griffes longues, %d cassées", long, broken))
 		end)
+
+		T.it(
+			"os des mains à nu : aucun os n'entre dans son voisin aux articulations des doigts (#115, itération 3)",
+			function()
+				-- interstice signé, dans la pose du modèle, entre la base de chaque os d'un doigt et l'os qui le précède
+				local gaps = measured.checks.hands_joint_gaps
+				T.expect(gaps and gaps.R and gaps.L, "interstices des articulations non mesurés")
+				for side, joints in gaps do
+					for joint, gap in joints do
+						T.expect(gap >= -0.001, string.format("%s %s : os entré de %.4f stud", side, joint, -gap))
+					end
+				end
+			end
+		)
 
 		T.it("chaque pièce cuite a toutes ses images dans sa SurfaceAppearance", function()
 			for name, part in manifest.parts do

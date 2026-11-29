@@ -17,11 +17,11 @@ grand (7,2 studs sans la faux, 7,6 avec, sous les portes de 8), sans pieds, qui 
 d'un seul tenant tendu sur un crâne étroit : arcade, orbites, pommettes, cavité nasale, maxillaire et mâchoire
 tendent le tissu, des plis de tension en tombent vers le cou ; tête penchée, dos voûté, épaules osseuses ; robe
 lourde trouée sur une cage thoracique (côtes et sternum sous une chair desséchée, ventre creusé sous le rebord
-costal) ; manches très larges d'où sortent des avant-bras décharnés et des mains anatomiques de spectre (#109 : base
-MakeHuman CC0, section « Base anatomique des mains » ; #115 : peau grise tendue sur les os, relief des os cuit dans
-la couleur, doigts très longs, jointures noueuses, métacarpiens et tendons, radius et cubitus, ongles enchâssés
-prolongés en longues griffes de corne recourbées ; la droite serre la faux en cascade, pouce par-dessus l'index, la
-gauche détendue, doigts mi-pliés) ; le bas se
+costal) ; manches très larges d'où sortent des avant-bras et des mains **en os à nu** (#115, itération 3 : squelette
+de faucheuse en ivoire vieilli, sur les articulations d'une main MakeHuman CC0, section « Base anatomique des
+mains » ; carpe en petits os distincts, métacarpiens, phalanges de spectre très longues, phalange distale prolongée
+en griffe osseuse recourbée, radius et cubitus avec leurs styloïdes ; la droite serre la faux, pouce par-dessus
+l'index, la gauche détendue, doigts mi-pliés) ; le bas se
 défait en 40 lanières de longueurs très inégales qui plongent vers l'arrière en traîne et se relèvent au-dessus du
 sol, sans reculer de plus de 2,6 studs derrière la racine (sans collision, une traîne plus longue traverserait le mur
 auquel la Mort s'adosse et la trahirait dans la pièce voisine ; contrôlé par `checks.py`). Avant /
@@ -42,8 +42,8 @@ rig R15 de #73 :
 - **pièces skinnées, à la racine du modèle** (#101, hors de leur groupe du manifeste : voir « Skinning » plus bas) :
   `Cloak` (robe drapée par simulation de tissu, groupe `Veil`, à os : 16 chaînes de 4 os `Cxx_y` sous
   `HumanoidRootPart.Root`), `Tatters` (lanières, skinnées sur les mêmes os que la robe ; vues d'un mortel hors
-  faisceau, cachées avec le reste du corps sous la colonne d'ombre, #98), `Hands` (avant-bras et mains d'un seul
-  tenant, griffes comprises, groupe `Arm`) et `Sleeves` (manches drapées, groupe `Arm`), ces deux-là **skinnées sur
+  faisceau, cachées avec le reste du corps sous la colonne d'ombre, #98), `Hands` (os des avant-bras et des mains,
+  griffes osseuses comprises, chaque os pondéré à 100 % sur l'os du rig qui le porte, groupe `Arm`) et `Sleeves` (manches drapées, groupe `Arm`), ces deux-là **skinnées sur
   les os du corps** (`BodyRig`, racine `Spine`, 37 os : bras, main, trois phalanges par doigt), que le remontage
   range sous les pièces du rig R15 (`bones.body.attach` : `Spine` sous `UpperTorso`, `R_UpperArm` sous
   `RightUpperArm`, etc.) : tourner un os (`Bone.Transform`) ou une articulation du rig déforme les bras et les doigts
@@ -85,12 +85,13 @@ clone rangé sous `workspace.CurrentCamera`, sans Humanoid : **8 350 px** une fo
 ![](mort/v101/camera-sans-soudure-plie.jpg). Le viewmodel (#74) garde ses mains rigides (rangées dans un Model à
 part, soudures retirées) : repos ![](mort/v101/viewmodel-repos.jpg), fauchage ![](mort/v101/viewmodel-fauchage.jpg).
 - Couleurs et matériaux (l'import GLB les perd) : table `parts` de `tools/models/death.manifest.json`, reposés par le
-  remontage ; les textures cuites (`SurfaceAppearance`) portent le détail : lin CC0 pour les tissus, chair procédurale
-  (cendre grise marbrée, veines, rides, griffes de corne jaunie) pour `Hands` et `Torso`, bois CC0 pour `Shaft`, métal
+  remontage ; les textures cuites (`SurfaceAppearance`) portent le détail : lin CC0 pour les tissus, os procédural
+  ivoire vieilli pour `Hands` (#115, `textures.bone_material`), chair procédurale (cendre grise marbrée, veines, rides)
+  pour `Torso`, bois CC0 pour `Shaft`, métal
   rouillé CC0 pour `Blade` et `ScytheHead` (avec une carte de métal uniforme, `MetalnessMap` : sans elle la
   `SurfaceAppearance` rend le fer non métallique).
 - Contact de la main (#109, mesuré sur les maillages réels : un rayon part de l'axe du manche vers chaque point de
-  l'os d'une phalange, touche le cuir puis la peau du doigt) : phalanges droites, flexion aux seules jointures ; les
+  l'os d'une phalange, touche le cuir puis la surface du doigt, peau jusqu'à #115, os nu depuis) : phalanges droites, flexion aux seules jointures ; les
   coussinets de la base et du milieu des doigts longs touchent le cuir à 0,005 stud près (la base de l'auriculaire,
   court, à 0,03), aucune phalange ne s'y enfonce de plus de 0,01 stud, et aucun doigt ne fait plus de 220° autour du
   manche (mesures dans `death.measured.json`, `checks`).
@@ -297,6 +298,10 @@ lissée à travers elles. `Tatters` n'a pas de carte de normales (`"normal": fal
 ses rubans fins se croisent, les rayons touchaient le voisin.
 
 ## Base anatomique des mains (#109)
+
+> Depuis #115, itération 3, les mains sont des **os à nu** (section « Mains squelettiques », « Itération 3 ») : la peau,
+> la chair et les ongles décrits ci-dessous (#109, puis #115 itérations 1 et 2) ne sont plus construits. Restent de
+> cette base les articulations MakeHuman, les proportions de spectre, les noms des os et la pose.
 
 Les avant-bras et les mains (pièce `Hands`) partent d'une **vraie main modélisée** au lieu de doigts en chapelets de
 sphères (#81 à #89, jugés « ridicules ») : le maillage de base **hm08 de MakeHuman**, licence **CC0 1.0** (assets publiés
@@ -511,6 +516,52 @@ place par Rojo le temps des captures ; mêmes caméras que ci-dessus, plus deux 
 (6,2 ; 8 ; 25,5) ; `gros-plan-gauche` (1,75 ; 8,3 ; 24,05) → (2,8 ; 7,68 ; 24,95), lampe en (2 ; 8,6 ; 24,2).
 `docs/mort/v115/iter2/` ; planches `docs/mort/v115/planches/` (avant | itération 1 | itération 2).
 
+**Itération 3 (#115) : os à nu.** Décision de l'utilisateur : la peau collée aux os rendait bizarre (paume sans os
+côté paumaire illisible, phalanges perdues sous la texture). Les avant-bras et les mains sont désormais **un squelette
+de faucheuse en ivoire vieilli**, sans peau ni chair, ni tendons ni ongles. La peau tendue (`skeleton.shrink`,
+`push_out`, `relief`), les ongles (`hand.claw_rings`, `nail_folds`) et les traits de sculpt des mains
+(`anatomy.detail_strokes`) sont retirés du code ; l'extrait MakeHuman ne sert plus qu'à ses articulations (os du rig,
+proportions) et à la longueur d'avant-bras gardée (celle de l'extrait allongé, le reste est dans la manche).
+- **Os maillés par script** (`death/skeleton.py`, maillages à nous ; BodyParts3D reste une référence de forme et de
+  proportions, rien n'en est repris) : chaque os long (métacarpiens, phalanges, métacarpien du pouce) est une section
+  balayée le long de l'os d'après les 11 stations de la table, 8 sommets autour, fût en D (face palmaire aplatie à
+  72 %), **tête en dôme centrée sur l'articulation de l'enfant** et base en cuvette basse posée au-delà de ce dôme
+  (`JOINT_GAP` 0,003 stud) : un os qui tourne autour de son articulation n'entre jamais dans son voisin. Carpe en huit
+  petits os distincts (ellipsoïdes de la référence, un peu bosselés), radius et cubitus avec leurs styloïdes jusqu'à la
+  manche. Os 5 % plus grêles que la référence (`BONE_GIRTH` 0,95). Chaque os est pondéré **à 100 % sur l'os du rig**
+  qui le porte (déformation rigide par segment), mêmes 37 os du corps, même remontage.
+- **Griffe osseuse** : la phalange distale garde son fût sur 62 % de sa longueur, s'élargit en houppe, puis s'effile
+  en pointe carénée recourbée vers la paume (chute de 1,1 fois la longueur libre, de plus en plus vers la pointe),
+  partie libre de 0,092 à 0,118 stud au-delà du bout du doigt d'avant (annulaire droit 0,038 et index gauche 0,044,
+  cassés net et ébréchés).
+- **Ivoire vieilli** (`textures.bone_material`, cuisson `"shader": "bone"`) : ivoire jauni marbré de taches brunes,
+  bouts articulaires salis (attribut `bone_t`), fêlures fines brunes, creux et interstices bruns et arêtes éclaircies
+  (courbure de la version détaillée), occlusion cuite ; pointe des griffes brunie et plus lisse (`claw_t`). Couleur de
+  repli de la pièce : (196 ; 182 ; 148).
+- **Prise** refaite pour des os sans chair : coussinets de la base et du milieu prioritaires (`GRIP_PAD_COST`),
+  enfoncement au-delà de 0,004 pénalisé (`GRIP_SINK_COST`), milieu et bout jamais renversés (`GRIP_HYPEREXT`), bout
+  plié jusqu'à 80° pour que la griffe revienne vers le cuir au lieu de sortir du poing (pointe tirée à moins de
+  0,03 stud, `GRIP_TIP_REST`), pente des doigts +0,36 / +0,14 / −0,14 / −0,36.
+- Contrôles : `checks` mesure l'interstice de chaque articulation des doigts dans la pose (`hands_joint_gaps`, aucun
+  os dans son voisin au-delà de 0,001 stud, test du manifeste) ; contact, pouce et griffes hors du cuir inchangés.
+
+Mesures (itération 3, `blender -b`) : triangles `Hands` 11 136 (5 568 par main, budget 12 000), Mort 69 580 (70 000) ;
+interstices des articulations dans la pose de 0,0028 à 0,0088 stud à droite, 0,0018 à 0,0088 à gauche ; flexion base /
+milieu / bout de l'index 34,7 / 16,6 / 80°, du majeur 39,4 / 40,6 / 80°, de l'annulaire 27,8 / 9,1 / 80°, de
+l'auriculaire 5,6 / −5 / 72,2° ; enroulement 185,7, 218,8, 188,7 et 168,3° ; contact réel des coussinets (base,
+milieu) de −0,0042 à 0,0074 stud (base de l'auriculaire 0,0074, tolérée jusqu'à 0,03), enfoncement maximal 0,0073 ;
+pouce par-dessus le dos de la phalange distale du majeur (côté dos, plus loin du manche) ; griffes de la main qui
+serre à 0,026 stud au moins du cuir ; normales cuites 0,78 % de pixels très inclinés (2 % permis). Mémoire des
+textures non mesurée (mêmes tailles de cartes).
+
+**Dans Studio (itération 3)** : modèle asset 137849321902454, images des mains 118684662210483 (couleur),
+135842007719236 (normales), 116745600880282 (rugosité), modération approuvée ; remontage : 15 pièces remplacées,
+65 os de robe, 37 os du corps, écart d'origine 0, aucun avertissement, articulations du rig inchangées ; `Death.rbxm`
+réexporté ; textures du torse inchangées au bit près. Mêmes caméras que ci-dessus (la fenêtre Studio du poste était en
+portrait : écran de 1611 x 759 simulé par le Device Simulator le temps des captures, puis retiré) :
+`docs/mort/v115/iter3/` ; planches `docs/mort/v115/planches/` (avant | itération 2 | itération 3). Rendus Blender :
+`docs/renders/death/v115/iter3/` et planches `docs/renders/death/v115/planches/`.
+
 ## Sculpt à la brosse (#89)
 
 Les formules ont plafonné sur les détails fins (tête, torse, mains, faux) : ces pièces sont **sculptées avec les vraies
@@ -518,7 +569,7 @@ brosses de Blender** (Draw, Clay Strips, Crease, Inflate, Pinch, Smooth, Flatten
 avec interface (MCP `blender`), chaque geste regardé à l'image.
 
 - **Séances** `tools/blender/death/sessions/` (`head`, `torso`, `scythe` ; `hands` retirée en #109 : la base
-  anatomique porte les formes des mains, leur détail fin vient des traits scriptés de `anatomy.detail_strokes`) :
+  anatomique porte les formes des mains ; depuis #115, itération 3, ce sont des os maillés par script) :
   suites de traits posés en 3D sur la base construite par script (repères tirés de la posture : crâne, côtes, profil
   de la lame). `tools/blender/death/brush.py` projette chaque trait depuis une vue
   orthographique tournée vers la zone et le joue avec `bpy.ops.sculpt.brush_stroke` (rayon en studs, pression qui

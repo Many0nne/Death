@@ -9,11 +9,11 @@ repère fixe de la poignée) :
   Mort seuls (`death/skeleton.py`) ; `apres/ref/` : la référence anatomique posée comme la main.
 - `iter2/` : #115, itération 2 (relief des os cuit dans la couleur, ongles allongés en griffe, prise en cascade), mêmes
   sous-dossiers.
-- `planches/` : par vue, avant | itération 1 texturé | itération 2 texturé | itération 2 forme | os de la Mort |
-  référence posée ; `filaire.png` : arêtes du maillage (dos, paume, profil), avant et itération 2 (boucles du poignet,
-  des jointures et des phalanges, pour #110).
+- `iter3/` : #115, itération 3 (os à nu, griffes osseuses, ivoire vieilli) : forme, `textured/`, `ref/`.
+- `planches/` : par vue, avant | itération 2 texturé | itération 3 texturé | itération 3 forme | référence posée ;
+  `filaire.png` : arêtes du maillage (dos, paume, profil), itération 2 (peau) et itération 3 (os).
 
-Les images de `apres/ref/`, `iter2/ref/` et la dernière colonne des planches montrent les os de **BodyParts3D**, © The
+Les images de `apres/ref/`, `iter2/ref/`, `iter3/ref/` et la dernière colonne des planches montrent les os de **BodyParts3D**, © The
 Database Center for Life Science, licence CC BY-SA 2.1 Japon (https://creativecommons.org/licenses/by-sa/2.1/jp/) : ces
 images de comparaison sont sous la même licence. Aucun maillage de BodyParts3D n'est livré dans le jeu
 (`docs/assets.md`, section « Mains squelettiques »).
