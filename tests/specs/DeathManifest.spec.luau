@@ -374,7 +374,7 @@ return function(T, Loader)
 
 		T.it("les doigts pressent le cuir de la poignée (contact mesuré sur les maillages réels)", function()
 			-- #109, itération 2 : la base et le milieu des doigts longs appuient (l'auriculaire, court, par le milieu ;
-			-- sa base peut rester à 0,03 stud), les bouts de doigts dépassent en crochet ; rien ne s'enfonce de plus
+			-- sa base peut rester à 0,03 stud), les bouts de doigts se posent ou dépassent (#115) ; rien ne s'enfonce de plus
 			-- de 0,01 stud
 			local checks = measured.checks
 			T.expect(checks and checks.grip_samples and checks.grip_samples > 0, "contact non mesuré")

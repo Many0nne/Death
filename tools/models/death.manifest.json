@@ -90,9 +90,9 @@
         "spikesMax": 2.0, "_spikes": "bords de la tuile et bout ébréché des ongles gardés vifs, racine de l ongle sous la peau (#109) : grandes corrections de normales voulues (vérifiées au rendu texturé), pas des taches ; #115 : bruit de la version détaillée dosé à 15 % sur la corne (attribut detail_mask), sinon la plaque fine se retournait (3,1 % sans, 0,77 % avec)"
       },
       "surface": {
-        "ColorMap": "rbxassetid://95387679440664",
-        "NormalMap": "rbxassetid://113438028318609",
-        "RoughnessMap": "rbxassetid://95570790142281"
+        "ColorMap": "rbxassetid://72990083231179",
+        "NormalMap": "rbxassetid://73839837057401",
+        "RoughnessMap": "rbxassetid://126774850404752"
       }
     },
     "Torso": {

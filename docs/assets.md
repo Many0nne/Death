@@ -18,9 +18,10 @@ d'un seul tenant tendu sur un crâne étroit : arcade, orbites, pommettes, cavit
 tendent le tissu, des plis de tension en tombent vers le cou ; tête penchée, dos voûté, épaules osseuses ; robe
 lourde trouée sur une cage thoracique (côtes et sternum sous une chair desséchée, ventre creusé sous le rebord
 costal) ; manches très larges d'où sortent des avant-bras décharnés et des mains anatomiques de spectre (#109 : base
-MakeHuman CC0, section « Base anatomique des mains » ; doigts très longs, jointures noueuses, métacarpiens et tendons
-sous une peau desséchée qui pend un peu, radius et cubitus, ongles cornés épais qui dépassent du bout des doigts ; la
-droite serre la faux, doigts pliés aux jointures et bouts en crochet, la gauche détendue, doigts mi-pliés) ; le bas se
+MakeHuman CC0, section « Base anatomique des mains » ; #115 : peau grise tendue sur les os, relief des os cuit dans
+la couleur, doigts très longs, jointures noueuses, métacarpiens et tendons, radius et cubitus, ongles enchâssés
+prolongés en longues griffes de corne recourbées ; la droite serre la faux en cascade, pouce par-dessus l'index, la
+gauche détendue, doigts mi-pliés) ; le bas se
 défait en 40 lanières de longueurs très inégales qui plongent vers l'arrière en traîne et se relèvent au-dessus du
 sol, sans reculer de plus de 2,6 studs derrière la racine (sans collision, une traîne plus longue traverserait le mur
 auquel la Mort s'adosse et la trahirait dans la pièce voisine ; contrôlé par `checks.py`). Avant /
@@ -469,7 +470,46 @@ avant (itération 2 de #109, le modèle de la place avant le remontage) puis apr
 lampe (PointLight 6, portée 5, en (4,9 ; 7,6 ; 25)) : `bot-lampe` (5,4 ; 7,9 ; 23,5) → (4 ; 7,35 ; 26) et
 `bot-lampe-gros-plan` (4,85 ; 7,75 ; 24,3) → (3,9 ; 7,45 ; 26,1) ; viewmodel au repos (joueur Mort en (12 ; 3,7 ; 17),
 regard vers le canapé, `DebugViewmodel = Rest`), avant = capture de #109. `docs/mort/v115/avant/`, `apres/`,
-`planches/`.
+`planches/`. La « racine » est le **pivot** du modèle (`Model:PivotTo`), pas `HumanoidRootPart` : poser la racine du
+rig à cet endroit met les mains 3 studs plus bas, hors des caméras (constaté).
+
+**Itération 2 (#115)** : le relief des os se lisait sur la forme, pas sur le rendu texturé (en jeu, « différences
+faibles »). Désormais :
+- **relief cuit dans la couleur** : attribut de sommet `relief` des mains (`skeleton.relief`, -1 creux, +1 crête),
+  calculé sur la peau tendue d'après l'os sous la peau (peau à moins de `RELIEF_THIN` de son épaisseur sur l'os : crête ;
+  tendue au-delà de `RELIEF_SPAN` au-dessus des os : creux) et la courbure (écart à la peau lissée), **centré sur les
+  voisins** (la peau étant fine partout, le relief brut se lisait partout en crête : médiane +0,6, carte pâle et plate,
+  mesuré) ; la matière de cuisson (`textures.flesh_material`) éclaircit les crêtes en peau parcheminée (`RIDGE_RGB`) et
+  les rend un peu plus lisses (rugosité −0,25), assombrit les creux (`HOLLOW_RGB`), puis ajoute les creux et arêtes fins
+  de la version détaillée par la courbure locale de Cycles (`Pointiness`, attribut `cavity_w`). Les deux attributs sont
+  absents du torse, qui cuit à l'identique (textures inchangées au bit près). Contraste de la carte de couleur
+  (luminance, centiles 10 / 50 / 90, sur 255) : 86 / 102 / 114 → **74 / 115 / 152** (écart 28 → 78) ;
+- **ongle allongé en griffe** : partie libre de **0,09 à 0,12 stud** (pouce 0,095 à 0,1, index 0,11, majeur 0,12,
+  annulaire 0,11, auriculaire 0,09), recourbée vers la paume de plus en plus vers la pointe (chute de 70 % de la
+  longueur libre, puissance 1,5), effilée jusqu'à 16 % de sa largeur, épaisse à sa naissance ; annulaire droit (0,035)
+  et index gauche (0,04) cassés court, sans s'affiner ; corne jaunie plus claire que la chair (`HORN_TIP_RGB`). Lit,
+  repli et bords sertis inchangés. `checks.claw_errors` et le test du manifeste : aucune griffe de la main droite dans
+  le cuir (écart minimal 0,009 stud, auriculaire) ;
+- **prise en cascade** : la flexion du bout est cherchée avec la base et le milieu (`hand.curl_finger`, grille puis
+  descente depuis les 8 meilleurs départs), le bout du doigt se pose quand il le peut, la griffe se couche vers le cuir
+  sans y entrer, enroulement préféré décroissant de l'index à l'auriculaire (`GRIP_WRAP_BY_FINGER`), doigts en éventail
+  (`GRIP_SLOPE` +0,26, +0,06, −0,18, −0,36), coussinets de la base et du milieu toujours sur le cuir (pénalité forte
+  au-delà de 0,0005 de jeu). Mesuré : flexion base / milieu / bout de l'index 34 / 53 / 58°, du majeur 33 / 74 / 9°, de
+  l'annulaire 26 / 43 / 27°, de l'auriculaire 6 / 7 / 57° ; enroulement **219, 212, 196 et 171°** (itération 1 : 211,
+  219, 202, 172) ; bout de l'auriculaire posé (−0,003), ceux de l'index, du majeur et de l'annulaire à 0,019 à 0,035 du
+  cuir ; enfoncement maximal 0,0083. Pouce toujours par-dessus l'index (écart 0,0064) ; ses phalanges ne se renversent
+  plus vers le dos (`THUMB_HYPEREXT`, −10° : à −57°, la peau du bout se repliait, une face retournée). Aucune face
+  retournée.
+- Triangles : `Hands` 9 772 (budget 12 000), Mort 68 216 (70 000). Normales cuites de `Hands` : 0,74 %.
+
+**Dans Studio (itération 2)** : modèle asset 88796794699767, images des mains 72990083231179 (couleur),
+73839837057401 (normales), 126774850404752 (rugosité), modération approuvée ; remontage : 15 pièces remplacées,
+65 os de robe, 37 os du corps, écart d'origine 0, aucun avertissement, articulations du rig inchangées ; `Death.rbxm`
+réexporté. Mémoire des textures non mesurée (mêmes tailles de cartes). Avant = modèle de `main` (#109), chargé dans la
+place par Rojo le temps des captures ; mêmes caméras que ci-dessus, plus deux gros plans à 1,5 stud sous une lampe
+(PointLight 6, portée 5), champ de 50° : `gros-plan-faux` (6,05 ; 7,65 ; 25,85) → (4,9 ; 7,1 ; 26,4), lampe en
+(6,2 ; 8 ; 25,5) ; `gros-plan-gauche` (1,75 ; 8,3 ; 24,05) → (2,8 ; 7,68 ; 24,95), lampe en (2 ; 8,6 ; 24,2).
+`docs/mort/v115/iter2/` ; planches `docs/mort/v115/planches/` (avant | itération 1 | itération 2).
 
 ## Sculpt à la brosse (#89)
 
