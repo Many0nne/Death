@@ -793,7 +793,7 @@ repos dans Studio : indépendant des axes des os importés) ; la faux suit l'os 
 `ViewmodelParts` (retiré au remontage, `studio.removeModels`) ni de `SCYTHE_MOUNT`.
 
 **Poses en images clés** : `tools/blender/viewmodel_keys.py` (Blender sans interface) construit le modèle, calcule 12
-poses (`Rest`, `RestCurl`, `Reach`, `Blow`, `Reap0` à `Reap4`, `PullFrom`, `PullTo`, `PullTug`), pose l'armature `BodyRig` et insère une image clé par pose (Action `Viewmodel`), rend chaque pose vue de la
+poses (`Rest`, `RestCurl`, `Reach`, `Blow`, `Reap0` à `Reap2`, `PullFrom`, `PullTo`, `PullTug`), pose l'armature `BodyRig` et insère une image clé par pose (Action `Viewmodel`), rend chaque pose vue de la
 caméra du joueur (`docs/renders/death/v111/`), puis écrit `src/shared/DeathViewmodelKeys.luau` (rotations locales des
 os, généré, formaté par StyLua) et `tests/lib/DeathHandPoints.luau` (sommets des mains, des manches et de la faux avec
 leurs poids, pour les tests de cadrage). Chaque pose est décrite par la faux (point de prise, direction du manche et de
@@ -801,14 +801,15 @@ la lame vus de la caméra) et la main gauche libre (poignet, doigts, dos de la m
 (coude cherché autour d'un pôle pour laisser au poignet la plus petite torsion), la pronation passe par l'os `Radius`
 (bornée à ±85°), la main droite garde la prise du modèle, la gauche prend le manche par le solveur de la prise
 (`hand.grip_frame` accepte la main gauche), sous la droite (la Mort est droitière). Les doigts libres sont pliés
-phalange par phalange autour de leur propre axe (`viewmodel_keys.bend_fingers` : détendus, recourbés, ouverts, index
-pointé, crispés pour saisir) ; `hand.relaxed_pose`, gardé pour la main du modèle, prenait le dos de la main pour sens
-de flexion et retournait le bout du doigt vers le dos au-delà de 90° de flexion cumulée (retour de l'utilisateur).
+phalange par phalange (`viewmodel_keys.bend_fingers`, flexion absolue de chaque articulation, itération 3 : détendus,
+recourbés, ouverts, index pointé, main en coupe) ; `hand.relaxed_pose`, gardé pour la main du modèle, prenait le dos
+de la main pour sens de flexion et retournait le bout du doigt vers le dos au-delà de 90° de flexion cumulée (retour de
+l'utilisateur).
 - **Format** : poses lues depuis un fichier versionné, pas de `KeyframeSequence` ni d'animation envoyée : tout se
   regénère depuis le dépôt (`blender -b --factory-startup --python tools/blender/viewmodel_keys.py -- [--render
   <dossier>]`), les poses sont testées en Lune (cadrage sur les vrais sommets posés), et le jeu compose les poses à la
-  volée : fondus entre états (0,35 s), avancée du fauchage, part de l'âme et saccades de la traction, visée de la main
-  tendue (rotation de l'épaule vers l'objet, 25° au plus), doigts gauches qui bougent au repos (fondu `Rest` ↔
+  volée : fondus entre états (0,35 s), armé du fauchage, frappe en temps réel, part de l'âme et saccades de la
+  traction, visée de l'index (itération 3), doigts gauches qui bougent au repos (fondu `Rest` ↔
   `RestCurl`, période 4,6 s), flottement. Une animation Roblox (`Animator`) ne mélange pas ces paramètres continus.
 - **Main gauche sur le manche** (fauchage) : sous la droite, recollée à chaque image par une IK à deux os
   (`DeathViewmodelPose.holdLeft`, prise relevée au repos dans `DeathViewmodelKeys.LEFT_HOLD`) : entre deux clés et
@@ -824,6 +825,44 @@ de flexion et retournait le bout du doigt vers le dos au-delà de 90° de flexio
   - traction de l'âme : la main gauche seule, paume vers l'avant, tend la main vers l'âme puis la ramène en la
     saisissant (part de l'âme sortie), tirée en avant par à-coups irréguliers, le bras et la main tremblent ; la faux
     reste au repos dans la main droite.
+- **Gestes, itération 3 (retours de l'utilisateur)** :
+  - **phalange distale à l'envers** (main gauche, tous les doigts) : cause mesurée dans `bend_fingers`, qui ajoutait
+    un angle à la forme du scan et choisissait son sens par un test absolu (`(r @ fd).dot(zb) > 0`, `zb` le dos de la
+    main) ; or les phalanges du scan pointent déjà vers la paume (`fd.zb` de -0,23 à -0,80 selon l'os, soit 13 à 53°),
+    donc une flexion plus faible que cette inclinaison passait le test et partait vers le dos. Mesuré sur les poses
+    de l'itération 2 : DIP de -13 à -25° (PIP fléchie de 40 à 97°) dans `Rest`, `RestCurl`, `Reach`, `PullFrom`,
+    `PullTug`. Correction : chaque articulation (MCP, PIP, DIP) prend une flexion **absolue**, mesurée autour de l'axe
+    latéral du doigt porté par la main (`finger_flex`, même mesure que le garde-fou), une phalange après l'autre ;
+    pouce : flexion relative autour de `hand.flex_axis`. Main droite (prise du modèle) : toutes les articulations
+    fléchies (31 à 97°), inchangée ;
+  - **garde-fou** `tests/lib/FingerFlex.luau` (test de `DeathViewmodelPose.spec`, dans `check.sh`) : pour chaque doigt
+    de chaque pose et des deux mains, échec si une PIP ou une DIP passe en hyperextension au-delà de -5° alors que
+    l'articulation d'avant fléchit (plus de 3°), ou si la DIP plie dans le sens opposé à la PIP. Rouge sur les poses de
+    l'itération 2 (27 écarts), vert après ;
+  - **main gauche du modèle** (vue d'un mortel, `hand.relaxed_pose`) : DIP de l'auriculaire -18°, du majeur -5°
+    (mesuré) ; non corrigée ici (elle impose de renvoyer le modèle), issue à part ;
+  - main tendue : l'index vise le point regardé, au centre de l'écran à 30 studs (`AIM_DIST`, `REACH.aimDistance`) :
+    la pose `Reach` est tournée autour du poignet jusqu'à aligner l'index (0° en Blender), l'épaule rattrape le
+    flottement (10° au plus) ; plus de visée de l'objet de l'invite. Main basse, sur le côté, pouce en haut : l'index se
+    lit de profil (au centre, vu de face, il n'était qu'un point) ;
+  - souffle : quatre doigts tendus (0 à 4° par articulation), écartés, pouce sorti sur le côté ;
+  - traction : main en coupe, comme pour tenir un ballon (`PullFrom` de 18 à 30° par articulation, `PullTo` de 25 à
+    40°, pouce en opposition), tremblement et à-coups gardés ;
+  - fauchage : pendant l'invite (4 s), la main gauche vient sous la droite (`Reap0` à 0,15), la faux s'arme en haut à
+    droite (`Reap1` à 0,55) puis se tend (l'épaule droite recule de 4°, tremblement de 0,35°). À la fin de l'invite
+    (`PromptTriggered` de « Faucher »), l'état `Strike` joue la frappe en temps réel, en entier même si la lutte
+    commence : un seul fondu `Reap1` -> `Reap2` (bas gauche ; `Reap2` / `Reap3` / `Reap4` de l'itération 2 remplacés,
+    la clé du milieu cassait le coup en deux temps), ease-in jusqu'à 88 % du chemin en 0,2 s, suivi qui freine jusqu'au
+    bout en 0,12 s, tenue 0,1 s, retour au repos 0,45 s (0,87 s en tout) ; fondu d'entrée 0,04 s. Repris des coups de
+    couteau de CSGO_surf_combat (Ka-Bar 1P, 60 i/s : frappe de 0,17 à 0,2 s sans anticipation, pas de clé lente au
+    milieu d'un geste continu, retour long, plus de 60 % du geste) ;
+  - mesures : Lune, angle de l'index (base -> bout) avec la direction du point regardé au plus 10° (vert), index à
+    l'écran hors du HUD ; pointe de la lame sans demi-tour et toujours plus rapide pendant la descente (vert) ; en jeu
+    (Studio, écran simulé 1609 × 759) : index à 3,0° en moyenne, 3,2° au pire (tête de `L_Index1` -> tête de `L_Index3`,
+    126 images après le fondu), à l'écran en (0,41 ; 0,71) -> (0,43 ; 0,66) ; frappe : vitesse angulaire de la pointe
+    autour de l'épaule qui monte de 110 à 702°/s jusqu'à 0,175 s puis retombe (descente de 0,2 s), aucun demi-tour sur
+    0 à 0,32 s. Frappe déclenchée par la vraie invite : non vérifiée en jeu (invite non montrée dans ce montage),
+    couverte en Lune (`choose`).
 - **Doigts de la prise** : la prise du modèle est gardée (contrôles `checks.tip_errors` et `checks.thumb_errors`
   verts). L'étagement des doigts le long du manche n'est pas refait (écart, #128).
 - **Faux du modèle tournée lame vers l'avant** (retour de l'utilisateur, `scythe.SHAFT_ROLL` = -85°, autour du
@@ -873,6 +912,9 @@ forme noire plate. Captures (écran simulé de 1611 × 759, salon éclairé et s
 `docs/mort/v111/apres/`, planches avant | après `docs/mort/v111/planches/` (`viewmodel-repos`, `main-tendue`,
 `souffle`, `fauchage`, `traction`, `telephone` (iPhone 16:9, Device Simulator), `bot-lampe`, `gros-plan-faux`,
 `bot-marche`). Rendus Blender des poses : `docs/renders/death/v111/`.
+Itération 3 : modèle inchangé. Captures (écran simulé 1609 × 759, salon éclairé) : `docs/mort/v111/iter3/`, planches
+itération 2 | itération 3 `docs/mort/v111/planches-iter3/` ; rendus Blender des poses (`docs/renders/death/v111/`),
+gros plans de profil des mains gauches libres et vues de la main depuis l'œil (`docs/renders/death/v111/profils/`).
 Itération 2 : modèle asset 112104962885090 (faux lame vers l'avant, manches au poignet), images des mains
 79657423570503 (couleur), 81072304669633 (normales), 100329635162113 (rugosité), des manches 139977313387865,
 96376451357589, 135367986769747, modération approuvée ; remontage 43 os, `Death.rbxm` réexporté. Captures :
