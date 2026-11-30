@@ -8,7 +8,7 @@ par #119 (death/skeleton.py), allongés en spectre, livrés à nu dans la pièce
 2. proportions de spectre : avant-bras allongé (FOREARM), phalanges allongées aux longueurs de l'itération 4
    (death/skeleton.py) ;
 3. os à nu : chaque os du scan pondéré à 100 % sur l'os du rig qui le porte (carpe et métacarpiens des doigts longs
-   sur l'os de la main, radius et cubitus sur l'avant-bras) ;
+   sur l'os de la main, cubitus sur l'avant-bras, radius sur son os `Radius`, #110) ;
 4. pose par os : la droite serre le manche (doigts enroulés par un solveur de contact, pouce refermé par-dessus les
    doigts), la gauche détendue, doigts mi-pliés.
 
@@ -94,8 +94,12 @@ class Hand:
         arm = self.skeleton.arm
         j = {k: self._mirror(v) for k, v in arm.joints.items()}
         fore = self._mirror(arm.forearm_axis)
+        # le radius (#110) a le même repère que l'avant-bras dans la pose du modèle (pas de pronation au repos) ; son
+        # axe de rotation (pronation) est `pronation`, de la tête du radius à celle du cubitus
         bones = {"Forearm": Bone("Forearm", j["wrist"], j["wrist"] + fore * forearm_len, None),
-                 "Hand": Bone("Hand", j["wrist"], j["Middle1"], "Forearm")}
+                 "Radius": Bone("Radius", j["wrist"], j["wrist"] + fore * forearm_len, "Forearm"),
+                 "Hand": Bone("Hand", j["wrist"], j["Middle1"], "Radius")}
+        self.pronation = tuple(self._mirror(v) for v in arm.pronation)
         for d in DIGITS:
             for k in (1, 2, 3):
                 head = j[f"{d}{k}"]
@@ -129,6 +133,8 @@ class Hand:
         swing = f0.rotation_difference(forearm_dir.normalized()).to_matrix()
         self.pose_q["Forearm"] = swing @ hand_rot
         self.pose_h["Forearm"] = wrist.copy()
+        self.pose_q["Radius"] = self.pose_q["Forearm"]
+        self.pose_h["Radius"] = wrist.copy()
         for d in DIGITS:
             for k in (1, 2, 3):
                 b = self.bones[f"{d}{k}"]
@@ -195,6 +201,9 @@ GRIP_RISE = -0.2
 # (majeur à 0,14 : houppe à 0,02 du cuir mais milieu décollé de 0,022 ; à 0,3 : 0,016 ; index à 0,45 : base décollée
 # de 0,0052 sur le maillage, hors tolérance ; à 0,38 : houppe à 0,0295, mesuré)
 GRIP_SLOPE = {"Index": 0.42, "Middle": 0.3, "Ring": -0.14, "Pinky": -0.36}
+# écartement maximal d'un doigt à sa base pour suivre sa pente (degrés, #110) : poing fermé sur le manche, une base trop
+# écartée entrait dans la tête du métacarpien (annulaire : -0,022 stud, mesuré)
+GRIP_SPREAD_MAX = 12.0
 
 
 def bisect(fn, lo, hi, iters=24):
@@ -349,7 +358,7 @@ THUMB_TIP_WEIGHT = 10.0
 # 6 : sans lui, le pouce se couchait à 6° du manche, à angle droit des doigts ; avec, 41°, en biais sur l'index et le
 # majeur, mesuré ; contrôlé par checks.thumb_errors)
 THUMB_ALONG_MAX = 0.5
-THUMB_ALONG_WEIGHT = 0.05
+THUMB_ALONG_WEIGHT = 0.5
 
 
 def flex_axis(hand, name):
@@ -412,7 +421,12 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None):
         """Cette méthode permet de mesurer la pente du doigt le long du manche pour une rotation de base."""
         return (rotation(zw, a) @ dir0).normalized().dot(grip.ax) - GRIP_SLOPE[d]
 
-    base = rotation(zw, bisect(slope, -1.2, 1.2)) if slope(-1.2) * slope(1.2) < 0 else Matrix.Identity(3)
+    lim = math.radians(GRIP_SPREAD_MAX)
+    if slope(-lim) * slope(lim) < 0:
+        angle = bisect(slope, -lim, lim)
+    else:  # pente hors d'atteinte sous l'écartement permis : le plus proche des deux bords
+        angle = min((-lim, lim), key=lambda a: abs(slope(a)))
+    base = rotation(zw, angle)
     ids = [hand.owned({n}) for n in names]
     bt = hand.skeleton.bone_t
     # coussinet : le fût de la phalange (#115, itération 5 : os scannés, la base et la tête débordent du fût côté paume ;

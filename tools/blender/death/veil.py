@@ -477,6 +477,23 @@ def sleeve_start(side):
     return fn
 
 
+# manche de la faux sous la main droite (#110) : la manche droite tombe autour (pas au travers), de SHAFT_SPAN (en t
+# du manche) de part et d'autre de la main, rayon de la poignée et une marge
+SHAFT_SPAN = 0.12
+SHAFT_MARGIN = 0.03
+
+
+def shaft_proxy():
+    """Cette méthode permet de construire le manche de substitution (la faux posée dans la main droite, #110) sur
+    lequel s'arrête la manche droite pendant le drapé."""
+    from . import scythe
+
+    ts = [scythe.HAND_T - SHAFT_SPAN, scythe.HAND_T, scythe.HAND_T + SHAFT_SPAN]
+    nodes = [organic.Node(f"t{k}", scythe.placed_point(t), scythe.GRIP_R + SHAFT_MARGIN, f"t{k - 1}" if k else None)
+             for k, t in enumerate(ts)]
+    return collider(organic.skin_object("ShaftProxy", nodes, subdiv=1), 0.02)
+
+
 def sleeve_skeleton(side):
     """Cette méthode permet de donner le squelette d'une manche (épaule, coude, poignet) : elle suit l'os du bras ou de
     l'avant-bras le plus proche (bras animables, #55)."""
@@ -496,11 +513,12 @@ def build_sleeves(drape=True, frames=50):
     for side in (1, -1):
         ob = grid_object(f"Sleeve{side}", SLC, SLR, sleeve_start(side))
         if drape:
-            proxy = arm_proxy(side)
+            proxies = [arm_proxy(side)] + ([shaft_proxy()] if side > 0 else [])
             mesh.set_group(ob, "Pin", lambda i, j: 1.0 if j <= 3 else 0.0)
             cloth.drape(ob, "Pin", frames=frames, stiffness=14.0, mass=0.25, bending=2.0)
             ob.vertex_groups.remove(ob.vertex_groups["Pin"])
-            bpy.data.objects.remove(proxy, do_unlink=True)
+            for proxy in proxies:
+                bpy.data.objects.remove(proxy, do_unlink=True)
         organic.skeleton_weights(ob, sleeve_skeleton(side), blend=1.5)
         obs.append(ob)
     sleeves = organic.merge_objects("Sleeves", obs)

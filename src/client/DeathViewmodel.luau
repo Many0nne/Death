@@ -37,6 +37,10 @@ local CORE = { "UpperTorso" }
 local SCYTHE_NAME = "Scythe"
 local ARM_NAME = "Arm"
 local HANDS_NAME = "Hands"
+-- #110 : pièces gardées pour le viewmodel seul (Model à part du modèle, cachées) ; l'ancien maillage des mains y remplace
+-- celui du corps (Shared.DeathViewmodelPose : le viewmodel garde l'ancienne prise jusqu'à #111)
+local VIEWMODEL_PARTS = "ViewmodelParts"
+local VIEWMODEL_HANDS = "ViewmodelHands"
 -- Couleur des manches d'ombre : celle de la robe et des manches du modèle (tools/models/death.manifest.json)
 local SLEEVE_COLOR = Color3.fromRGB(12, 12, 15)
 -- Attribut du modèle du viewmodel qui porte l'état affiché (Shared.DeathViewmodelPose.State)
@@ -63,7 +67,7 @@ local function build(): any
 	-- repère de la racine : les mesures du modèle (Shared.DeathViewmodelPose) y sont exprimées, et une pose sans
 	-- rotation garde l'orientation naturelle des bras par rapport au corps
 	local rootFrame = if root and root:IsA("BasePart") then root.CFrame else CFrame.identity
-	local keep = { [SCYTHE_NAME] = true, [HANDS_NAME] = true }
+	local keep = { [SCYTHE_NAME] = true, [HANDS_NAME] = true, [VIEWMODEL_PARTS] = true }
 	for _, list in { LEFT, RIGHT, CORE } do
 		for _, name in list do
 			keep[name] = true
@@ -73,6 +77,20 @@ local function build(): any
 		if not keep[child.Name] then
 			child:Destroy()
 		end
+	end
+	local extra = model:FindFirstChild(VIEWMODEL_PARTS)
+	local frozen = extra and extra:FindFirstChild(VIEWMODEL_HANDS)
+	if frozen and frozen:IsA("BasePart") then
+		local current = model:FindFirstChild(HANDS_NAME)
+		if current then
+			current:Destroy()
+		end
+		frozen.Name = HANDS_NAME
+		frozen.Transparency = 0
+		frozen.Parent = model
+	end
+	if extra then
+		extra:Destroy()
 	end
 	local hands = model:FindFirstChild(HANDS_NAME)
 	local scythe = model:FindFirstChild(SCYTHE_NAME)
@@ -148,18 +166,14 @@ local function build(): any
 	for _, part in sleeve("Right") do
 		table.insert(loose, part)
 	end
-	local rightHand = model:FindFirstChild("RightHand")
-	-- ancre : position de la pièce RightHand, orientation du corps (Shared.DeathViewmodelPose.ANCHOR)
-	local anchor = rootFrame
-		* CFrame.new(
-			if rightHand and rightHand:IsA("BasePart")
-				then rootFrame:PointToObjectSpace(rightHand.Position)
-				else DeathViewmodelPose.ANCHOR
-		)
+	-- ancre : ancienne place de la pièce RightHand, orientation du corps (Shared.DeathViewmodelPose.ANCHOR, fixe depuis
+	-- #110 : le rig R15 suit la tenue en bâton) ; la faux a son repère de montage (SCYTHE_MOUNT), qui la ramène à
+	-- l'ancienne place
+	local anchor = rootFrame * CFrame.new(DeathViewmodelPose.ANCHOR)
 	return Viewmodel.new(model, {
 		left = { anchor = anchor, parts = { hands } },
 		right = { anchor = anchor, parts = right },
-		scythe = { anchor = anchor, parts = blade },
+		scythe = { anchor = rootFrame * DeathViewmodelPose.SCYTHE_MOUNT, parts = blade },
 	}, loose)
 end
 

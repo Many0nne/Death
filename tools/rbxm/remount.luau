@@ -18,7 +18,8 @@
 -- - couleurs, matériaux, SurfaceAppearance (table « surface » du manifeste : retirée si la table est vide) ;
 -- - pièces sans masse, sans collision, contact ni requête, soudées à la racine ou à la pièce du rig de leur groupe
 --   (studio.groupWeld : la faux suit la main droite) ;
--- - pièces ajoutées dans Studio (HemSmokeArea), fumées (HemSmoke), réglages du Humanoid.
+-- - pièces ajoutées dans Studio (HemSmokeArea), fumées (HemSmoke), réglages du Humanoid ;
+-- - pièces gardées pour le viewmodel seul (#110, studio.viewmodelParts : l'ancien maillage des mains).
 -- Imprime un rapport JSON (préfixe « REMOUNT ») ; l'import est détruit à la fin, sauf échec (il reste pour relancer).
 -- Les centres sont contrôlés avant toute modification : un import incohérent ne touche pas au modèle.
 local HttpService = game:GetService("HttpService")
@@ -392,6 +393,69 @@ if MANIFEST.bones.body then
 		fitJoint(j[1], j[2])
 	end
 end
+
+-- Cette méthode permet de poser les pièces gardées pour le viewmodel seul (#110, studio.viewmodelParts) lorsque le
+-- modèle est remonté : chacune recréée depuis son maillage (AssetService, Studio) si elle manque ou a changé, sinon
+-- copiée de la pièce dont elle garde l'ancien maillage (avant son remplacement) ; rangées dans un Model à part (jamais
+-- liées aux os), cachées, sans masse ni collision.
+local function viewmodelParts()
+	local spec = MANIFEST.studio.viewmodelParts
+	if not spec then
+		return
+	end
+	local holder = model:FindFirstChild(spec.model)
+	if not holder then
+		holder = Instance.new("Model")
+		holder.Name = spec.model
+		holder.Parent = model
+	end
+	report.viewmodel = {}
+	for name, p in spec.parts do
+		local part = holder:FindFirstChild(name)
+		if part and part:GetAttribute("MeshAsset") ~= p.mesh then
+			part:Destroy()
+			part = nil
+		end
+		if not part then
+			local ok, made = pcall(function()
+				return game:GetService("AssetService"):CreateMeshPartAsync(Content.fromUri(p.mesh))
+			end)
+			if ok and made then
+				part = made
+				report.viewmodel[name] = "créée depuis " .. p.mesh
+			else
+				local like = findPart(model, p.like)
+				assert(like, name .. " : maillage " .. p.mesh .. " introuvable (" .. tostring(made) .. ")")
+				part = like:Clone()
+				for _, c in part:GetChildren() do
+					c:Destroy()
+				end
+				report.viewmodel[name] = "copiée de " .. p.like .. " (" .. tostring(made) .. ")"
+			end
+		else
+			report.viewmodel[name] = "gardée"
+		end
+		assert(part)
+		part.Name = name
+		part:SetAttribute("MeshAsset", p.mesh)
+		unweld(part)
+		part.CFrame = placeOf(p.center)
+		part.Transparency = 1
+		part.Anchored = false
+		carried(part, false)
+		local likeSpec = MANIFEST.parts[p.like]
+		part.Material = (Enum.Material :: any)[likeSpec.material]
+		part.Color = Color3.fromRGB(likeSpec.color[1], likeSpec.color[2], likeSpec.color[3])
+		local sa = part:FindFirstChildOfClass("SurfaceAppearance") or Instance.new("SurfaceAppearance")
+		sa.Name = "SurfaceAppearance"
+		for prop, id in p.surface do
+			(sa :: any)[prop] = id
+		end
+		sa.Parent = part
+		part.Parent = holder
+	end
+end
+viewmodelParts()
 
 local toTarget = nil
 local replacedSet = {}

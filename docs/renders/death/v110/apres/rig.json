@@ -1,0 +1,94 @@
+{
+ "bones": 39,
+ "names": [
+  "Spine",
+  "R_UpperArm",
+  "R_Forearm",
+  "R_Radius",
+  "R_Hand",
+  "R_Thumb1",
+  "R_Thumb2",
+  "R_Thumb3",
+  "R_Index1",
+  "R_Index2",
+  "R_Index3",
+  "R_Middle1",
+  "R_Middle2",
+  "R_Middle3",
+  "R_Ring1",
+  "R_Ring2",
+  "R_Ring3",
+  "R_Pinky1",
+  "R_Pinky2",
+  "R_Pinky3",
+  "L_UpperArm",
+  "L_Forearm",
+  "L_Radius",
+  "L_Hand",
+  "L_Thumb1",
+  "L_Thumb2",
+  "L_Thumb3",
+  "L_Index1",
+  "L_Index2",
+  "L_Index3",
+  "L_Middle1",
+  "L_Middle2",
+  "L_Middle3",
+  "L_Ring1",
+  "L_Ring2",
+  "L_Ring3",
+  "L_Pinky1",
+  "L_Pinky2",
+  "L_Pinky3"
+ ],
+ "pronation_-80": {
+  "sleeve_wrist": {
+   "p1": 1.0,
+   "p5": 1.0,
+   "min": 1.0,
+   "n": 147
+  },
+  "ulna_in_carpus": -0.0092
+ },
+ "pronation_0": {
+  "sleeve_wrist": {
+   "p1": 1.0,
+   "p5": 1.0,
+   "min": 1.0,
+   "n": 147
+  },
+  "ulna_in_carpus": -0.0093
+ },
+ "pronation_80": {
+  "sleeve_wrist": {
+   "p1": 1.0,
+   "p5": 1.0,
+   "min": 1.0,
+   "n": 147
+  },
+  "ulna_in_carpus": -0.0071
+ },
+ "elbow_90": {
+  "from": 106.8,
+  "measured": 90.0,
+  "sleeve_elbow": {
+   "p1": 0.714,
+   "p5": 0.86,
+   "min": 0.662,
+   "n": 691
+  },
+  "sleeve_in_arm": 0
+ },
+ "elbow_130": {
+  "from": 106.8,
+  "measured": 130.0,
+  "sleeve_elbow": {
+   "p1": 0.159,
+   "p5": 0.423,
+   "min": 0.073,
+   "n": 691
+  },
+  "sleeve_in_arm": 0
+ },
+ "rest_sleeve_in_arm": 0
+}

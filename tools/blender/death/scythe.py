@@ -6,7 +6,7 @@ noms inchangés depuis #76 : Blade, Edge, Engraving, ScytheHead, Gem, Rings, Sha
 import math
 import random
 
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 from lib import mesh
 from lib.mesh import Builder, lerp, material
@@ -15,9 +15,19 @@ from lib.mesh import Builder, lerp, material
 SHAFT_BOTTOM = Vector((1.62, 1.28, -3.18))  # embout au-dessus du sol
 SHAFT_TOP = Vector((1.30, 1.06, 3.62))  # tête et lame sous les portes de 8 studs
 SHAFT_R = 0.082
-GRIP_T = 0.555  # la main droite serre le manche ici
-GRIP_LEN = 0.11  # demi-longueur de la poignée de cuir (en t)
+# zone sans nœud ni trait de sculpt autour de la poignée (centre en t ; base sculptée du manche, #89 : la changer rend
+# le sculpt périmé)
+GRIP_T = 0.555
+GRIP_LEN = 0.11  # demi-longueur de la poignée de cuir sous le centre (en t)
 GRIP_R = SHAFT_R * 1.16  # rayon de la poignée, hors bourrelets des lanières
+# #110, tenue « bâton, coude plié » : la main droite serre le haut de la poignée (en t), poignée allongée jusqu'au-dessus
+# du poing (GRIP_TOP, en t) ; tout reste dans la zone sans nœud (0,415 à 0,695 : nœuds à 0,736 et au-delà)
+HAND_T = 0.655
+GRIP_TOP = HAND_T + 0.035
+# place de la faux dans le modèle (#110) : forgée comme avant (même base pour le sculpt), puis posée comme un bâton,
+# manche incliné de SHAFT_TILT degrés vers l'avant (penché vers le corps comme forgée), la main droite à HAND_POINT
+SHAFT_TILT = 12.0
+HAND_POINT = Vector((1.30, 1.50, 1.36))
 
 _rnd = random.Random(8101)
 # nœuds du bois : (t, angle, hauteur, largeur) ; tirés une fois, la graine est fixe
@@ -26,6 +36,37 @@ KNOTS = [(_rnd.uniform(0.05, 0.95), _rnd.uniform(0, 2 * math.pi), _rnd.uniform(0
 KNOTS = [k for k in KNOTS if abs(k[0] - GRIP_T) > GRIP_LEN + 0.03]
 # moignons de branches coupées : (t, angle, longueur, inclinaison vers le haut) ; loin de la main et de la lame
 STUBS = [(0.24, 2.4, 0.14, 0.5), (0.78, -0.9, 0.11, 0.6), (0.36, -2.2, 0.08, 0.4)]
+
+
+def placement():
+    """Cette méthode permet de donner la place de la faux forgée dans le modèle (matrice 4x4, #110) lorsqu'elle est
+    tenue comme un bâton : manche incliné de SHAFT_TILT vers l'avant, point HAND_T du manche sur HAND_POINT."""
+    forged = (shaft_point(1.0) - shaft_point(0.0)).normalized()
+    lean = math.atan2(forged.x, forged.z)  # penché vers le corps, comme forgé
+    want = Vector((math.sin(lean), math.sin(math.radians(SHAFT_TILT)), 1.0))
+    want.z = math.sqrt(max(0.0, 1 - want.x ** 2 - want.y ** 2))
+    rot = forged.rotation_difference(want.normalized()).to_matrix().to_4x4()
+    pivot = shaft_point(HAND_T)
+    return Matrix.Translation(HAND_POINT) @ rot @ Matrix.Translation(-pivot)
+
+
+def placed_point(t):
+    """Cette méthode permet de suivre l'axe du manche posé dans le modèle (t de 0 à 1)."""
+    return placement() @ shaft_point(t)
+
+
+def placed_axis(t):
+    """Cette méthode permet de donner la direction du manche posé dans le modèle au point t."""
+    return (placement().to_3x3() @ shaft_axis(t)).normalized()
+
+
+def place(objects):
+    """Cette méthode permet de poser les pièces de la faux forgée dans le modèle (sommets déplacés, après le sculpt :
+    la base sculptée reste celle de la faux forgée)."""
+    m = placement()
+    for ob in objects:
+        ob.data.transform(m)
+        ob.data.update()
 
 
 def shaft_point(t):
@@ -238,7 +279,7 @@ def build_scythe():
     shaft_uv(b.finish(wood), main_faces)
     # poignée : lanières de cuir enroulées sous la main, un bout libre qui pend
     g = Builder("Grip")
-    gt = [GRIP_T - GRIP_LEN + 2 * GRIP_LEN * k / 34 for k in range(35)]
+    gt = [GRIP_T - GRIP_LEN + (GRIP_TOP - GRIP_T + GRIP_LEN) * k / 34 for k in range(35)]
     g.tube([shaft_point(t) for t in gt], [GRIP_R] * len(gt), segs=14, radial=grip_radius)
     end = shaft_point(GRIP_T - GRIP_LEN)
     a = shaft_axis(GRIP_T - GRIP_LEN)
@@ -247,7 +288,7 @@ def build_scythe():
     g.finish(material("GripLeather", (0.09, 0.05, 0.035), 0.0, 0.85))
     # bagues de fer battu (un peu irrégulières)
     r = Builder("Rings")
-    for k, t in enumerate((0.05, GRIP_T - GRIP_LEN - 0.012, GRIP_T + GRIP_LEN + 0.012, 0.935)):
+    for k, t in enumerate((0.05, GRIP_T - GRIP_LEN - 0.012, GRIP_TOP + 0.012, 0.935)):
         ax = shaft_axis(t)
         p = shaft_point(t)
         rr = shaft_radius(t)
@@ -341,25 +382,25 @@ def build_head(iron):
 
 
 # ---------------------------------------------------------------- main droite sur la poignée
+# poignet droit autour de la prise (#110) : direction depuis l'axe du manche (en arrière et vers l'extérieur, d'où vient
+# l'avant-bras, coude écarté), distance à l'axe (#109 : 0,46, prise ouverte ; plus près, les jointures de base se
+# ferment) et descente le long du manche (l'avant-bras remonte un peu vers le poing)
+WRIST_DIR = Vector((0.45, -1.0, 0.0))
+WRIST_DIST = 0.36
+WRIST_DROP = 0.10
+
+
 def hand_frame():
-    """Cette méthode permet de donner le repère de la main sur la poignée : centre, axe du manche (vers la tête), côté
-    paume (vers le poignet, côté corps), côté (axe x paume)."""
-    g = shaft_point(GRIP_T)
-    ax = shaft_axis(GRIP_T)
-    palm = Vector((-0.8, -0.6, -0.05)).normalized()
+    """Cette méthode permet de donner le repère de la main sur la poignée (faux posée) : centre, axe du manche (vers la
+    tête), côté paume (vers le poignet), côté (axe x paume)."""
+    g = placed_point(HAND_T)
+    ax = placed_axis(HAND_T)
+    palm = WRIST_DIR.normalized()
     palm = (palm - ax * palm.dot(ax)).normalized()
     return g, ax, palm, ax.cross(palm)
 
 
-def around(angle_deg, h, radius):
-    """Cette méthode permet de placer un point autour de la poignée : angle depuis le côté paume (degrés, vers `side`),
-    hauteur h le long du manche, distance `radius` à l'axe."""
-    g, ax, palm, side = hand_frame()
-    a = math.radians(angle_deg)
-    return g + ax * h + (palm * math.cos(a) + side * math.sin(a)) * radius
-
-
 def hand_wrist():
-    """Cette méthode permet de placer le poignet droit : côté corps de la poignée, l'avant-bras vient d'en dessous."""
-    g, ax, palm, side = hand_frame()
-    return g + palm * 0.46 - ax * 0.13 + side * 0.06
+    """Cette méthode permet de placer le poignet droit : en arrière de la poignée, côté coude, un peu sous le poing."""
+    g, ax, palm, _side = hand_frame()
+    return g + palm * WRIST_DIST - ax * WRIST_DROP

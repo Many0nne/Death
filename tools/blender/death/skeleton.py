@@ -60,6 +60,12 @@ ITER4_JOINTS = {"Thumb1": (-0.082, 0.138, -0.057), "Index1": (-0.092, 0.402, 0.0
 # tests/lib/DeathHandPoints.luau)
 ITER4_FOREARM_CUT = (-0.033, -0.702, -0.177)
 FOREARM_KEEP = 0.64
+# os du rig qui portent l'avant-bras (#110 : cubitus sur `Forearm`, radius sur `Radius`)
+FOREARM_BONES = ("Forearm", "Radius")
+# axe de pronation (#110), en mm du scan : tête du radius = ses derniers PRONATION_HEAD mm côté coude ; tête du cubitus
+# = ses sommets entre PRONATION_STYLOID et PRONATION_HEAD mm de son bout (la styloïde, plus loin, est écartée)
+PRONATION_HEAD = 12.0
+PRONATION_STYLOID = 4.0
 
 # fût allongé (proportions de spectre) : part de l'étendue de l'os gardée rigide à la base et au bout (surfaces
 # articulaires, houppe), et part de la zone allongée sur laquelle l'allongement monte et descend en douceur
@@ -270,8 +276,10 @@ class ScanArm:
         for d in DIGITS:
             for k, node in enumerate(_nodes(d)[1:] if d != "Thumb" else _nodes(d), start=1):
                 self._piece(f"{d}{k}", node, f"{d}{k}", bones, offsets)
-        for name, node in (("Radius", "radius"), ("Ulna", "ulna")):
-            self._piece(name, node, "Forearm", bones, offsets)
+        # #110 : le radius a son os (pronation : il tourne autour du cubitus et emporte la main), le cubitus reste sur
+        # l'avant-bras (flexion du coude)
+        for name, node, bone in (("Radius", "radius", "Radius"), ("Ulna", "ulna", "Forearm")):
+            self._piece(name, node, bone, bones, offsets)
         self._long_axes()
         self.lengths = {}  # os -> (longueur du scan à l'échelle, longueur de la Mort) d'articulation à articulation
         self._stretch_digits()
@@ -386,6 +394,21 @@ class ScanArm:
                 pc.verts = pc.verts + np.outer(ramp_between(s, near, elbow) * extra, np.array(ax))
             pc.scan_len = float(s.max() - s.min())
         self.lengths["Forearm"] = (round(elbow, 4), round(elbow + extra, 4))
+        self.pronation = self._pronation_axis()
+
+    def _pronation_axis(self):
+        """Cette méthode permet de placer l'axe de pronation (#110) lorsque le radius doit tourner autour du cubitus :
+        du centre de la tête du radius (au coude, après allongement) au centre de la tête du cubitus (au poignet),
+        comme l'axe anatomique ; renvoie (tête du radius, tête du cubitus)."""
+        ax = np.array(self.forearm_axis)
+        rad = self.pieces["Radius"].verts
+        s = rad @ ax
+        head_r = rad[s > s.max() - PRONATION_HEAD * self.scale].mean(0)
+        uln = self.pieces["Ulna"].verts
+        s = uln @ ax
+        lo = s.min()
+        head_u = uln[(s > lo + PRONATION_STYLOID * self.scale) & (s < lo + PRONATION_HEAD * self.scale)].mean(0)
+        return Vector(tuple(head_r)), Vector(tuple(head_u))
 
     # ------------------------------------------------------------ coordonnée le long de l'os
     def bone_t(self, pc, verts):
@@ -394,7 +417,7 @@ class ScanArm:
         if pc.axis is None:
             return np.full(len(verts), 0.5)
         s = (verts - np.array(pc.head)) @ np.array(pc.axis)
-        if pc.bone == "Forearm":
+        if pc.bone in FOREARM_BONES:
             return np.clip((s - s.min()) / (2 * FOREARM_NEAR_MM * self.scale), 0.0, 0.5)
         return np.clip((s - s.min()) / max(s.max() - s.min(), 1e-9), 0.0, 1.0)
 
@@ -506,7 +529,7 @@ def build_arm(forearm_len, spectre=True, cut=None):
     full, low = {}, {}
     for name, pc in arm.pieces.items():
         v, t = pc.verts, pc.tris
-        if pc.bone == "Forearm":
+        if pc.bone in FOREARM_BONES:
             v, t = cut_forearm(v, t, arm.forearm_axis, arm.forearm_cut)
         full[name] = (v, t)
         low[name] = decimate(v, t, tris_budget(name))

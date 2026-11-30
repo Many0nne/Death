@@ -3,6 +3,7 @@ chaque phalange avec la poignée, faces des mains retournées, skinning des piè
 absents, lanières au-dessus du sol)."""
 
 import bpy
+from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from lib import mesh
@@ -90,8 +91,8 @@ def grip_contact():
         return BVHTree.FromObject(ob.evaluated_get(deps), deps)
 
     grip, hands = tree("Grip"), tree("Hands")
-    g = scythe.shaft_point(scythe.GRIP_T)
-    ax = scythe.shaft_axis(scythe.GRIP_T)
+    g = scythe.placed_point(scythe.HAND_T)
+    ax = scythe.placed_axis(scythe.HAND_T)
     contacts, deepest, samples, missed = {}, 0.0, 0, []
     for bone, pts, touch in anatomy.GRIP_PATHS:
         gaps = []
@@ -169,6 +170,55 @@ def silhouette():
             "scytheClearance": round(scythe_bottom - g, 3), "trailBack": round(-back, 3)}
 
 
+def _tree(name):
+    """Cette méthode permet de construire l'arbre de recherche (repère monde) d'une pièce évaluée."""
+    deps = bpy.context.evaluated_depsgraph_get()
+    ob = next(o for o in bpy.data.objects if o.type == "MESH" and o.data.name == name)
+    ev = ob.evaluated_get(deps)
+    me = ev.to_mesh()
+    verts = [ob.matrix_world @ v.co for v in me.vertices]
+    faces = [list(p.vertices) for p in me.polygons]
+    ev.to_mesh_clear()
+    return BVHTree.FromPolygons(verts, faces), verts
+
+
+def clearance(a, b):
+    """Cette méthode permet de mesurer l'écart minimal (stud) entre deux pièces (sommets de `a` contre la surface de
+    `b`) et le nombre de sommets de `a` entrés dans `b` (côté intérieur de la face la plus proche, à moins de 0,1)."""
+    tb, _vb = _tree(b)
+    _ta, va = _tree(a)
+    best, inside = 1e9, 0
+    for p in va:
+        hit = tb.find_nearest(p, 2.0)
+        if hit[0] is None:
+            continue
+        d = (p - hit[0]).length
+        best = min(best, d)
+        if d < 0.1 and (p - hit[0]).dot(hit[1]) < 0:
+            inside += 1
+    return round(best, 4), inside
+
+
+def encumbrance():
+    """Cette méthode permet de mesurer l'encombrement du modèle (#110, faux tenue en bâton) : emprise au sol (studs,
+    largeur en X, profondeur en Y, depuis la racine), écarts de la lame à la tête (suaire) et du manche à la robe et à
+    la manche droite."""
+    lo, hi = Vector((1e9,) * 3), Vector((-1e9,) * 3)
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.hide_render or o.data.name not in CLOTH + SCYTHE + ("Hands", "Torso"):
+            continue
+        a, b = mesh.bounds(o)
+        lo = Vector(map(min, lo, a))
+        hi = Vector(map(max, hi, b))
+    out = {"x": [round(lo.x, 3), round(hi.x, 3)], "y": [round(lo.y, 3), round(hi.y, 3)],
+           "width": round(hi.x - lo.x, 3), "depth": round(hi.y - lo.y, 3)}
+    out["blade_head"] = clearance("Blade", "Shroud")
+    out["shaft_cloak"] = clearance("Shaft", "Cloak")
+    out["sleeves_shaft"] = clearance("Sleeves", "Shaft")
+    out["sleeves_cloak"] = clearance("Sleeves", "Cloak")
+    return out
+
+
 def run():
     """Cette méthode permet de rendre les mesures et les erreurs des contrôles du spectre pour le rapport."""
     contacts, sink, n, missed = grip_contact()
@@ -207,6 +257,10 @@ def run():
         errors += e
     sil = silhouette()
     report["silhouette"] = sil
+    enc = encumbrance()
+    report["encumbrance"] = enc
+    if enc["blade_head"][1] or enc["shaft_cloak"][1]:
+        errors.append(f"la faux traverse la tête ou la robe : {enc}")
     if sil["clearance"] < 0.05:
         errors.append(f"le tissu touche le sol (marge {sil['clearance']} stud) : le spectre doit flotter")
     if sil["scytheClearance"] < 0.05:

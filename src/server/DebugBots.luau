@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local A = require(Shared.MatchAttributes)
 local DeathWelds = require(Shared.DeathWelds)
 local Signal = require(Shared.Signal)
+local DeathBody = require(script.Parent.DeathBody)
 
 local DebugBots = {}
 DebugBots.__index = DebugBots
@@ -53,6 +54,11 @@ local function deathMannequin(name: string): Model?
 	end
 	-- soudures des maillages skinnés perdues par `rojo serve` : reliées avant d'entrer en jeu (sinon ils tombent)
 	DeathWelds.repair(model)
+	-- pièces gardées pour le viewmodel seul (#110) : pas sur le mannequin
+	local viewmodelOnly = model:FindFirstChild(DeathBody.VIEWMODEL_PARTS)
+	if viewmodelOnly then
+		viewmodelOnly:Destroy()
+	end
 	model.Name = name
 	-- Non ancré, comme le corps d'un joueur Mort : le Humanoid le pose sur le sol (ancré, il flottait de 2,4 studs à
 	-- son apparition)

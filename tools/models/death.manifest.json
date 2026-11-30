@@ -76,9 +76,9 @@
         "subdiv": 2, "noise": [2.0, 0.02], "fine": [0.1, 0.008], "cage": [0.03, 0.06]
       },
       "surface": {
-        "ColorMap": "rbxassetid://81043526222554",
-        "NormalMap": "rbxassetid://137521411565285",
-        "RoughnessMap": "rbxassetid://70985289127732"
+        "ColorMap": "rbxassetid://88476159572632",
+        "NormalMap": "rbxassetid://97968750590661",
+        "RoughnessMap": "rbxassetid://97696474259790"
       }
     },
     "Hands": {
@@ -90,9 +90,9 @@
         "spikesMax": 2.0, "_spikes": "#115, itération 5 : os scannés BodyParts3D, version détaillée = scan pleine résolution, 1,9 % (petits reliefs du scan que la décimation ne garde pas) ; itération 3 : os à nu, petits et serrés (interstices de 0,003 stud aux articulations) ; rayons de cuisson courts pour ne pas toucher l os voisin ; itération 4 : plus de griffe, 0,9 % (dômes des houppes et des têtes articulaires, os fins : grandes corrections de normales voulues, vérifiées au rendu texturé)"
       },
       "surface": {
-        "ColorMap": "rbxassetid://126206783278405",
-        "NormalMap": "rbxassetid://130801912504863",
-        "RoughnessMap": "rbxassetid://139791404682838"
+        "ColorMap": "rbxassetid://105851306951001",
+        "NormalMap": "rbxassetid://86042374427086",
+        "RoughnessMap": "rbxassetid://110205983333007"
       }
     },
     "Torso": {
@@ -162,6 +162,20 @@
     "Pommel": { "group": "Scythe", "maxTris": 500, "material": "Metal", "color": [36, 34, 34], "castShadow": true }
   },
   "studio": {
+    "viewmodelParts": {
+      "_doc": "#110 : pièces gardées pour le viewmodel seul (Client.DeathViewmodel), rangées dans un Model à part (jamais liées aux os, rigides), cachées (Transparency 1) et retirées des corps portés (Server.DeathBody, Server.DebugBots). ViewmodelHands : le maillage des mains de #115 (itération 6, modèle 95062717542100), sur lequel les poses du viewmodel ont été calées ; la Mort tient désormais la faux en bâton (avant-bras perpendiculaire au manche), le viewmodel garde l'ancienne prise jusqu'à #111. center : centre mesuré de la pièce à #115 (repère Roblox de la racine).",
+      "model": "ViewmodelParts",
+      "parts": {
+        "ViewmodelHands": {
+          "mesh": "rbxassetid://124249788850592", "like": "Hands", "center": [0.3469, 0.7169, -1.5087],
+          "surface": {
+            "ColorMap": "rbxassetid://126206783278405",
+            "NormalMap": "rbxassetid://130801912504863",
+            "RoughnessMap": "rbxassetid://139791404682838"
+          }
+        }
+      }
+    },
     "weldTo": "HumanoidRootPart",
     "groupWeld": { "Scythe": "RightHand" },
     "remove": ["Hood", "Void", "Sleeve", "BoneArm", "HoodShadow"],
