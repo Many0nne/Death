@@ -375,14 +375,19 @@ return function(T, Loader)
 		T.it("les doigts pressent le cuir de la poignée (contact mesuré sur les maillages réels)", function()
 			-- #109, itération 2 : la base et le milieu des doigts longs appuient (l'auriculaire, court, par le milieu ;
 			-- sa base peut rester à 0,03 stud ; l'annulaire, sur l'arche transverse des métacarpiens scannés, à 0,015 stud,
-			-- #115 itération 5), les bouts de doigts se posent ou dépassent (#115) ; rien ne s'enfonce de plus de 0,01 stud
+			-- #115 itération 5 ; le milieu du majeur, à 0,02 stud, pour que son bout rentre sur le cuir, itération 6), les
+			-- bouts de doigts se posent sur le cuir (#115) ; rien ne s'enfonce de plus de 0,01 stud
 			local checks = measured.checks
 			T.expect(checks and checks.grip_samples and checks.grip_samples > 0, "contact non mesuré")
 			for _, finger in { "Index", "Middle", "Ring", "Pinky" } do
 				for k = 1, 2 do
 					local bone = "R_" .. finger .. k
 					local gap = checks.grip_contact[bone]
-					local tolerance = if bone == "R_Pinky1" then 0.03 elseif bone == "R_Ring1" then 0.015 else 0.005
+					local tolerance = if bone == "R_Pinky1"
+						then 0.03
+						elseif bone == "R_Ring1" then 0.015
+						elseif bone == "R_Middle2" then 0.02
+						else 0.005
 					T.expect(gap ~= nil, bone .. " : contact non mesuré")
 					T.expect(gap <= tolerance, string.format("%s décollé : %.4f stud", bone, gap))
 				end
@@ -407,6 +412,12 @@ return function(T, Loader)
 				end
 			end
 			T.expect(onTop, "le pouce ne se pose pas sur le dos de l'index ou du majeur")
+			-- itération 6 : le pouce fait le tour du manche en biais sur les doigts, jamais couché le long du manche
+			local shaftAngle = measured.checks.grip_pose.thumb_shaft_angle
+			T.expect(
+				shaftAngle ~= nil and shaftAngle >= 30,
+				string.format("pouce couché le long du manche : %s degrés", tostring(shaftAngle))
+			)
 		end)
 
 		T.it("phalanges distales anatomiques, sans griffe, hors du cuir du manche (#115, itération 4)", function()
@@ -427,6 +438,8 @@ return function(T, Loader)
 				if string.sub(name, 1, 2) == "R_" then
 					T.expect(c.grip_gap ~= nil, name .. " : écart au cuir non mesuré")
 					T.expect(c.grip_gap >= -0.005, string.format("%s dans le cuir : %.4f stud", name, c.grip_gap or 0))
+					-- itération 6 : les cinq bouts de doigts rentrent dans le poing, aucun ne file hors du manche
+					T.expect(c.grip_gap <= 0.03, string.format("%s hors du poing : %.4f stud", name, c.grip_gap or 0))
 				end
 			end
 			T.expect(count == 10, string.format("%d phalanges distales mesurées (10 attendues)", count))

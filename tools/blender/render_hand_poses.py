@@ -6,6 +6,10 @@ tournent autour des vraies articulations sans entrer dans leur voisin. Sans inte
 
 Écrit `<dossier>/pose_<nom>.png` (vue de profil côté pouce et vue du dos, côte à côte dans la scène) et affiche, par
 pose, l'interstice minimal de chaque articulation (stud, négatif : os entré dans son voisin) et les faces retournées.
+Dans la vue de profil, la paume est à gauche (côté du pouce), le dos à droite.
+
+« Main ouverte » : aucune flexion appliquée, donc la pose de repos du scan BodyParts3D, doigts un peu fléchis vers la
+paume (#115, itération 6 : ligne `REPOS`, de +6 à +24° par articulation, aucune hyperextension).
 """
 
 import math
@@ -48,6 +52,32 @@ def pose_hand(h, name):
     return h.posed()
 
 
+def rest_flexion(h):
+    """Cette méthode permet de mesurer la flexion de repos de chaque articulation d'un doigt (degrés, positif : vers la
+    paume, négatif : hyperextension vers le dos), entre les axes des os du scan, lorsqu'aucune pose n'est appliquée
+    (« main ouverte » : la pose de repos du scan, #115, itération 6)."""
+    arm = h.skeleton.arm
+    dorsal = Vector((0, 0, 1))
+    out = {}
+    for d in handlib.FINGERS:
+        axes = [arm.pieces[f"{d}0"].axis] + [arm.pieces[f"{d}{k}"].axis for k in (1, 2, 3)]
+        row = []
+        for a, b in zip(axes, axes[1:]):
+            ang = math.degrees(a.angle(b))
+            row.append(round(ang if (b - a).dot(dorsal) < 0 else -ang, 1))
+        out[d] = row
+    # pouce : autour de ses axes de flexion mesurés sur le scan (positif : vers l'auriculaire, comme hand.flex_axis)
+    row = []
+    for k in (2, 3):
+        a, b = arm.pieces[f"Thumb{k - 1}"].axis, arm.pieces[f"Thumb{k}"].axis
+        ax = arm.thumb_axes[f"Thumb{k}"]
+        if (handlib.rotation(ax, 0.3) @ a).x < a.x:
+            ax = -ax
+        row.append(round(math.degrees(math.atan2(ax.dot(a.cross(b)), a.dot(b))), 1))
+    out["Thumb"] = row
+    return out
+
+
 def main():
     """Cette méthode permet de poser la main, de mesurer ses articulations et de rendre chaque pose."""
     out = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
@@ -65,6 +95,8 @@ def main():
     cam.data.lens = 50
     h = handlib.Hand(1)
     h.reshape(posture.FOREARM)
+    # repos du scan, flexion par articulation (doigts : MCP, IPP, IPD ; pouce : MCP, IP)
+    print(f"REPOS flexion (degrés, + vers la paume) : {rest_flexion(h)}")
     for name in POSES:
         for o in [o for o in bpy.data.objects if o.type == "MESH"]:
             bpy.data.objects.remove(o, do_unlink=True)

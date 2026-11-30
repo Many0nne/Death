@@ -680,6 +680,58 @@ que l'écran simulé de 1611 x 759 des itérations 3 et 4 ; le clone posé du mo
 `bot-lampe` et `bot-lampe-gros-plan`) : `docs/mort/v115/iter5/` ; planches `docs/mort/v115/planches/` (itération 4 |
 itération 5). Rendus Blender : `docs/renders/death/v115/iter5/` et planches `docs/renders/death/v115/planches/`.
 
+**Itération 6 (#115) : la prise rentre tous les bouts de doigts.** Retour de l'orchestrateur : le bout du majeur filait
+à l'horizontale hors du poing (houppe à 0,103 stud du cuir) et faisait une croix avec le pouce. Os, proportions, rig,
+texture et poses de test inchangés ; seule la pose de la main droite change (`hand.py`).
+- **Bouts de doigts sur le cuir** : la houppe est tirée bien plus fort vers le cuir (`GRIP_TIP_WEIGHT_OUT` 20 au lieu
+  de 1). L'index et le majeur montent un peu plus en spirale le long du manche (`GRIP_SLOPE` 0,42 et 0,3 au lieu de
+  0,36 et 0,14) : ils rentrent leur bout sans dépasser 220° d'enroulement. Mesuré : majeur à 0,14, houppe à 0,02 mais
+  milieu décollé de 0,022 ; index à 0,45, base décollée de 0,0052 sur le maillage, hors tolérance ; index à 0,38,
+  houppe à 0,0295. Le milieu du majeur reste décollé de 0,016 stud au solveur (0,0082 sur le maillage), toléré jusqu'à
+  0,02 (`checks.GRIP_TOLERANCE_BY_BONE`, test du manifeste) : un doigt un peu décollé se voit moins qu'un doigt qui
+  dépasse.
+- **Pouce** : sa houppe est tirée vers le cuir (`THUMB_TIP_WEIGHT`), et il se pose plus près du bout des doigts
+  (`THUMB_ON_FINGER` 0,6). Il ne peut plus se coucher le long du manche (`THUMB_ALONG_MAX` : sans ce réglage, il
+  tombait à 6° de l'axe du manche, à angle droit des doigts). Il passe en biais, à 40,9° de l'axe du manche, par-dessus
+  les phalanges distales de l'index et du majeur.
+- Mesuré : flexion base / milieu / bout de l'index 23,4 / 51,6 / 76,4°, du majeur 17,5 / 63,8 / 80°, de l'annulaire
+  6,9 / 50,3 / 71,9°, de l'auriculaire −1,9 / 9,4 / 49,1° ; enroulement 218,9, 218,7, 213,2 et 153,5°.
+  Houppes au cuir : pouce 0,0293, index 0,0112, majeur 0,0193, annulaire −0,0025, auriculaire 0,0026 stud (itération 5
+  : 0,044, 0,039, 0,103, −0,0025, 0,0027). Contact réel des coussinets de −0,0048 à 0,0119 stud, enfoncement maximal
+  0,0048 ; interstices des articulations dans la pose de 0,0015 à 0,0072 stud à droite ; aucune face retournée.
+- **Contrôles** : `checks.tip_errors` échoue aussi au-delà de 0,03 stud pour chacune des cinq houppes de la main qui
+  serre (`TIP_REST_MAX`, test du manifeste) ; `checks.thumb_errors` échoue si la phalange distale du pouce est à moins de
+  30° de l'axe du manche (`THUMB_SHAFT_MIN`, test du manifeste).
+- **Pose « main ouverte » de `render_hand_poses.py`** : aucune flexion appliquée, donc la pose de repos du scan. Les
+  doigts y sont un peu fléchis **vers la paume**, sans hyperextension. Repos mesuré (ligne `REPOS`, angle entre les axes
+  des os du scan) : MCP +12,5 à +15,5°, IPP +6,1 à +18°, IPD +9,7 à +24,1° ; pouce MCP +21,1°, IP −4,2°. Sur le profil,
+  la paume est à gauche (côté du pouce) : l'arc qui bombe vers la droite est la flexion de repos vue du dos.
+- Triangles inchangés : `Hands` 11 396, Mort 69 840 (70 000). Normales cuites 1,84 % (2 % permis). Les UV, calculées sur
+  la pose (Smart UV Project), changent avec la main droite : textures des mains recuites et renvoyées.
+
+**Dans Studio (itération 6)** : modèle asset 95062717542100, images des mains 126206783278405 (couleur),
+130801912504863 (normales), 139791404682838 (rugosité), modération approuvée. Remontage : 15 pièces remplacées, 65 os
+de robe, 37 os du corps, écart d'origine 0, aucun avertissement. `Death.rbxm` réexporté.
+
+**Captures en jeu comparables** :
+- Conditions de l'itération 4 : écran de 1611 × 759 simulé par un appareil temporaire du Device Simulator (retiré
+  ensuite), captures de 1920 × 904. Caméra passée à `screen_capture` (`camera_position`, `look_at_position`). Une
+  caméra posée par script est réécrite par la caméra du jeu.
+- Copie du modèle posée au pivot (3,5 ; 3,65 ; 27,5), ancrée. Les vues `bot-lampe*` utilisent le vrai bot Mort
+  (`DebugAddBot = "Death"`) déplacé au même pivot.
+- Lampe d'appoint créée **en Play**, côté serveur : part transparente sans ombre, PointLight 6, portée 5.
+- **Scène sombre de l'itération 5** : ni l'heure, ni l'ambiance, ni l'exposition, ni la texture. En Play, l'ambiance
+  vaut `ClockTime` 0, `Brightness` 0,4, `Ambient` (60 ; 63 ; 76), `ExposureCompensation` 0, `LightRole = Mortal`, et
+  les lampes du salon sont allumées. C'est la **lampe d'appoint, qui n'éclairait pas** sur les gros plans de
+  l'itération 5. Mesure de luminance moyenne sur le meuble du premier plan de `gros-plan-gauche` : itération 5
+  (3 ; 2 ; 2), recapture sans lampe (3 ; 2 ; 2), avec la lampe (15 ; 7 ; 5), itération 4 (26 ; 16 ; 12). Avec le
+  modèle de l'itération 5 et la lampe, la pièce s'éclaire comme à l'itération 4 :
+  `docs/mort/v115/iter6/diag-lampe/`, planche `docs/mort/v115/planches/diag-lampe.png`.
+
+Captures `docs/mort/v115/iter6/` ; planches `docs/mort/v115/planches/` (itération 4 | itération 6). Rendus Blender :
+`docs/renders/death/v115/iter6/` et planches `docs/renders/death/v115/planches/` (itération 5 | itération 6 |
+référence, recadrées sur la main).
+
 ## Sculpt à la brosse (#89)
 
 Les formules ont plafonné sur les détails fins (tête, torse, mains, faux) : ces pièces sont **sculptées avec les vraies

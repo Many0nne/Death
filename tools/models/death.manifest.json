@@ -90,9 +90,9 @@
         "spikesMax": 2.0, "_spikes": "#115, itération 5 : os scannés BodyParts3D, version détaillée = scan pleine résolution, 1,9 % (petits reliefs du scan que la décimation ne garde pas) ; itération 3 : os à nu, petits et serrés (interstices de 0,003 stud aux articulations) ; rayons de cuisson courts pour ne pas toucher l os voisin ; itération 4 : plus de griffe, 0,9 % (dômes des houppes et des têtes articulaires, os fins : grandes corrections de normales voulues, vérifiées au rendu texturé)"
       },
       "surface": {
-        "ColorMap": "rbxassetid://139848215488597",
-        "NormalMap": "rbxassetid://72845988329460",
-        "RoughnessMap": "rbxassetid://106750866136717"
+        "ColorMap": "rbxassetid://126206783278405",
+        "NormalMap": "rbxassetid://130801912504863",
+        "RoughnessMap": "rbxassetid://139791404682838"
       }
     },
     "Torso": {

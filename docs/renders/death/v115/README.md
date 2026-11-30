@@ -17,11 +17,14 @@ repère fixe de la poignée) :
   `textured/`, `ref/` (le scan seulement mis à l'échelle, sans allongement, mêmes rotations des os) ; `poses/` : poses de
   test articulées de la main droite seule (`tools/blender/render_hand_poses.py` : poing, main ouverte, paume vers le
   haut ; à gauche le profil côté pouce, à droite le dos).
-- `planches/` : par vue, avant (itération 4) texturé | itération 5 texturé | itération 5 forme | référence posée ;
-  `tip_index.png` : même ordre ; `filaire.png` : arêtes du maillage (dos, paume, profil), itérations 4 et 5. Les
-  planches des itérations précédentes sont dans l'historique de la PR #116.
+- `iter6/` : #115, itération 6 (prise refaite : les cinq bouts de doigts rentrent sur le cuir, pouce en biais par-dessus
+  l'index et le majeur ; le reste comme l'itération 5) : forme, `textured/`, `ref/`, `poses/`.
+- `planches/` : par vue, itération 5 texturé | itération 6 texturé | itération 6 forme | référence posée, recadrées sur
+  la main ; `filaire.png` : arêtes du maillage (dos, paume, profil), itérations 5 et 6 ; `poses.png` : poses de test,
+  annotées (côté paume, côté dos, flexion de repos du scan). Les planches des itérations précédentes sont dans
+  l'historique de la PR #116.
 
-Les images de `apres/ref/`, `iter2/ref/` à `iter5/ref/`, toutes celles de `iter5/` et les planches montrent des os
+Les images de `apres/ref/`, `iter2/ref/` à `iter6/ref/`, toutes celles de `iter5/` et `iter6/` et les planches montrent des os
 de **BodyParts3D**, © The Database Center for Life Science, licence CC BY-SA 2.1 Japon
 (https://creativecommons.org/licenses/by-sa/2.1/jp/) : ces images sont sous la même licence. Depuis l'itération 5, ces
 os sont livrés dans la pièce `Hands` (CC BY-SA 2.1 JP, attribution dans `CREDITS.md`).

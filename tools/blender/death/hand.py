@@ -190,8 +190,11 @@ GRIP_PALM_GAP = 0.025
 # suit un peu l'avant-bras, qui descend vers la prise (poignet moins cassé)
 GRIP_RISE = -0.2
 # pente des doigts le long du manche (produit scalaire avec l axe) : doigts pas en rangée parfaite, l index monte et
-# l auriculaire descend
-GRIP_SLOPE = {"Index": 0.36, "Middle": 0.14, "Ring": -0.14, "Pinky": -0.36}
+# l auriculaire descend ; #115, itération 6 : l'index (0,36 avant) et le majeur (0,14 avant) montent davantage en
+# spirale le long du manche, ce qui leur laisse de quoi rentrer le bout sur le cuir sans dépasser 220° d'enroulement
+# (majeur à 0,14 : houppe à 0,02 du cuir mais milieu décollé de 0,022 ; à 0,3 : 0,016 ; index à 0,45 : base décollée
+# de 0,0052 sur le maillage, hors tolérance ; à 0,38 : houppe à 0,0295, mesuré)
+GRIP_SLOPE = {"Index": 0.42, "Middle": 0.3, "Ring": -0.14, "Pinky": -0.36}
 
 
 def bisect(fn, lo, hi, iters=24):
@@ -289,9 +292,11 @@ GRIP_DIP_HARD = 0.01
 GRIP_HYPEREXT = -5.0
 # houppe à moins de GRIP_TIP_REST du cuir (stud), poids de l'écart au-delà : le bout du doigt revient vers le manche au
 # lieu de sortir du poing (#115, itération 3 pour la griffe du majeur ; itération 4 : la houppe, plus courte, demande
-# un poids de 1 pour que le majeur garde son bout plié à 80° : 0,3 le laissait à 34°, houppe à 0,14 du cuir, mesuré)
+# un poids de 1 pour que le majeur garde son bout plié à 80° : 0,3 le laissait à 34°, houppe à 0,14 du cuir, mesuré ;
+# itération 6, os scannés : 20, avec 1 le majeur sortait du poing, bout plié à 3°, houppe à 0,103 du cuir, mesuré).
+# Contrôlé par checks.tip_errors (houppes de la main qui serre à GRIP_TIP_REST au plus)
 GRIP_TIP_REST = 0.03
-GRIP_TIP_WEIGHT_OUT = 1.0
+GRIP_TIP_WEIGHT_OUT = 20.0
 # enfoncement d'une phalange dans le cuir au-delà duquel la flexion est pénalisée (stud, négatif) et poids par stud
 GRIP_SINK_SOFT = -0.004
 GRIP_SINK_COST = 40.0
@@ -321,8 +326,9 @@ GRIP_WRAP_MIN = 150.0
 THUMB_TIP_FLEX = 20.0
 # pouce refermé par-dessus l'index et le majeur (#115), comme dans un poing serré : son coussinet se pose sur le dos de
 # l'index, son bout sur le dos du majeur, chacun à cette position le long de la phalange distale (0 : jointure) et à
-# cette hauteur au-dessus de l'axe de l'os (os du doigt et du pouce à nu, stud)
-THUMB_ON_FINGER = 0.45
+# cette hauteur au-dessus de l'axe de l'os (os du doigt et du pouce à nu, stud) ; #115, itération 6 : 0,6 (0,45
+# avant), plus près du bout des doigts rentrés sur le cuir, d'où la houppe du pouce plus près du cuir
+THUMB_ON_FINGER = 0.6
 THUMB_PAD = 0.02
 # écart minimal entre l'os du pouce et l'os d'un doigt (stud) : en deçà, le pouce entre dans la rangée des doigts
 THUMB_CLEAR = 0.022
@@ -336,6 +342,14 @@ THUMB_HYPEREXT = -10.0
 # flexion maximale de la phalange distale du pouce (degrés, plage des curseurs de la page de référence #119, autour de
 # l'axe mesuré sur le scan)
 THUMB_IP_MAX = 80.0
+# poids (par stud au-delà de GRIP_TIP_REST) de la houppe du pouce loin du cuir (#115, itération 6 : sans lui, 0,044
+# à 0,065 stud ; avec, 0,029 : la houppe repose sur la phalange distale de l'index, elle-même sur le cuir, mesuré)
+THUMB_TIP_WEIGHT = 10.0
+# phalange distale du pouce le long du manche : cosinus maximal avec l'axe du manche, et poids au-delà (#115, itération
+# 6 : sans lui, le pouce se couchait à 6° du manche, à angle droit des doigts ; avec, 41°, en biais sur l'index et le
+# majeur, mesuré ; contrôlé par checks.thumb_errors)
+THUMB_ALONG_MAX = 0.5
+THUMB_ALONG_WEIGHT = 0.05
 
 
 def flex_axis(hand, name):
@@ -541,6 +555,7 @@ def rest_thumb(hand, grip, wrist, rot, forearm_dir, local):
                    for d in FINGERS for k in (1, 2, 3)]
     tb = hand.bones["Thumb3"]
     ids = hand.owned({"Thumb2", "Thumb3"})[::2]
+    tuft = hand.skeleton.tip_ids("Thumb")[::2]
     zh = rot @ Vector((0, 0, 1))
     x1 = flex_axis(hand, "Thumb1")
     t1 = (hand.joint_world("Thumb1", "tail") - hand.joint_world("Thumb1")).normalized()
@@ -564,6 +579,10 @@ def rest_thumb(hand, grip, wrist, rot, forearm_dir, local):
         h = hand.joint_world("Thumb3")
         return h + hand.pose_q["Thumb3"] @ (tb.axis * tb.length * 0.45), h + hand.pose_q["Thumb3"] @ (tb.axis * tb.length)
 
+    def thumb_dir():
+        """Cette méthode permet de donner la direction posée de la phalange distale du pouce."""
+        return hand.pose_q["Thumb3"] @ tb.axis
+
     def cost(p):
         """Cette méthode permet de noter une pose du pouce : coussinet et bout loin de leurs cibles, pouce qui entre
         dans la rangée des doigts (os trop proches), enfoncement dans le cuir et rotation du métacarpien au-delà de
@@ -579,6 +598,11 @@ def rest_thumb(hand, grip, wrist, rot, forearm_dir, local):
                 foot = a.lerp(b, point_segment(q, a, b)[1])
                 c += 2 * max(0.0, -(q - foot).normalized().dot(dor)) * (0.04 - near)
         c += 10 * max(0.0, -min_gap(hand, grip, ids) - 0.003)
+        # houppe du pouce rentrée dans le poing, pas en l'air au-dessus des doigts (#115, itération 6)
+        c += THUMB_TIP_WEIGHT * max(0.0, min_gap(hand, grip, tuft) - GRIP_TIP_REST)
+        # pouce qui fait le tour du manche, en biais sur les doigts, pas couché le long du manche à angle droit des
+        # doigts (#115, itération 6)
+        c += THUMB_ALONG_WEIGHT * max(0.0, abs(thumb_dir().dot(grip.ax)) - THUMB_ALONG_MAX)
         cmc = math.degrees(Matrix.Identity(3).to_quaternion().rotation_difference(
             local["Thumb1"].to_quaternion()).angle)
         # phalanges du pouce jamais renversées vers le dos (la peau s'y replie : faces retournées, constaté à -57°)
@@ -612,6 +636,10 @@ def rest_thumb(hand, grip, wrist, rot, forearm_dir, local):
     pad, tip = pad_tip()
     GRIP_REPORT["thumb_angles"] = [round(v, 1) for v in p]
     GRIP_REPORT["thumb_tip_gap"] = round(point_segment(tip, *target_tip)[0], 4)
+    # angles (degrés) de la phalange distale du pouce avec l'axe du manche et avec la phalange distale du majeur
+    md = (hand.joint_world("Middle3", "tail") - hand.joint_world("Middle3")).normalized()
+    GRIP_REPORT["thumb_shaft_angle"] = round(math.degrees(math.acos(min(1.0, abs(thumb_dir().dot(grip.ax))))), 1)
+    GRIP_REPORT["thumb_middle_angle"] = round(math.degrees(thumb_dir().angle(md)), 1)
     crossing, touched = thumb_crossing(hand, grip)
     GRIP_REPORT["thumb_crossing"] = crossing
     GRIP_REPORT["thumb_touches"] = touched
