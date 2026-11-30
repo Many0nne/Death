@@ -506,10 +506,78 @@ def sleeve_skeleton(side):
     ]
 
 
+# Os de la manche (#111) : le pan qui pend sous l'avant-bras et l'ourlet du poignet portent deux os, sous l'avant-bras
+# (`<côté>_Sleeve1` puis `<côté>_Sleeve2`), que Shared.SleeveMotion balance (traîne, retard sur les gestes, ondulation)
+# en première personne comme vue d'un mortel. Le tissu serré autour du bras (moins de DRAPE_TIGHT de l'axe) suit le
+# bras seul ; au-delà, il passe peu à peu sur les os de la manche, à partir de DRAPE_FROM sur l'avant-bras (0 coude,
+# 1 poignet), au plus DRAPE_MAX.
+DRAPE_BONES = ("Sleeve1", "Sleeve2")
+DRAPE_FROM = 0.3
+DRAPE_TIGHT = 0.14
+DRAPE_LOOSE = 0.34
+DRAPE_MAX = 0.9
+# os des manches de la dernière construction : (nom, tête, queue, parent, axe Z), ajoutés à l'armature du corps
+SLEEVE_BONES = []
+
+
+def drape_bones(ob, side):
+    """Cette méthode permet de placer les deux os d'une manche drapée (tête sur l'axe de l'avant-bras, vers le bas du pan
+    qui pend, puis jusqu'au point le plus bas de l'ourlet) et de leur donner leurs poids, pris sur ceux du bras ; renvoie
+    les os (nom, tête, queue, parent, axe Z)."""
+    _sh, el, wr = posture.arm_chain(side)
+    p = "R_" if side > 0 else "L_"
+    axis = wr - el
+    length = axis.length
+    axis.normalize()
+    pts = [ob.matrix_world @ v.co for v in ob.data.vertices]
+
+    def split(q):
+        """Cette méthode permet de donner la position le long de l'avant-bras (0 coude, 1 poignet) et l'écart à l'axe."""
+        u = (q - el).dot(axis) / length
+        return u, q - (el + axis * (u * length))
+
+    # direction du pan : moyenne des écarts des sommets lâches de la moitié du poignet, pondérée par leur écart
+    hang = Vector()
+    for q in pts:
+        u, o = split(q)
+        if u > 0.5 and o.length > DRAPE_LOOSE:
+            hang += o * o.length
+    hang = hang.normalized() if hang.length > 1e-6 else Vector((0, 0, -1))
+    low = max(pts, key=lambda q: split(q)[1].dot(hang) + 0.3 * max(0.0, split(q)[0]))
+    head = el + axis * (DRAPE_FROM * length)
+    mid = head.lerp(low, 0.5)
+    x = axis.cross(hang)
+    bones = [(p + DRAPE_BONES[0], head, mid, p + "Forearm", (lambda y: x.cross(y))((mid - head).normalized())),
+             (p + DRAPE_BONES[1], mid, low, p + DRAPE_BONES[0], (lambda y: x.cross(y))((low - mid).normalized()))]
+    seg = low - head
+    groups = {g.index: g.name for g in ob.vertex_groups}
+    g1 = ob.vertex_groups.new(name=bones[0][0])
+    g2 = ob.vertex_groups.new(name=bones[1][0])
+    for v, q in zip(ob.data.vertices, pts):
+        u, o = split(q)
+        # seul le tissu du côté du pan suit les os de la manche : le dessus du bras, levé avec lui, découvrait l'avant-bras
+        # (rendu de contrôle, os tournés de 35°)
+        side_k = smoothstep(-0.1, 0.6, o.normalized().dot(hang)) if o.length > 1e-6 else 0.0
+        w = (DRAPE_MAX * side_k * smoothstep(DRAPE_TIGHT, DRAPE_LOOSE, o.length)
+             * smoothstep(DRAPE_FROM - 0.25, DRAPE_FROM + 0.2, u))
+        if w <= 1e-4:
+            continue
+        k2 = smoothstep(0.35, 0.95, (q - head).dot(seg) / seg.length_squared)
+        for ge in v.groups:
+            ob.vertex_groups[groups[ge.group]].add([v.index], ge.weight * (1 - w), "REPLACE")
+        if w * (1 - k2) > 1e-4:
+            g1.add([v.index], w * (1 - k2), "REPLACE")
+        if w * k2 > 1e-4:
+            g2.add([v.index], w * k2, "REPLACE")
+    return bones
+
+
 def build_sleeves(drape=True, frames=50):
     """Cette méthode permet de construire les deux manches (pièce `Sleeves`) : épinglées à l'épaule, elles tombent sur
-    le bras de substitution et pendent sous lui, très larges ; skinnées sur les os des bras."""
+    le bras de substitution et pendent sous lui, très larges ; skinnées sur les os des bras, le pan qui pend sur les
+    deux os de la manche (#111, SLEEVE_BONES)."""
     obs = []
+    SLEEVE_BONES.clear()
     for side in (1, -1):
         ob = grid_object(f"Sleeve{side}", SLC, SLR, sleeve_start(side))
         if drape:
@@ -520,6 +588,7 @@ def build_sleeves(drape=True, frames=50):
             for proxy in proxies:
                 bpy.data.objects.remove(proxy, do_unlink=True)
         organic.skeleton_weights(ob, sleeve_skeleton(side), blend=1.5)
+        SLEEVE_BONES.extend(drape_bones(ob, side))
         obs.append(ob)
     sleeves = organic.merge_objects("Sleeves", obs)
     mesh.atlas_uv(sleeves)

@@ -63,7 +63,8 @@ def build_all(drape=True, sculpted=True):
     scythe.build_scythe()
     hands, bones = anatomy.build_hands()
     anatomy.build_torso()
-    BUILT["body_rig"] = rig.build_body_rig(bones, [hands, sleeves])
+    # #111 : deux os par manche, sous l'avant-bras (pan qui pend, Shared.SleeveMotion)
+    BUILT["body_rig"] = rig.build_body_rig(bones + list(veil.SLEEVE_BONES), [hands, sleeves])
     for ob in bpy.data.objects:
         ob.hide_render = ob.hide_render or ob.name.endswith("Proxy")
     if sculpted:
