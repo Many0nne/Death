@@ -9,6 +9,7 @@ local serde = require("@lune/serde")
 return function(T, Loader)
 	local loader = Loader.new()
 	local CloakMotion = loader:require("src/shared/CloakMotion")
+	local ViewmodelKeys = loader:require("src/shared/DeathViewmodelKeys")
 	local manifest = serde.decode("json", fs.readFile("tools/models/death.manifest.json"))
 	local measured = serde.decode("json", fs.readFile("tools/models/death.measured.json"))
 
@@ -155,7 +156,7 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"chaque bras a ses os (#110) : bras, avant-bras (cubitus), radius, main, trois phalanges par doigt",
+			"chaque bras a ses os (#110, #111) : bras, avant-bras (cubitus), radius, main, phalanges, deux os de manche",
 			function()
 				local names = {}
 				for _, n in measured.bodyBoneNames do
@@ -170,27 +171,31 @@ return function(T, Loader)
 							T.expect(names[side .. d .. k], "os absent : " .. side .. d .. k)
 						end
 					end
+					for _, n in { "Sleeve1", "Sleeve2" } do
+						T.expect(names[side .. n], "os de manche absent : " .. side .. n)
+					end
 				end
-				T.expectEqual(#measured.bodyBoneNames, 39)
+				T.expectEqual(#measured.bodyBoneNames, 43)
 			end
 		)
 
-		T.it(
-			"les pièces gardées pour le viewmodel (#110) reprennent une pièce du manifeste et son maillage",
-			function()
-				local spec = manifest.studio.viewmodelParts
-				T.expect(spec and spec.model, "studio.viewmodelParts absent")
-				for name, p in spec.parts do
-					T.expect(
-						manifest.parts[p.like],
-						name .. " : pièce " .. tostring(p.like) .. " absente du manifeste"
-					)
-					T.expect(string.match(p.mesh, "^rbxassetid://%d+$"), name .. " : maillage " .. tostring(p.mesh))
-					T.expect(#p.center == 3, name .. " : centre")
-					T.expect(not manifest.parts[name], name .. " : ne doit pas être une pièce du corps")
-				end
+		T.it("le viewmodel (#111) ne garde plus de pièce à part : ViewmodelParts retiré au remontage", function()
+			T.expect(manifest.studio.viewmodelParts == nil, "studio.viewmodelParts encore présent")
+			T.expect(table.find(manifest.studio.removeModels or {}, "ViewmodelParts"), "ViewmodelParts non retiré")
+		end)
+
+		T.it("les poses du viewmodel (#111) sont écrites sur les os mesurés du modèle", function()
+			for _, b in ViewmodelKeys.BONES do
+				local m = measured.bodyBones[b.name]
+				T.expect(m, "os des poses absent des mesures : " .. b.name)
+				local head = Vector3.new(m.head[1], m.head[2], m.head[3])
+				T.expect(
+					(head - b.head).Magnitude < 2e-3,
+					string.format("%s : tête des poses à %.4f stud de la mesure", b.name, (head - b.head).Magnitude)
+				)
 			end
-		)
+			T.expectEqual(#ViewmodelKeys.BONES, #measured.bodyBoneNames)
+		end)
 
 		T.it("aucun os du corps ne porte le nom d'un os de la robe", function()
 			local cloak = {}
@@ -271,21 +276,12 @@ return function(T, Loader)
 					local part = findPart(name, spec)
 					T.expect(part and part:IsA("BasePart"), "pièce absente de son groupe dans le .rbxm : " .. name)
 				end
-				local viewmodel = manifest.studio.viewmodelParts
 				for _, group in model:GetChildren() do
-					if viewmodel and group.Name == viewmodel.model then
-						-- pièces gardées pour le viewmodel seul (#110) : celles de la table, cachées
-						for _, part in group:GetChildren() do
-							T.expect(viewmodel.parts[part.Name], "pièce du viewmodel hors manifeste : " .. part.Name)
-							T.expect(
-								part:IsA("BasePart") and part.Transparency == 1,
-								part.Name .. " doit être cachée"
-							)
-						end
-						for name in viewmodel.parts do
-							T.expect(group:FindFirstChild(name), "pièce du viewmodel absente du .rbxm : " .. name)
-						end
-					elseif group:IsA("Model") then
+					T.expect(
+						not table.find(manifest.studio.removeModels or {}, group.Name),
+						"Model retiré toujours présent : " .. group.Name
+					)
+					if group:IsA("Model") then
 						for _, part in group:GetChildren() do
 							T.expect(
 								parts[part.Name],
@@ -427,7 +423,8 @@ return function(T, Loader)
 			-- #109, itération 2 : la base et le milieu des doigts longs appuient (l'auriculaire, court, par le milieu ;
 			-- sa base peut rester à 0,03 stud ; l'annulaire, sur l'arche transverse des métacarpiens scannés, à 0,015 stud,
 			-- #115 itération 5 ; le milieu du majeur, à 0,02 stud, pour que son bout rentre sur le cuir, itération 6), les
-			-- bouts de doigts se posent sur le cuir (#115) ; rien ne s'enfonce de plus de 0,01 stud
+			-- bouts de doigts se posent sur le cuir (#115) ; rien ne s'enfonce de plus de 0,01 stud ; la base de l'index à
+			-- 0,0065 stud depuis que la faux est tournée lame vers l'avant (#111, checks.GRIP_TOLERANCE_BY_BONE)
 			local checks = measured.checks
 			T.expect(checks and checks.grip_samples and checks.grip_samples > 0, "contact non mesuré")
 			for _, finger in { "Index", "Middle", "Ring", "Pinky" } do
@@ -438,6 +435,7 @@ return function(T, Loader)
 						then 0.03
 						elseif bone == "R_Ring1" then 0.015
 						elseif bone == "R_Middle2" then 0.02
+						elseif bone == "R_Index1" then 0.0065
 						else 0.005
 					T.expect(gap ~= nil, bone .. " : contact non mesuré")
 					T.expect(gap <= tolerance, string.format("%s décollé : %.4f stud", bone, gap))

@@ -6,6 +6,8 @@ Options :
   --model death     manifeste tools/models/<modèle>.manifest.json (défaut : death)
   --bake            cuit les pièces qui ont une entrée "bake" (version détaillée -> textures PNG dans
                     assets/textures/<modèle>/), seulement si les contrôles passent ; sinon les textures restent
+  --bake-parts A,B  avec --bake : ne cuit que ces pièces (#111 : les autres gardent leurs textures et leurs mesures de
+                    cuisson ; une nouvelle cuisson de la faux changerait ses textures, #126)
   --glb <chemin>    exporte la version jouable (pièces du manifeste et armature) en GLB
   --blend <chemin>  enregistre la scène (contrôle à l'œil, jamais versionnée)
   --no-drape        robe sans simulation de tissu (forme dessinée, plus rapide ; ni --bake ni --glb)
@@ -42,7 +44,7 @@ def args():
     """Cette méthode permet de lire les options passées après `--`."""
     argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     opts = {"model": "death", "bake": False, "glb": None, "blend": None, "drape": True, "write": True,
-            "accept_drape": False}
+            "accept_drape": False, "bake_parts": None}
     k = 0
     while k < len(argv):
         a = argv[k]
@@ -53,6 +55,11 @@ def args():
             k += 1
         elif a == "--bake":
             opts["bake"] = True
+        elif a == "--bake-parts":
+            if k + 1 >= len(argv):
+                raise SystemExit(f"{a} attend une valeur")
+            opts["bake_parts"] = set(argv[k + 1].split(","))
+            k += 1
         elif a == "--no-drape":
             opts["drape"] = False
         elif a == "--no-write":
@@ -214,7 +221,7 @@ def main():
     for name, spec in m["parts"].items():
         if not spec.get("bake"):
             continue
-        if opts["bake"] and not errors:
+        if opts["bake"] and not errors and (opts["bake_parts"] is None or name in opts["bake_parts"]):
             fresh[name] = bake_part(m, model, name, spec, bake_dir)
         else:
             kinds = ("color", "normal", "roughness") if spec["bake"].get("normal", True) else ("color", "roughness")
@@ -225,6 +232,11 @@ def main():
                 baked[name] = maps
     if BAKE_SPIKES:
         extra["bakeSpikesPct"] = dict(BAKE_SPIKES)
+        if opts["bake_parts"] is not None and os.path.isfile(measured_path):
+            # cuisson partielle : les pièces non recuites gardent leurs mesures
+            with open(measured_path, encoding="utf-8") as f:
+                kept = json.load(f).get("bakeSpikesPct") or {}
+            extra["bakeSpikesPct"] = {**kept, **BAKE_SPIKES}
         for name, pct in BAKE_SPIKES.items():
             limit = m["parts"][name]["bake"].get("spikesMax", SPIKES_MAX_PCT)
             if pct > limit:

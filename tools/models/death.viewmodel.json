@@ -1,0 +1,307 @@
+{
+ "Rest": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 80.7,
+   "pronation": -85.0,
+   "wristTurn": 35.3,
+   "wristError": 0.0,
+   "reach": 0.761
+  },
+  "jointGapMax": 0.0
+ },
+ "RestCurl": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 80.7,
+   "pronation": -85.0,
+   "wristTurn": 35.3,
+   "wristError": 0.0,
+   "reach": 0.761
+  },
+  "jointGapMax": 0.0
+ },
+ "Reach": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 88.8,
+   "pronation": -46.5,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.714,
+   "indexAim": 0.0
+  },
+  "jointGapMax": 0.0
+ },
+ "Blow": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 79.4,
+   "pronation": 32.8,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.77
+  },
+  "jointGapMax": 0.0
+ },
+ "PullFrom": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 56.0,
+   "pronation": 37.5,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.883
+  },
+  "jointGapMax": 0.0
+ },
+ "PullTo": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 94.3,
+   "pronation": 53.2,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.68
+  },
+  "jointGapMax": 0.0
+ },
+ "PullTug": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 44.9,
+   "pronation": 29.6,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.925
+  },
+  "jointGapMax": 0.0
+ },
+ "Reap0": {
+  "right": {
+   "elbowFlex": 86.5,
+   "pronation": 5.3,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.728,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 39.3,
+   "pronation": -65.5,
+   "wristTurn": 0.0,
+   "wristError": 0.0001,
+   "reach": 0.941
+  },
+  "jointGapMax": 0.0
+ },
+ "Reap1": {
+  "right": {
+   "elbowFlex": 96.1,
+   "pronation": 19.9,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.668,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 63.6,
+   "pronation": -46.7,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.849
+  },
+  "jointGapMax": 0.0
+ },
+ "Reap2": {
+  "right": {
+   "elbowFlex": 85.6,
+   "pronation": 41.6,
+   "wristTurn": 19.0,
+   "wristError": 0.0,
+   "reach": 0.733,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 101.7,
+   "pronation": -85.0,
+   "wristTurn": 21.1,
+   "wristError": 0.0001,
+   "reach": 0.63
+  },
+  "jointGapMax": 0.0
+ },
+ "_bones": [
+  "Spine",
+  "R_UpperArm",
+  "R_Forearm",
+  "R_Radius",
+  "R_Hand",
+  "R_Thumb1",
+  "R_Thumb2",
+  "R_Thumb3",
+  "R_Index1",
+  "R_Index2",
+  "R_Index3",
+  "R_Middle1",
+  "R_Middle2",
+  "R_Middle3",
+  "R_Ring1",
+  "R_Ring2",
+  "R_Ring3",
+  "R_Pinky1",
+  "R_Pinky2",
+  "R_Pinky3",
+  "R_Sleeve1",
+  "R_Sleeve2",
+  "L_UpperArm",
+  "L_Forearm",
+  "L_Radius",
+  "L_Hand",
+  "L_Thumb1",
+  "L_Thumb2",
+  "L_Thumb3",
+  "L_Index1",
+  "L_Index2",
+  "L_Index3",
+  "L_Middle1",
+  "L_Middle2",
+  "L_Middle3",
+  "L_Ring1",
+  "L_Ring2",
+  "L_Ring3",
+  "L_Pinky1",
+  "L_Pinky2",
+  "L_Pinky3",
+  "L_Sleeve1",
+  "L_Sleeve2"
+ ],
+ "_scythe": {
+  "grip": [
+   1.2999999523162842,
+   1.3600000143051147,
+   -1.5000001192092896
+  ],
+  "pommel": [
+   1.5279711484909058,
+   -2.999736785888672,
+   -0.5736411809921265
+  ],
+  "head": [
+   1.1265795230865479,
+   3.654759645462036,
+   -1.9906688928604126
+  ],
+  "tip": [
+   0.9382862448692322,
+   0.9040728807449341,
+   -4.829716682434082
+  ],
+  "bladeCenter": [
+   1.0082818269729614,
+   2.5591840744018555,
+   -3.736943006515503
+  ],
+  "bladeNormal": [
+   -0.995363175868988,
+   -0.03520393371582031,
+   0.08951500803232193
+  ]
+ },
+ "_leftGrip": {
+  "palm_angle": 25.7,
+  "Index": {
+   "flex": [
+    40,
+    45.0,
+    79.7
+   ],
+   "contact": false,
+   "wrap": 219.0
+  },
+  "Middle": {
+   "flex": [
+    28.8,
+    64.7,
+    80.0
+   ],
+   "contact": false,
+   "wrap": 218.8
+  },
+  "Ring": {
+   "flex": [
+    15.0,
+    56.6,
+    50.1
+   ],
+   "contact": false,
+   "wrap": 215.2
+  },
+  "Pinky": {
+   "flex": [
+    1.9,
+    16.2,
+    58.2
+   ],
+   "contact": false,
+   "wrap": 158.9
+  },
+  "thumb_shaft_angle": 61.7,
+  "thumb_gap": 0.0075,
+  "tip_gaps": {
+   "Index": 0.0203,
+   "Middle": 0.0202,
+   "Ring": 0.0297,
+   "Pinky": 0.0015
+  }
+ }
+}

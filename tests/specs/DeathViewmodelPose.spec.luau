@@ -1,17 +1,16 @@
--- DeathViewmodelPose (#74) : choix de l'état d'après les événements, poses et cadrage des mains et de la faux de la
--- Mort en première personne (un clone du maillage des mains par main montrée, faux tournée et glissée sur son
--- manche), manches d'ombre, rendu selon la lumière. Les règles de cadrage sont dans tests/lib/ViewmodelFraming.luau
--- (partagées avec le script de calage des poses) ; chaque règle doit relever zéro écart.
+-- DeathViewmodelPose (#74, refait en #111) : choix de l'état d'après les événements, poses du rig du corps en
+-- première personne (images clés de Shared.DeathViewmodelKeys, doigts compris), faux tenue par la main droite, cadrage
+-- et rendu selon la lumière. Les règles de cadrage sont dans tests/lib/ViewmodelFraming.luau (sommets réels du
+-- modèle, posés comme le jeu pose le maillage) ; chaque règle doit relever zéro écart.
 return function(T, Loader)
 	local L = Loader.new()
 	local P = L:require("src/shared/DeathViewmodelPose")
-	local M = L:require("src/shared/ViewmodelMotion")
+	local Keys = L:require("src/shared/DeathViewmodelKeys")
 	local GameConfig = L:require("src/shared/GameConfig")
 	local HudLayout = L:require("src/shared/HudLayout")
 	local F = L:require("tests/lib/ViewmodelFraming")
+	local FingerFlex = L:require("tests/lib/FingerFlex")
 	local State = P.State
-	-- Flottement à t = 0 (les deux mains ont des phases différentes) : écart toléré sur une position imposée à l'écran
-	local FLOAT_SLACK = 0.03
 	local base = { t = 0, moving = 0 }
 
 	-- Cette méthode permet d'exiger qu'une règle de cadrage ne relève aucun écart lorsqu'un test la contrôle (les
@@ -21,7 +20,7 @@ return function(T, Loader)
 			return
 		end
 		local lines = {}
-		for i = 1, math.min(#issues, 6) do
+		for i = 1, math.min(#issues, 8) do
 			table.insert(lines, issues[i].why)
 		end
 		error(string.format("%s : %d écart(s), dont %s", label, #issues, table.concat(lines, " ; ")), 2)
@@ -44,7 +43,15 @@ return function(T, Loader)
 		end)
 		T.it("fauche le temps de l'invite « Faucher »", function()
 			T.expectEqual(P.REAP_TIME, GameConfig.REAP_DURATION)
-			T.expectEqual(P.REAP_TIME, 4)
+		end)
+		T.it("joue la frappe en entier à la fin de l'invite, même si la lutte commence", function()
+			T.expectEqual(P.choose({ reaping = false, reaching = false, strikeAge = 0 }), State.Strike)
+			T.expectEqual(P.choose({ pull = 0, reaping = false, reaching = false, strikeAge = 0.5 }), State.Strike)
+			T.expectEqual(
+				P.choose({ pull = 0, reaping = false, reaching = false, strikeAge = P.STRIKE_TIME }),
+				State.Pull
+			)
+			T.expectEqual(P.choose({ reaping = false, reaching = false, strikeAge = P.STRIKE_TIME }), State.Rest)
 		end)
 	end)
 
@@ -61,6 +68,81 @@ return function(T, Loader)
 			T.expectEqual(P.parseDebug("Dance"), nil)
 			T.expectEqual(P.parseDebug(nil), nil)
 			T.expectEqual(P.parseDebug(3), nil)
+		end)
+	end)
+
+	T.describe("DeathViewmodelKeys : poses clés générées", function()
+		T.it("range les os parent avant enfant, avec les os des manches sous l'avant-bras", function()
+			local seen = {}
+			for _, b in Keys.BONES do
+				T.expect(b.parent == nil or seen[b.parent], b.name .. " avant son parent")
+				seen[b.name] = true
+			end
+			for _, s in P.SLEEVES do
+				T.expectEqual(P.BONE[s.first].parent, s.parent)
+				T.expectEqual(P.BONE[s.second].parent, s.first)
+			end
+			T.expectEqual(#Keys.BONES, 43)
+		end)
+		T.it("a toutes les poses des états, chacune posant les doigts de la main gauche", function()
+			for _, name in
+				{
+					"Rest",
+					"RestCurl",
+					"Reach",
+					"Blow",
+					"Reap0",
+					"Reap1",
+					"Reap2",
+					"PullFrom",
+					"PullTo",
+					"PullTug",
+				}
+			do
+				local key = Keys.KEYS[name]
+				T.expect(key ~= nil, "pose " .. name .. " absente")
+				-- main droite : la prise du modèle (doigts au repos par rapport à la main), sauf geste
+				T.expect(key.L_Index2 and key.L_Thumb2, name .. " : doigts non posés")
+			end
+		end)
+		T.it("donne des rotations unitaires", function()
+			for name, key in Keys.KEYS do
+				for bone, q in key do
+					T.expectNear(q[1] ^ 2 + q[2] ^ 2 + q[3] ^ 2 + q[4] ^ 2, 1, 1e-3)
+					T.expect(P.BONE[bone] ~= nil, name .. " : os inconnu " .. bone)
+				end
+			end
+		end)
+		T.it("ne bouge pas le haut du corps : épaules fixes", function()
+			local d = P.fk(P.pose(State.Reap, { t = 0, moving = 0, progress = 0.55 }))
+			for _, n in { "L_UpperArm", "R_UpperArm" } do
+				local h = P.BONE[n].head
+				T.expectNear((d[n] * h - h).Magnitude, 0, 1e-4)
+			end
+		end)
+		T.it("plie chaque doigt d'une courbe continue vers la paume, sans phalange vers le dos (deux mains)", function()
+			local issues = {}
+			for name in Keys.KEYS do
+				local d = P.fk(P.key(name))
+				for _, side in { "L", "R" } do
+					for _, issue in FingerFlex.issues(d, side, name) do
+						table.insert(issues, issue)
+					end
+				end
+			end
+			expectClean(issues, "flexion des doigts")
+		end)
+		T.it("garde chaque os sur son parent (aucun trou aux articulations)", function()
+			local d = P.fk(P.key("Reap2"))
+			for _, b in Keys.BONES do
+				if b.parent then
+					local parentTail = P.BONE[b.parent].tail
+					-- tête d'un enfant au bout de son parent : même déplacement des deux côtés
+					if (parentTail - b.head).Magnitude < 1e-3 then
+						T.expectNear((d[b.parent] * b.head - d[b.name] * b.head).Magnitude, 0, 1e-4)
+					end
+				end
+			end
 		end)
 	end)
 
@@ -81,149 +163,133 @@ return function(T, Loader)
 	end)
 
 	T.describe("DeathViewmodelPose : cadrage dans tous les états", function()
-		T.it(
-			"ne pose rien sur les panneaux du HUD, cache les mains non montrées, couvre le bout ouvert des avant-bras",
-			function()
-				local issues = {}
-				for _, sample in F.samples() do
-					local sub = {}
-					F.common(sample.frames, sub, sample.pulling)
-					for _, issue in sub do
-						issue.why = sample.label .. " : " .. issue.why
-						table.insert(issues, issue)
-					end
-				end
-				expectClean(issues, "règles communes")
-			end
-		)
-		T.it("cadre le repos : griffes en bas à gauche, manche à droite, centre libre, manches par le bas", function()
+		T.it("ne pose ni main ni faux sur le HUD, ne coupe rien, ne croise jamais les bras", function()
 			local issues = {}
-			F.rest(P.frames(State.Rest, base), issues)
+			for _, sample in F.samples() do
+				F.common(F.view(sample.state, sample.info), issues, sample.label)
+			end
+			expectClean(issues, "règles communes")
+		end)
+		T.it("cadre le repos : main gauche en bas à gauche, faux à droite, lame cachée, centre libre", function()
+			local issues = {}
+			for i = 0, 4 do
+				F.rest(F.view(State.Rest, { t = i * 1.15, moving = 0 }), issues, "repos " .. i)
+			end
 			expectClean(issues, "repos")
 		end)
-		T.it("fait s'abattre la faux devant le centre au fauchage, puis remonter", function()
+		T.it("fauche en diagonale, de haut à droite vers le bas à gauche, main gauche sous la droite", function()
 			local issues = {}
 			F.reap(issues)
 			expectClean(issues, "fauchage")
 		end)
-		T.it("tient le manche à deux mains pendant la lutte, lame crochetée devant, recul visible", function()
+		T.it("tire l'âme de la main gauche seule, paume vers l'avant, par à-coups, faux au repos", function()
 			local issues = {}
 			F.pull(issues)
 			expectClean(issues, "traction")
 		end)
 	end)
 
-	-- Cette méthode permet de savoir si un point est dans un ellipsoïde de manche lorsque son raccord à l'épaule est
-	-- contrôlé.
-	local function inside(part, point: Vector3): boolean
-		local l = part.frame:PointToObjectSpace(point)
-		local r = part.size / 2
-		return (l.X / r.X) ^ 2 + (l.Y / r.Y) ^ 2 + (l.Z / r.Z) ^ 2 <= 1
-	end
-
-	T.describe("DeathViewmodelPose : manches d'ombre", function()
-		local cuff = P.cuff(P.REST.right, "right")
-		local shoulder = P.SLEEVES.right.shoulder
-		local parts = P.sleeveParts(cuff, shoulder)
+	T.describe("DeathViewmodelPose : gestes", function()
+		T.it("tient la faux par la main droite : elle ne glisse jamais", function()
+			for _, sample in F.samples() do
+				local d = P.fk(P.pose(sample.state, sample.info))
+				T.expect(P.scythe(d) == d.R_Hand, sample.label)
+			end
+		end)
+		T.it("bouge lentement les doigts gauches au repos, sans bouger la faux", function()
+			local a = F.view(State.Rest, { t = 0, moving = 0 })
+			local b = F.view(State.Rest, { t = P.FINGERS.period / 2, moving = 0 })
+			local tipA = F.joint(a, "L_Index3", true) - F.joint(a, "L_Hand")
+			local tipB = F.joint(b, "L_Index3", true) - F.joint(b, "L_Hand")
+			T.expect((tipA - tipB).Magnitude > 0.03, "doigts figés")
+		end)
+		T.it("vise de l'index le point regardé (centre de l'écran, vers l'horizon), à 10 degrés près", function()
+			local worst = 0
+			for _, info in
+				{ { t = 0, moving = 0 }, { t = 1.3, moving = 0 }, { t = 0.4, moving = 1 }, { t = 2.2, moving = 1 } }
+			do
+				local d = P.fk(P.pose(State.Reach, info))
+				local base, tip = P.index(d)
+				local axis = (tip - base).Unit
+				local toPoint = (P.aimPoint() - base).Unit
+				worst = math.max(worst, math.deg(math.acos(math.clamp(axis:Dot(toPoint), -1, 1))))
+				-- l'index entier à l'écran, hors des panneaux du HUD
+				for _, c in { base, tip } do
+					local f = F.fraction(c) :: Vector2
+					T.expect(F.onScreen(f, -0.02), "index coupé par le bord")
+					T.expect(not (f.X > P.HUD_CLEAR.x and f.Y > P.HUD_CLEAR.y), "index sous le panneau du rôle")
+				end
+			end
+			T.expect(worst <= 10, string.format("index à %.1f degrés du point regardé", worst))
+		end)
 		T.it(
-			"donne un ourlet puis des ellipsoïdes, tous opaques (rien de clair entre la main et la manche)",
+			"frappe d'un seul trait : descente de 0,15 à 0,25 s qui accélère, pointe sans arrêt ni demi-tour",
 			function()
-				T.expectEqual(#parts, P.SLEEVE.count + 1)
-				for i = 1, #parts do
-					T.expectEqual(parts[i].transparency, 0)
+				local s = P.STRIKE
+				T.expect(s.descent >= 0.15 and s.descent <= 0.25, "descente hors de 0,15 à 0,25 s")
+				-- la pointe de la lame tourne autour de l'épaule droite toujours dans le même sens pendant la descente
+				-- et le suivi, et va de plus en plus vite pendant la descente
+				local shoulder = P.toCamera(P.BONE.R_UpperArm.head)
+				local prev: Vector3?, prevSpeed, first: Vector3? = nil, 0, nil
+				local steps = 30
+				for i = 0, steps do
+					local age = (s.descent + s.follow) * i / steps
+					local tip = F.strike(age).marks.tip - shoulder
+					if prev then
+						local w = prev:Cross(tip)
+						local angle = math.atan2(w.Magnitude, prev:Dot(tip))
+						if first == nil and angle > 1e-4 then
+							first = w.Unit
+						end
+						T.expect(
+							angle <= 1e-4 or first == nil or w:Dot(first :: Vector3) > 0,
+							string.format("demi-tour de la pointe à %.3f s", age)
+						)
+						if age <= s.descent then
+							T.expect(
+								angle > 0 and angle >= prevSpeed * 0.98,
+								string.format("la pointe ralentit à %.3f s", age)
+							)
+							prevSpeed = angle
+						end
+					end
+					prev = tip
 				end
 			end
 		)
-		T.it("couvre l'avant-bras depuis le poignet même, dans tous les états", function()
-			T.expectEqual(F.STUMP.from, 0)
-			T.expect(F.stumpCover(parts, cuff.Position) >= F.STUMP.radius, "poignet découvert")
+		T.it("part de l'armé et finit au repos", function()
+			local armed = P.fk(P.pose(State.Reap, { t = 0, moving = 0, progress = 1 }))
+			local start = P.fk(P.pose(State.Strike, { t = 0, moving = 0, strikeAge = 0 }))
+			T.expectNear((armed.R_Hand.Position - start.R_Hand.Position).Magnitude, 0, 1e-3)
+			local done = P.fk(P.pose(State.Strike, { t = 0, moving = 0, strikeAge = P.STRIKE_TIME }))
+			local rest = P.fk(P.pose(State.Rest, base))
+			T.expectNear((done.R_Hand.Position - rest.R_Hand.Position).Magnitude, 0, 1e-3)
 		end)
-		T.it("relève le repli d'une manche en épingle", function()
-			-- épaule derrière le coude, dans le prolongement inverse de l'avant-bras : deux branches en V
-			local hairpin = cuff.Position + cuff.LookVector * 0.4 + Vector3.new(0, -2, 0)
-			local _, turn = F.sleeveFold(cuff, hairpin)
-			T.expect(turn > F.MAX_FOLD, string.format("épingle non relevée (%.0f degrés)", turn))
-			local _, rest = F.sleeveFold(cuff, shoulder)
-			T.expect(rest <= F.MAX_FOLD, string.format("repos replié de %.0f degrés", rest))
-		end)
-		T.it("part du poignet le long de l'avant-bras et finit à l'épaule", function()
-			T.expect((parts[1].frame.Position - cuff.Position).Magnitude < 0.1, "bout loin du poignet")
-			T.expect(parts[2].frame.LookVector:Dot(cuff.LookVector) > 0.7, "manche qui ne suit pas l'avant-bras")
-			T.expect(inside(parts[#parts], shoulder), "manche qui n'atteint pas l'épaule")
-		end)
-		T.it("s'élargit du poignet à l'épaule, et les ellipsoïdes se chevauchent", function()
-			for i = 3, #parts do
-				T.expect(parts[i].size.X >= parts[i - 1].size.X, "manche qui s'affine vers l'épaule")
-				local gap = (parts[i].frame.Position - parts[i - 1].frame.Position).Magnitude
-				T.expect(gap < parts[i].size.Z / 2, "ellipsoïdes disjoints")
+		T.it("ne bouge que le bras gauche pour se tendre ou souffler", function()
+			local rest = P.fk(P.pose(State.Rest, base))
+			for _, view in
+				{
+					F.view(State.Reach, { t = 0, moving = 0 }),
+					F.view(State.Blow, { t = 0, moving = 0, blowAge = P.BLOW_TIME / 2 }),
+				}
+			do
+				T.expectNear((view.deltas.R_Hand.Position - rest.R_Hand.Position).Magnitude, 0, 1e-5)
 			end
-		end)
-		T.it("suit la main tendue depuis la même épaule", function()
-			local f = P.frames(State.Reach, { t = 0, moving = 0, target = Vector3.new(0, 0, -1) })
-			local sleeves = P.sleeves(f)
-			T.expect(inside(sleeves.left[#sleeves.left], P.SLEEVES.left.shoulder), "épaule déplacée")
-			T.expect((sleeves.left[1].frame.Position - f.leftCuff.Position).Magnitude < 0.1, "manche détachée")
-		end)
-		T.it("suit la main gauche sur le manche pendant la lutte", function()
-			local f = P.frames(State.Pull, { t = 0, moving = 0, pull = 0.5 })
-			T.expect((f.leftCuff.Position - P.cuff(f.left, "left").Position).Magnitude < 1e-6, "manche détachée")
-		end)
-	end)
-
-	T.describe("DeathViewmodelPose : repos", function()
-		local f = P.frames(State.Rest, base)
-		T.it("fait du groupe faux le clone droit tourné et glissé sur l'axe du manche", function()
-			local onAxis = P.SCYTHE_AXIS.point + P.SCYTHE_AXIS.direction * 1.5
-			local shifted = P.SCYTHE_AXIS.direction * P.REST.slide
-			T.expectNear(((f.right * (onAxis + shifted)) - (f.scythe * onAxis)).Magnitude, 0, 1e-5)
-			T.expect((P.twist(P.REST.twist) * Vector3.new(-1, 0, 0)).Z > 0.9, "lame vers l'arrière au repos")
-		end)
-	end)
-
-	T.describe("DeathViewmodelPose.frames : états", function()
-		T.it("amène les griffes vers une cible au centre, sous le centre", function()
-			local f = P.frames(State.Reach, { t = 0, moving = 0, target = Vector3.new(0, 0, -1) })
-			local claw = M.project(P.claw(f.left), P.FOV, P.ASPECT)
-			T.expect(claw ~= nil and claw.Y <= P.REACH.maxY + FLOAT_SLACK, "griffes au-dessus de leur zone")
-			local rest = M.project(P.claw(P.frames(State.Rest, base).left), P.FOV, P.ASPECT)
-			T.expect(claw.X > rest.X + 0.2, "main pas tendue")
-		end)
-		T.it("garde les griffes dans leur zone même vers une cible de côté ou derrière", function()
-			for _, dir in { Vector3.new(1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(-1, 1, -0.1), Vector3.zero } do
-				local f = P.frames(State.Reach, { t = 0, moving = 0, target = dir })
-				local s = M.project(P.claw(f.left), P.FOV, P.ASPECT)
-				local r = P.REACH
-				T.expect(
-					s ~= nil
-						and s.X >= r.minX - FLOAT_SLACK
-						and s.X <= r.maxX + FLOAT_SLACK
-						and s.Y >= r.minY - FLOAT_SLACK
-						and s.Y <= r.maxY + FLOAT_SLACK,
-					"hors zone"
-				)
-			end
-		end)
-		T.it("ne bouge que la main gauche pour se tendre", function()
-			local f = P.frames(State.Reach, { t = 0, moving = 0, target = Vector3.new(0, 0, -1) })
-			local rest = P.frames(State.Rest, base)
-			T.expectNear((f.right.Position - rest.right.Position).Magnitude, 0, 1e-6)
-			T.expect((f.left.Position - rest.left.Position).Magnitude > 0.2, "main gauche immobile")
 		end)
 		T.it("pousse la main gauche au milieu du souffle et la ramène à la fin", function()
-			local mid = P.frames(State.Blow, { t = 0, moving = 0, blowAge = P.BLOW_TIME / 2 })
-			local done = P.frames(State.Blow, { t = 0, moving = 0, blowAge = P.BLOW_TIME })
-			local rest = P.frames(State.Rest, base)
-			T.expect((P.claw(mid.left) - P.claw(rest.left)).Magnitude > 0.35, "geste trop faible")
-			T.expectNear((done.left.Position - rest.left.Position).Magnitude, 0, 1e-6)
-			T.expectNear((done.right.Position - rest.right.Position).Magnitude, 0, 1e-6)
+			local mid = F.view(State.Blow, { t = 0, moving = 0, blowAge = P.BLOW_TIME / 2 })
+			local done = F.view(State.Blow, { t = 0, moving = 0, blowAge = P.BLOW_TIME })
+			local rest = F.view(State.Rest, base)
+			T.expect((P.claw(mid.deltas) - P.claw(rest.deltas)).Magnitude > 0.3, "geste trop faible")
+			T.expectNear((P.claw(done.deltas) - P.claw(rest.deltas)).Magnitude, 0, 1e-4)
 		end)
 		T.it("part du repos au début du fauchage", function()
-			local start = P.frames(State.Reap, { t = 0, moving = 0, progress = 0 })
-			local rest = P.frames(State.Rest, base)
-			T.expectNear((start.scythe.Position - rest.scythe.Position).Magnitude, 0, 1e-6)
+			local start = P.fk(P.pose(State.Reap, { t = 0, moving = 0, progress = 0 }))
+			local rest = P.fk(P.pose(State.Rest, base))
+			T.expectNear((start.R_Hand.Position - rest.R_Hand.Position).Magnitude, 0, 1e-5)
 		end)
 		T.it("tire par saccades lentes : recul de 0 à 1 sur la période, sans à-coup", function()
-			local period = P.PULL.tug.period
+			local period = P.PULL.period
 			T.expect(period >= 0.8 and period <= 1.5, "cycle de traction hors de 1 s environ")
 			T.expectNear(P.tug(0), 0)
 			T.expectNear(P.tug(period / 2), 1)
@@ -234,28 +300,24 @@ return function(T, Loader)
 				prev = v
 			end
 		end)
-		T.it("tremble pendant la lutte, peu", function()
-			local a = P.frames(State.Pull, { t = 0.1, moving = 0, pull = 0.5 })
-			local b = P.frames(State.Pull, { t = 0.11, moving = 0, pull = 0.5 })
-			local d = (a.right.Position - b.right.Position).Magnitude
-			T.expect(d > 0.001 and d < 0.08, string.format("tremblement de %.3f", d))
+		T.it("fond deux poses sans saut : à mi-chemin entre les deux", function()
+			local a, b = P.key("Rest"), P.key("Reap2")
+			local mid = P.fk(P.blend(a, b, 0.5)).R_Hand.Position
+			local pa, pb = P.fk(a).R_Hand.Position, P.fk(b).R_Hand.Position
+			T.expect((mid - pa).Magnitude < (pb - pa).Magnitude, "fondu hors du chemin")
+			T.expect((mid - pb).Magnitude < (pb - pa).Magnitude, "fondu hors du chemin")
 		end)
 	end)
 
 	T.describe("DeathViewmodelPose.look", function()
 		T.it("voile et allège dans l'ombre, rend tout à la lumière", function()
 			local t0, f0 = P.look(0)
-			local t1, f1, s1 = P.look(1)
+			local t1, f1 = P.look(1)
 			T.expect(t0 > 0 and f0 < 1, "ombre : discrète")
 			T.expectNear(t1, 0)
 			T.expectNear(f1, 1)
-			T.expectNear(s1, 0)
 			local tm = P.look(0.5)
 			T.expect(tm > t1 and tm < t0, "fondu")
-		end)
-		T.it("rend les manches moins lisibles que les mains dans l'ombre", function()
-			local t0, _, s0 = P.look(0)
-			T.expect(s0 > t0, "manche plus lisible que la main dans l'ombre")
 		end)
 	end)
 end

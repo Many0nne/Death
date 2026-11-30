@@ -28,6 +28,9 @@ GRIP_TOP = HAND_T + 0.035
 # manche incliné de SHAFT_TILT degrés vers l'avant (penché vers le corps comme forgée), la main droite à HAND_POINT
 SHAFT_TILT = 12.0
 HAND_POINT = Vector((1.30, 1.50, 1.36))
+# #111, retour de l'utilisateur : la lame pointe dans la direction du regard de la Mort (vers l'avant), pas vers sa
+# gauche : la faux forgée (lame vers -X) tourne de SHAFT_ROLL degrés autour de son manche avant d'être posée
+SHAFT_ROLL = -85.0
 
 _rnd = random.Random(8101)
 # nœuds du bois : (t, angle, hauteur, largeur) ; tirés une fois, la graine est fixe
@@ -46,6 +49,7 @@ def placement():
     want = Vector((math.sin(lean), math.sin(math.radians(SHAFT_TILT)), 1.0))
     want.z = math.sqrt(max(0.0, 1 - want.x ** 2 - want.y ** 2))
     rot = forged.rotation_difference(want.normalized()).to_matrix().to_4x4()
+    rot = rot @ Matrix.Rotation(math.radians(SHAFT_ROLL), 4, forged)
     pivot = shaft_point(HAND_T)
     return Matrix.Translation(HAND_POINT) @ rot @ Matrix.Translation(-pivot)
 

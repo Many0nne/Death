@@ -1,7 +1,7 @@
 -- Mouvement d'un viewmodel (#74), commun à tout objet tenu en première personne (mains et faux de la Mort, lampe
 -- torche des mortels #67) : flottement lent, balancement quand la caméra tourne, lissage des poses, courbes de geste,
 -- projection à l'écran et composition des repères. Logique pure, testée en Lune ; le montage (pièces locales collées
--- à la caméra) vit dans Client.Viewmodel.
+-- à la caméra) vit dans le client (Client.DeathViewmodel pour la Mort).
 --
 -- Repères : une pose est un CFrame dans l'espace de la caméra (X à droite, Y en haut, -Z devant). Un groupe de pièces
 -- (une main, la faux) a une ancre (pièce de référence) : la pose dit où va l'ancre, chaque pièce garde son écart à

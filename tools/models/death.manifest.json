@@ -71,14 +71,16 @@
       "castShadow": true,
       "bake": {
         "size": 512, "cc0": "rough_linen", "seed": 84,
+        "_spikes": "#111 : manche raccourcie au poignet, l'ourlet serré fait des plis plus étroits (0,36 % de pixels très inclinés), vérifié au rendu texturé",
+        "spikesMax": 0.5,
         "dark": [0.004, 0.004, 0.005], "light": [0.05, 0.046, 0.05],
         "rough": [0.78, 1.0], "scale": [8, 8], "normalStrength": 1.2, "grime": 0.6,
         "subdiv": 2, "noise": [2.0, 0.02], "fine": [0.1, 0.008], "cage": [0.03, 0.06]
       },
       "surface": {
-        "ColorMap": "rbxassetid://88476159572632",
-        "NormalMap": "rbxassetid://97968750590661",
-        "RoughnessMap": "rbxassetid://97696474259790"
+        "ColorMap": "rbxassetid://139977313387865",
+        "NormalMap": "rbxassetid://96376451357589",
+        "RoughnessMap": "rbxassetid://135367986769747"
       }
     },
     "Hands": {
@@ -87,12 +89,12 @@
       "bake": {
         "size": 1024, "shader": "bone", "seed": 85,
         "subdiv": 2, "noise": [26.0, 0.0012], "fine": [0.02, 0.0006], "cage": [0.003, 0.008],
-        "spikesMax": 2.0, "_spikes": "#115, itération 5 : os scannés BodyParts3D, version détaillée = scan pleine résolution, 1,9 % (petits reliefs du scan que la décimation ne garde pas) ; itération 3 : os à nu, petits et serrés (interstices de 0,003 stud aux articulations) ; rayons de cuisson courts pour ne pas toucher l os voisin ; itération 4 : plus de griffe, 0,9 % (dômes des houppes et des têtes articulaires, os fins : grandes corrections de normales voulues, vérifiées au rendu texturé)"
+        "spikesMax": 2.2, "_spikes": "#111 : prise refaite par le solveur sur la faux tournée lame vers l'avant, UV recalculées, 2,14 % (marge de #123) ; #115, itération 5 : os scannés BodyParts3D, version détaillée = scan pleine résolution, 1,9 % (petits reliefs du scan que la décimation ne garde pas) ; itération 3 : os à nu, petits et serrés (interstices de 0,003 stud aux articulations) ; rayons de cuisson courts pour ne pas toucher l os voisin ; itération 4 : plus de griffe, 0,9 % (dômes des houppes et des têtes articulaires, os fins : grandes corrections de normales voulues, vérifiées au rendu texturé)"
       },
       "surface": {
-        "ColorMap": "rbxassetid://105851306951001",
-        "NormalMap": "rbxassetid://86042374427086",
-        "RoughnessMap": "rbxassetid://110205983333007"
+        "ColorMap": "rbxassetid://79657423570503",
+        "NormalMap": "rbxassetid://81072304669633",
+        "RoughnessMap": "rbxassetid://100329635162113"
       }
     },
     "Torso": {
@@ -162,20 +164,8 @@
     "Pommel": { "group": "Scythe", "maxTris": 500, "material": "Metal", "color": [36, 34, 34], "castShadow": true }
   },
   "studio": {
-    "viewmodelParts": {
-      "_doc": "#110 : pièces gardées pour le viewmodel seul (Client.DeathViewmodel), rangées dans un Model à part (jamais liées aux os, rigides), cachées (Transparency 1) et retirées des corps portés (Server.DeathBody, Server.DebugBots). ViewmodelHands : le maillage des mains de #115 (itération 6, modèle 95062717542100), sur lequel les poses du viewmodel ont été calées ; la Mort tient désormais la faux en bâton (avant-bras perpendiculaire au manche), le viewmodel garde l'ancienne prise jusqu'à #111. center : centre mesuré de la pièce à #115 (repère Roblox de la racine).",
-      "model": "ViewmodelParts",
-      "parts": {
-        "ViewmodelHands": {
-          "mesh": "rbxassetid://124249788850592", "like": "Hands", "center": [0.3469, 0.7169, -1.5087],
-          "surface": {
-            "ColorMap": "rbxassetid://126206783278405",
-            "NormalMap": "rbxassetid://130801912504863",
-            "RoughnessMap": "rbxassetid://139791404682838"
-          }
-        }
-      }
-    },
+    "_removeModels": "#111 : Model retirés du modèle au remontage (ViewmodelParts : l'ancien maillage des mains gardé pour le viewmodel de #110, remplacé par les vrais bras posés os par os, Client.DeathViewmodel).",
+    "removeModels": ["ViewmodelParts"],
     "weldTo": "HumanoidRootPart",
     "groupWeld": { "Scythe": "RightHand" },
     "remove": ["Hood", "Void", "Sleeve", "BoneArm", "HoodShadow"],

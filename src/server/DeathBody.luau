@@ -20,9 +20,6 @@ DeathBody.ATTRIBUTE = "DeathBody"
 local DROP_HEIGHT = 1
 -- Script d'animation par défaut de Roblox, non repris sur le corps de la Mort
 DeathBody.SKIPPED_SCRIPT = "Animate"
--- Model du modèle qui range les pièces gardées pour le viewmodel seul (#110, tools/models/death.manifest.json,
--- studio.viewmodelParts) : retiré des corps portés
-DeathBody.VIEWMODEL_PARTS = "ViewmodelParts"
 
 -- Cette méthode permet de savoir si un personnage porte déjà le corps de la Mort lorsque le rôle est réappliqué.
 function DeathBody.isWorn(character: Model?): boolean
@@ -52,11 +49,6 @@ function DeathBody.dress(player: Player): boolean
 	local body = model:Clone()
 	-- soudures des maillages skinnés perdues par `rojo serve` : reliées avant d'entrer en jeu (sinon ils tombent)
 	DeathWelds.repair(body)
-	-- pièces gardées pour le viewmodel seul (#110, l'ancien maillage des mains) : pas sur le corps porté
-	local viewmodelOnly = body:FindFirstChild(DeathBody.VIEWMODEL_PARTS)
-	if viewmodelOnly then
-		viewmodelOnly:Destroy()
-	end
 	body.Name = player.Name
 	body:SetAttribute(DeathBody.ATTRIBUTE, true)
 	-- Scripts du personnage d'origine (StarterCharacterScripts : Health...), sauf Animate : les bras du spectre sont

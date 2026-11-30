@@ -244,10 +244,11 @@ def min_gap(hand, grip, ids):
     return min(grip.gap(hand.world_point(hand.verts[i], hand.weights[i])) for i in ids)
 
 
-def grip_frame(grip, wrist, alpha):
+def grip_frame(grip, wrist, alpha, side=1):
     """Cette méthode permet de donner la rotation de la main qui serre le manche, poignet fixe : rangée des jointures
     le long du manche (auriculaire vers le pommeau, doigts qui plient autour de l'axe), paume tournée de `alpha`
-    (radians) depuis la direction poignet -> axe ; le dos de la main regarde hors du manche."""
+    (radians) depuis la direction poignet -> axe ; le dos de la main regarde hors du manche. `side` : -1 pour la main
+    gauche (#111, seconde prise du viewmodel), dont l'axe X canonique est côté index."""
     inward = -grip.radial(wrist)
     tangent = grip.ax.cross(inward)
     # des deux sens, celui dont le dos regarde le plus hors du manche (#115, itération 5 : à alpha = 0, les deux sens
@@ -256,7 +257,7 @@ def grip_frame(grip, wrist, alpha):
     for sgn in (1.0, -1.0):
         yp = inward * math.cos(alpha) + tangent * math.sin(alpha) * sgn
         y = (yp + grip.ax * GRIP_RISE).normalized()
-        x = -grip.ax
+        x = -grip.ax * side
         x = (x - y * x.dot(y)).normalized()
         knuckle = wrist + y * PALM_LEN
         score = grip.radial(knuckle).dot(x.cross(y))
@@ -274,11 +275,11 @@ def place_on_grip(hand, grip, wrist, forearm_dir):
 
     def palm_gap(alpha):
         """Cette méthode permet de mesurer l'écart de la paume au cuir pour un angle de la paume."""
-        hand.fk(wrist, grip_frame(grip, wrist, alpha), forearm_dir, {})
+        hand.fk(wrist, grip_frame(grip, wrist, alpha, hand.side), forearm_dir, {})
         return min_gap(hand, grip, palm_ids) - GRIP_PALM_GAP
 
     alpha = bisect(palm_gap, 0.0, math.radians(40), iters=20)
-    return grip_frame(grip, wrist, alpha), math.degrees(alpha)
+    return grip_frame(grip, wrist, alpha, hand.side), math.degrees(alpha)
 
 
 # flexion permise à chaque jointure d'un doigt long qui serre (degrés : base MCP, milieu PIP, bout DIP) : une vraie
