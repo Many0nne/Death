@@ -20,6 +20,7 @@ local B = P.BONE
 -- normale du plan poignet, jointure de l'index, jointure de l'auriculaire, orientée comme
 -- Shared.DeathViewmodelKeys.LEFT_BACK (la main droite est le miroir de la gauche : son plan tourne dans l'autre sens).
 local function restBack(side: string): Vector3
+	-- Cette méthode permet de donner la normale du plan poignet, index, auriculaire d'un côté au repos du rig.
 	local function normal(s: string): Vector3
 		local w = B[s .. "_Hand"].head
 		return (B[s .. "_Index1"].head - w):Cross(B[s .. "_Pinky1"].head - w).Unit

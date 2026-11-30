@@ -242,7 +242,7 @@ return function(T, Loader)
 							first = w.Unit
 						end
 						T.expect(
-							angle < 1e-4 or w:Dot(first :: Vector3) > 0,
+							angle <= 1e-4 or first == nil or w:Dot(first :: Vector3) > 0,
 							string.format("demi-tour de la pointe à %.3f s", age)
 						)
 						if age <= s.descent then

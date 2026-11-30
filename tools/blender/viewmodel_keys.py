@@ -142,9 +142,8 @@ def rest_local(rest, side):
 
 
 def finger_segments(hand, d):
-    """Cette méthode permet de donner les segments posés d'un doigt (métacarpien, phalanges proximale, moyenne,
-    distale : directions normées) et son axe latéral, porté par la main (tourner autour dans le sens positif rapproche
-    le doigt de la paume), lorsque sa flexion est mesurée ou imposée."""
+    """Cette méthode permet de donner les directions posées d'un doigt (métacarpien puis phalanges) et son axe latéral
+    (sens positif : vers la paume) lorsque sa flexion est mesurée ou imposée."""
     back = hand.pose_q["Hand"] @ Vector((0.0, 0.0, 1.0))
     segs = [(hand.joint_world(f"{d}1") - hand.joint_world("Hand")).normalized()]
     for k in (1, 2, 3):
@@ -154,8 +153,8 @@ def finger_segments(hand, d):
 
 
 def finger_flex(hand):
-    """Cette méthode permet de mesurer la flexion signée (degrés) des articulations MCP, PIP et DIP de chaque doigt de
-    la pose courante, positive vers la paume (même mesure que tests/lib/FingerFlex.luau) : {doigt: [MCP, PIP, DIP]}."""
+    """Cette méthode permet de mesurer la flexion signée (degrés, positive vers la paume) des MCP, PIP et DIP de chaque
+    doigt lorsqu'une main est posée : {doigt: [MCP, PIP, DIP]} (main gauche : mêmes valeurs que tests/lib/FingerFlex)."""
     out = {}
     for d in handlib.FINGERS:
         segs, axis = finger_segments(hand, d)
@@ -164,12 +163,8 @@ def finger_flex(hand):
 
 
 def bend_fingers(hand, wrist, rot, forearm_dir, flex, spread):
-    """Cette méthode permet de plier les doigts d'une main lorsqu'une forme du viewmodel est calculée. Doigts : chaque
-    articulation (MCP, PIP, DIP) prend la flexion `flex[doigt]` (degrés, absolue, mesurée comme finger_flex autour de
-    l'axe latéral du doigt), une phalange après l'autre ; l'itération 2 ajoutait l'angle à la forme du scan avec un test
-    de sens absolu (bout du doigt vers le dos de la main : les phalanges du scan pointent déjà de 13 à 53° vers la paume,
-    une flexion plus faible partait vers le dos, retour de l'utilisateur). Pouce : flexion relative autour de
-    hand.flex_axis. `spread[doigt]` écartement à la base (degrés, autour du dos de la main)."""
+    """Cette méthode permet de plier les doigts lorsqu'une forme du viewmodel est calculée : flexion absolue `flex` de
+    chaque articulation (finger_flex ; pouce relatif, hand.flex_axis), écartement `spread` à la base (docs/assets.md)."""
     local = {}
     for d in handlib.DIGITS:
         for k in (1, 2, 3):
@@ -766,13 +761,15 @@ def render(rest, frames, out_dir, width):
             scene.camera = c
             scene.render.filepath = os.path.join(out_dir, f"{name}{sfx}.png")
             bpy.ops.render.render(write_still=True)
+    for ob in bpy.data.objects:
+        if ob.type == "MESH" and ob.data.name in VIEW_PARTS:
+            ob.hide_render = False
     scene.camera = cam
 
 
 def profile_camera(rest, camera, toward):
-    """Cette méthode permet de placer la caméra orthographique `camera` de profil devant la main gauche posée (image
-    courante) lorsque la courbe des doigts est contrôlée : regard le long de l'axe des jointures, depuis l'index
-    (`toward` 1) ou l'auriculaire (-1), dos de la main vers le haut de l'image."""
+    """Cette méthode permet de placer la caméra de profil devant la main gauche posée, côté index (`toward` 1) ou
+    auriculaire (-1), dos de la main en haut, lorsque la courbe des doigts est contrôlée."""
     m = rest.rig.matrix_world
     pb = rest.rig.pose.bones
     wrist = m @ pb["L_Hand"].head

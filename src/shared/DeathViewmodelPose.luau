@@ -346,12 +346,15 @@ end
 function DeathViewmodelPose.aim(pose: Pose, t: number)
 	local r = DeathViewmodelPose.REACH
 	local target = DeathViewmodelPose.aimPoint()
+	-- deux passes (l'épaule déplace aussi la base de l'index), maxTurn au plus en tout
+	local budget = r.maxTurn
 	for _ = 1, 2 do
 		local base, tip = DeathViewmodelPose.index(DeathViewmodelPose.fk(pose))
 		local from, to = (tip - base).Unit, (target - base).Unit
 		local axis = from:Cross(to)
-		local angle = math.min(math.acos(math.clamp(from:Dot(to), -1, 1)), r.maxTurn)
-		if axis.Magnitude > 1e-6 then
+		local angle = math.min(math.acos(math.clamp(from:Dot(to), -1, 1)), budget)
+		budget -= angle
+		if axis.Magnitude > 1e-6 and angle > 0 then
 			-- rotation en espace caméra, ramenée aux axes de la racine (épaule)
 			local turn = Keys.VIEW.Rotation:Inverse() * CFrame.fromAxisAngle(axis.Unit, angle) * Keys.VIEW.Rotation
 			turnArm(pose, "L", turn)
@@ -449,7 +452,8 @@ function DeathViewmodelPose.pose(state: string, info: Info): Pose
 		-- la tension de l'armé se relâche le long du coup (relâchée d'un coup, elle cassait la trajectoire)
 		tense(struck, 1 - path, info.t)
 		pose = DeathViewmodelPose.blend(struck, cached("Rest"), back)
-		together = back < 0.9
+		-- les deux bras flottent ensemble jusqu'au bout (le fondu vers le repos reprend le décalage du bras gauche)
+		together = true
 		hold = 1 - back
 	elseif state == State.Blow then
 		pose = DeathViewmodelPose.blend(

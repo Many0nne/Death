@@ -322,6 +322,7 @@ function DeathViewmodel.start()
 	local shown: { [string]: CFrame } = {}
 	local fadeFrom: { [string]: CFrame } = {}
 	local changedAt = -math.huge
+	local fadeTime = DeathViewmodelPose.BLEND_TIME
 	local light = 0
 	local sway = Vector3.zero
 	local lastLook: Vector3? = nil
@@ -389,7 +390,7 @@ function DeathViewmodel.start()
 		end
 		show(mount, active)
 		if not active then
-			holding, lastLook = nil, nil
+			holding, lastLook, strikeAt, blowAt = nil, nil, nil, nil
 			return
 		end
 		local started = os.clock()
@@ -459,18 +460,18 @@ function DeathViewmodel.start()
 		sway = sway:Lerp(target, ViewmodelMotion.smoothing(dt, SWAY_TAU))
 
 		if wanted ~= state then
+			-- la frappe part de l'armé presque sans fondu ; depuis un autre état, fondu normal
+			fadeTime = if wanted == State.Strike and state == State.Reap
+				then DeathViewmodelPose.STRIKE_BLEND
+				else DeathViewmodelPose.BLEND_TIME
 			state = wanted
 			fadeFrom = shown
 			changedAt = now
 			-- lisible depuis Studio (vérification des événements), sans effet sur le jeu
 			mount.model:SetAttribute(STATE_ATTRIBUTE, state)
 		end
-		local pose = ViewmodelMotion.crossfade(
-			fadeFrom,
-			DeathViewmodelPose.pose(state, info),
-			now - changedAt,
-			if state == State.Strike then DeathViewmodelPose.STRIKE_BLEND else DeathViewmodelPose.BLEND_TIME
-		)
+		local pose =
+			ViewmodelMotion.crossfade(fadeFrom, DeathViewmodelPose.pose(state, info), now - changedAt, fadeTime)
 		shown = pose
 		local rootFrame = cameraCFrame * CFrame.new(sway) * DeathViewmodelPose.VIEW
 		-- manches : le pan suit le mouvement de l'avant-bras dans le monde (marche, caméra, gestes)
