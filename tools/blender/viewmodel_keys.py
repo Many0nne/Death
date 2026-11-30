@@ -141,37 +141,71 @@ def rest_local(rest, side):
     return out
 
 
+def finger_segments(hand, d):
+    """Cette méthode permet de donner les segments posés d'un doigt (métacarpien, phalanges proximale, moyenne,
+    distale : directions normées) et son axe latéral, porté par la main (tourner autour dans le sens positif rapproche
+    le doigt de la paume), lorsque sa flexion est mesurée ou imposée."""
+    back = hand.pose_q["Hand"] @ Vector((0.0, 0.0, 1.0))
+    segs = [(hand.joint_world(f"{d}1") - hand.joint_world("Hand")).normalized()]
+    for k in (1, 2, 3):
+        n = f"{d}{k}"
+        segs.append((hand.joint_world(n, "tail") - hand.joint_world(n)).normalized())
+    return segs, segs[0].cross(-back).normalized()
+
+
+def finger_flex(hand):
+    """Cette méthode permet de mesurer la flexion signée (degrés) des articulations MCP, PIP et DIP de chaque doigt de
+    la pose courante, positive vers la paume (même mesure que tests/lib/FingerFlex.luau) : {doigt: [MCP, PIP, DIP]}."""
+    out = {}
+    for d in handlib.FINGERS:
+        segs, axis = finger_segments(hand, d)
+        out[d] = [math.degrees(math.atan2(a.cross(b).dot(axis), a.dot(b))) for a, b in zip(segs, segs[1:])]
+    return out
+
+
 def bend_fingers(hand, wrist, rot, forearm_dir, flex, spread):
-    """Cette méthode permet de plier les doigts d'une main lorsqu'une forme du viewmodel est calculée : chaque phalange
-    plie autour de son propre axe latéral, vers sa propre face palmaire (hand.relaxed_pose prenait le dos de la main :
-    au-delà de 90° de flexion cumulée, le test de sens s'inversait et le bout du doigt se relevait vers le dos, retour
-    de l'utilisateur) ; `flex[doigt]` angles base, milieu, bout (degrés), `spread[doigt]` écartement à la base."""
+    """Cette méthode permet de plier les doigts d'une main lorsqu'une forme du viewmodel est calculée. Doigts : chaque
+    articulation (MCP, PIP, DIP) prend la flexion `flex[doigt]` (degrés, absolue, mesurée comme finger_flex autour de
+    l'axe latéral du doigt), une phalange après l'autre ; l'itération 2 ajoutait l'angle à la forme du scan avec un test
+    de sens absolu (bout du doigt vers le dos de la main : les phalanges du scan pointent déjà de 13 à 53° vers la paume,
+    une flexion plus faible partait vers le dos, retour de l'utilisateur). Pouce : flexion relative autour de
+    hand.flex_axis. `spread[doigt]` écartement à la base (degrés, autour du dos de la main)."""
     local = {}
     for d in handlib.DIGITS:
         for k in (1, 2, 3):
             name = f"{d}{k}"
             hand.fk(wrist, rot, forearm_dir, local)
-            q = hand.pose_q[name]
-            fd = (hand.joint_world(name, "tail") - hand.joint_world(name)).normalized()
-            zb = q @ Vector((0.0, 0.0, 1.0))
-            xb = (fd.cross(zb)).normalized()
-            angle = math.radians(flex[d][k - 1])
-            r = handlib.rotation(xb, angle)
-            if (r @ fd).dot(zb) > 0:
-                r = handlib.rotation(xb, -angle)
+            r = Matrix.Identity(3)
             if k == 1:
-                r = r @ handlib.rotation(zb, math.radians(spread.get(d, 0.0)) * hand.side)
+                zb = hand.pose_q["Hand"] @ Vector((0.0, 0.0, 1.0))
+                r = handlib.rotation(zb, math.radians(spread.get(d, 0.0)) * hand.side)
+                local[name] = r @ local.get(name, Matrix.Identity(3))
+                hand.fk(wrist, rot, forearm_dir, local)
+            if d == "Thumb":
+                r = handlib.rotation(handlib.flex_axis(hand, name), math.radians(flex[d][k - 1]))
+            else:
+                segs, axis = finger_segments(hand, d)
+                a, b = segs[k - 1], segs[k]
+                now = math.atan2(a.cross(b).dot(axis), a.dot(b))
+                r = handlib.rotation(axis, math.radians(flex[d][k - 1]) - now)
             local[name] = r @ local.get(name, Matrix.Identity(3))
     hand.fk(wrist, rot, forearm_dir, local)
     return local
 
 
-def relaxed(rest, side, scale=1.0, spread=1.0, flex=None):
-    """Cette méthode permet de donner la forme d'une main détendue (angles de hand.RELAX_FLEX multipliés par `scale`,
-    ou imposés par doigt, `flex` ; écartement de hand.RELAX_SPREAD multiplié par `spread`), pliée phalange par
-    phalange (bend_fingers)."""
-    angles = {d: tuple(a * scale for a in (flex.get(d, v) if flex else v)) for d, v in handlib.RELAX_FLEX.items()}
-    spreads = {d: v * spread for d, v in handlib.RELAX_SPREAD.items()}
+# Main gauche détendue du viewmodel (#111, itération 3) : flexion absolue de chaque articulation des doigts (degrés,
+# MCP, PIP, DIP, mesurée par finger_flex), de plus en plus pliée vers l'auriculaire, la DIP dans la continuité de la
+# PIP ; pouce : flexion relative de ses trois os autour de hand.flex_axis
+VM_RELAX = {"Index": (18, 28, 16), "Middle": (22, 32, 18), "Ring": (26, 36, 20), "Pinky": (30, 40, 22),
+            "Thumb": (14, 18, 18)}
+
+
+def relaxed(rest, side, scale=1.0, spread=1.0, flex=None, spreads=None):
+    """Cette méthode permet de donner la forme d'une main détendue (angles de VM_RELAX multipliés par `scale`, ou
+    imposés par doigt, `flex` ; écartement de hand.RELAX_SPREAD multiplié par `spread`, ou imposé par doigt,
+    `spreads`), pliée phalange par phalange (bend_fingers)."""
+    angles = {d: tuple(a * scale for a in (flex.get(d, v) if flex else v)) for d, v in VM_RELAX.items()}
+    spreads = {d: (spreads or {}).get(d, v * spread) for d, v in handlib.RELAX_SPREAD.items()}
     r = rest.hands[side]
     local = bend_fingers(r["hand"], r["wrist"], r["rot"], r["fdir"], angles, spreads)
     return finger_shape(rest, side, local)
@@ -391,6 +425,19 @@ def on_screen(point, margin=0.02):
     return abs(x) <= 1 + margin and abs(y) <= 1 + margin
 
 
+# Main tendue (retour de l'utilisateur, itération 3) : l'index vise le point regardé, au centre de l'écran à AIM_DIST
+# studs (vers l'horizon, comme un curseur), et non plus l'objet de l'invite (Shared.DeathViewmodelPose.REACH)
+AIM_DIST = 30.0
+
+
+def index_axis(rest, bones):
+    """Cette méthode permet de donner la base (tête de L_Index1) et le bout (queue de L_Index3) de l'index gauche posé
+    (repère Blender de la racine) lorsque sa visée est mesurée."""
+    rot, head = bones["L_Index3"]
+    tip = head + rot @ (rest.tail["L_Index3"] - rest.head["L_Index3"])
+    return bones["L_Index1"][1], tip
+
+
 def hand_on_scythe(rest, side, s_delta, wrist0, rot0):
     """Cette méthode permet de donner le poignet et la rotation d'une main qui tient la faux déplacée de `s_delta` (la
     main garde sa place sur le manche : la faux ne glisse pas)."""
@@ -405,15 +452,19 @@ def build_poses(rest, sc):
     shapes = {
         "relaxed": relaxed(rest, -1, 1.0),
         "curled": relaxed(rest, -1, 1.6, 0.8),
-        "open": relaxed(rest, -1, 0.25, 1.6),
+        # souffle (retour de l'utilisateur, itération 3) : paume ouverte, les quatre doigts tendus et écartés, le pouce
+        # sorti sur le côté (écarté vers l'extérieur, pas rentré dans la paume)
+        "open": relaxed(rest, -1, 1.0, 1.6, {"Index": (0, 3, 2), "Middle": (0, 3, 2), "Ring": (2, 3, 2),
+                                             "Pinky": (3, 4, 2), "Thumb": (-10, -5, 0)}, {"Thumb": 30}),
         # index pointé : l'index presque tendu, les autres doigts repliés vers la paume, le pouce rentré
-        "point": relaxed(rest, -1, 1.0, 0.6, {"Index": (4, 6, 4), "Middle": (75, 85, 45), "Ring": (80, 85, 45),
-                                              "Pinky": (80, 80, 40), "Thumb": (35, 35, 25)}),
-        # traction de l'âme : doigts écartés et crispés, comme pour saisir à distance ; plus refermés quand l'âme vient
-        "reach_out": relaxed(rest, -1, 1.0, 1.9, {"Index": (10, 25, 25), "Middle": (10, 28, 28), "Ring": (12, 30, 28),
-                                                  "Pinky": (14, 30, 26), "Thumb": (10, 15, 15)}),
-        "grasp": relaxed(rest, -1, 1.0, 1.4, {"Index": (30, 50, 40), "Middle": (32, 55, 42), "Ring": (35, 55, 40),
-                                              "Pinky": (38, 55, 38), "Thumb": (25, 25, 20)}),
+        "point": relaxed(rest, -1, 1.0, 0.6, {"Index": (3, 6, 4), "Middle": (80, 90, 55), "Ring": (82, 90, 55),
+                                              "Pinky": (80, 85, 50), "Thumb": (35, 35, 25)}),
+        # traction de l'âme (retour de l'utilisateur, itération 3) : main en coupe, comme pour tenir un ballon (flexion
+        # répartie sur les trois articulations, pouce en opposition) ; un peu plus refermée quand l'âme vient
+        "reach_out": relaxed(rest, -1, 1.0, 1.5, {"Index": (18, 24, 18), "Middle": (20, 26, 20), "Ring": (22, 28, 20),
+                                                  "Pinky": (25, 30, 22), "Thumb": (30, 15, 10)}),
+        "grasp": relaxed(rest, -1, 1.0, 1.2, {"Index": (28, 34, 26), "Middle": (30, 36, 28), "Ring": (32, 38, 28),
+                                              "Pinky": (35, 40, 28), "Thumb": (40, 20, 15)}),
     }
 
     def right_on(s_delta):
@@ -427,6 +478,22 @@ def build_poses(rest, sc):
     def left_free(wrist_cam, fingers_cam, back_cam, shape, pole=POLE_FREE):
         return pose_arm(rest, -1, cam_to_world(wrist_cam), frame_of(cam_dir(fingers_cam), cam_dir(back_cam)),
                         shapes[shape], cam_dir(pole))
+
+    def left_pointing(wrist_cam, fingers_cam, back_cam, shape, pole=POLE_FREE):
+        """Cette méthode permet de poser la main tendue lorsque l'index doit viser le point regardé (centre de l'écran,
+        à AIM_DIST studs) : la main tourne autour du poignet jusqu'à aligner l'axe de l'index sur ce point."""
+        wrist = cam_to_world(wrist_cam)
+        rot = frame_of(cam_dir(fingers_cam), cam_dir(back_cam))
+        target = cam_to_world((0.0, 0.0, -AIM_DIST))
+        for _ in range(6):
+            bones, meas = pose_arm(rest, -1, wrist, rot, shapes[shape], cam_dir(pole))
+            base, tip = index_axis(rest, bones)
+            have, want = (tip - base).normalized(), (target - base).normalized()
+            if have.angle(want) < 1e-4:
+                break
+            rot = have.rotation_difference(want).to_matrix() @ rot
+        meas["indexAim"] = round(math.degrees(have.angle(want)), 2)
+        return bones, meas
 
     poses = {}
     rest_choice = {}
@@ -459,7 +526,7 @@ def build_poses(rest, sc):
     # l'écran (au repos, la lame vers l'avant pendait devant le regard : pointe près du centre)
     roll = add("Rest", rest_scythe, rest_left, range(-90, 91, 10), hide_blade=True)
     for name, left in (("RestCurl", left_free(*LEFT["rest"], "curled", POLE_REST)),
-                       ("Reach", left_free(*LEFT["reach"], "point")),
+                       ("Reach", left_pointing(*LEFT["reach"], "point")),
                        ("Blow", left_free(*LEFT["blow"], "open")),
                        ("PullFrom", left_free(*LEFT["pullFrom"], "reach_out", POLE_PULL)),
                        ("PullTo", left_free(*LEFT["pullTo"], "grasp", POLE_PULL)),
@@ -476,21 +543,21 @@ def build_poses(rest, sc):
 # droite, manche dressé, penché vers la droite et l'arrière, lame hors de l'écran.
 SCYTHE = {
     "rest": ((1.3, -0.72, -1.95), (0.2, 1.0, 0.7), (1.0, -0.13, -0.09)),
-    # fauchage (retour de l'utilisateur, #111) : main droite au-dessus de la gauche (droitier) ; la main gauche vient
-    # sous la droite (Reap0), la faux s'arme levée en diagonale haute droite (Reap1), s'abat en diagonale vers le bas
-    # à gauche devant le regard (Reap2, lame vers l'avant), finit en bas à gauche (Reap3), puis revient (Reap4)
+    # fauchage (retours de l'utilisateur, #111) : main droite au-dessus de la gauche (droitier) ; la main gauche vient
+    # sous la droite (Reap0), la faux s'arme levée en diagonale haute droite (Reap1) ; à la fin de l'invite, elle
+    # s'abat d'un seul arc jusqu'en bas à gauche (Reap2, lame vers l'avant pendant le coup) : itération 3, plus de clé
+    # au milieu du coup (elle cassait la trajectoire en deux temps), le jeu fond Reap1 -> Reap2 d'un trait
     "Reap0": ((0.85, -0.45, -1.7), (0.1, 1.0, 0.2), (0.0, 0.3, -1.0)),
     "Reap1": ((0.9, 0.0, -1.4), (0.3, 0.8, 0.5), (-0.2, 0.5, -0.8)),
-    "Reap2": ((0.45, -0.3, -1.6), (-0.3, 0.7, -0.6), (-0.3, -0.6, -0.7)),
-    "Reap3": ((0.15, -1.1, -1.5), (-0.65, 0.3, -0.7), (-0.25, -0.95, 0.0)),
-    "Reap4": ((0.9, -0.5, -1.8), (0.1, 1.0, 0.3), (0.0, 0.3, -1.0)),
+    "Reap2": ((0.3, -1.1, -1.5), (-0.55, 0.25, -0.95), (-0.25, -0.95, 0.0)),
 }
 # Main gauche libre (espace caméra) : poignet, direction des doigts, dos de la main
 LEFT = {
     # repos (retour de l'utilisateur) : coude plus bas, paume tournée vers la caméra, à demi visible en bas à gauche
     "rest": ((-1.2, -1.05, -1.45), (0.45, 0.85, -0.25), (-0.2, -0.35, -0.9)),
-    # main tendue : l'index pointe l'objet de l'invite, les autres doigts repliés, paume vers le bas
-    "reach": ((-0.3, -0.55, -1.55), (0.45, 0.1, -0.9), (0.0, 1.0, 0.15)),
+    # main tendue (itération 3) : l'index vise le point regardé (left_pointing), les autres doigts repliés ; la main
+    # basse et sur le côté, pouce en haut : l'index se lit de profil (vu de face, au centre, il n'était qu'un point)
+    "reach": ((-0.6, -0.7, -1.45), (0.35, 0.35, -0.85), (-0.6, 0.8, 0.0)),
     # souffle : poussée vers l'avant et le haut, paume vers l'avant, doigts ouverts
     "blow": ((-0.35, -0.5, -1.6), (0.25, 0.9, -0.35), (0.1, -0.3, 0.95)),
     # traction de l'âme (retour de l'utilisateur) : la main seule, paume vers l'avant, doigts crispés, tend la main
@@ -668,8 +735,15 @@ def render(rest, frames, out_dir, width):
     look = (Vector((0.1, 1.6, 2.0)) - out_cam.location).normalized()
     out_cam.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()
     close = bpy.data.objects.new("Close", bpy.data.cameras.new("Close"))
-    close.data.lens = 110
+    close.data.lens = 70
     scene.collection.objects.link(close)
+    side_cam = bpy.data.objects.new("Side", bpy.data.cameras.new("Side"))
+    side_cam.data.type = "ORTHO"
+    side_cam.data.ortho_scale = 1.1
+    # seule la main gauche (à 2 studs, ±0,4) : la main droite peut se trouver sur la ligne de visée
+    side_cam.data.clip_start = 1.6
+    side_cam.data.clip_end = 2.4
+    scene.collection.objects.link(side_cam)
     for name, f in frames.items():
         scene.frame_set(f)
         # gros plan de la main gauche, vu depuis l'œil (contrôle des doigts)
@@ -678,11 +752,39 @@ def render(rest, frames, out_dir, width):
         hpos = (rest.rig.matrix_world @ hand.head).lerp(tip, 0.6)
         close.location = EYE
         close.rotation_euler = (hpos - EYE).normalized().to_track_quat("-Z", "Y").to_euler()
-        for c, sfx in ((cam, ""), (out_cam, "_out"), (close, "_main")):
+        shots = [(cam, "", None), (out_cam, "_out", None), (close, "_main", None)]
+        if not name.startswith("Reap"):
+            # main gauche libre : gros plans de profil, côté index et côté auriculaire (courbe des doigts)
+            shots += [(side_cam, "_profil_index", 1), (side_cam, "_profil_auriculaire", -1)]
+        for c, sfx, toward in shots:
+            if toward:
+                profile_camera(rest, c, toward)
+            # de profil, la main seule (la faux et la manche cachaient les doigts)
+            for ob in bpy.data.objects:
+                if ob.type == "MESH" and ob.data.name in VIEW_PARTS:
+                    ob.hide_render = bool(toward) and ob.data.name != "Hands"
             scene.camera = c
             scene.render.filepath = os.path.join(out_dir, f"{name}{sfx}.png")
             bpy.ops.render.render(write_still=True)
     scene.camera = cam
+
+
+def profile_camera(rest, camera, toward):
+    """Cette méthode permet de placer la caméra orthographique `camera` de profil devant la main gauche posée (image
+    courante) lorsque la courbe des doigts est contrôlée : regard le long de l'axe des jointures, depuis l'index
+    (`toward` 1) ou l'auriculaire (-1), dos de la main vers le haut de l'image."""
+    m = rest.rig.matrix_world
+    pb = rest.rig.pose.bones
+    wrist = m @ pb["L_Hand"].head
+    index, pinky = m @ pb["L_Index1"].head, m @ pb["L_Pinky1"].head
+    back = (index - wrist).cross(pinky - wrist).normalized()
+    across = (index - pinky).normalized() * toward
+    centre = wrist.lerp(m @ pb["L_Middle3"].head, 0.5)
+    camera.location = centre + across * 2.0
+    z = across
+    y = (back - z * back.dot(z)).normalized()
+    camera.rotation_euler = Matrix((y.cross(z), y, z)).transposed().to_euler()
+    return camera
 
 
 def args():

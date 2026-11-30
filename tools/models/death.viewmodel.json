@@ -45,11 +45,12 @@
    "roll": 0
   },
   "left": {
-   "elbowFlex": 81.7,
-   "pronation": -16.3,
+   "elbowFlex": 88.8,
+   "pronation": -46.5,
    "wristTurn": 0.0,
    "wristError": 0.0,
-   "reach": 0.756
+   "reach": 0.714,
+   "indexAim": 0.0
   },
   "jointGapMax": 0.0
  },
@@ -163,55 +164,19 @@
  },
  "Reap2": {
   "right": {
-   "elbowFlex": 91.0,
-   "pronation": 39.9,
-   "wristTurn": 5.4,
+   "elbowFlex": 85.6,
+   "pronation": 41.6,
+   "wristTurn": 19.0,
    "wristError": 0.0,
-   "reach": 0.701,
+   "reach": 0.733,
    "roll": 0
   },
   "left": {
-   "elbowFlex": 97.5,
-   "pronation": -80.0,
-   "wristTurn": 0.0,
-   "wristError": 0.0,
-   "reach": 0.659
-  },
-  "jointGapMax": 0.0
- },
- "Reap3": {
-  "right": {
-   "elbowFlex": 82.4,
-   "pronation": 32.6,
-   "wristTurn": 15.6,
-   "wristError": 0.0,
-   "reach": 0.752,
-   "roll": 0
-  },
-  "left": {
-   "elbowFlex": 97.4,
+   "elbowFlex": 101.7,
    "pronation": -85.0,
-   "wristTurn": 12.6,
+   "wristTurn": 21.1,
    "wristError": 0.0001,
-   "reach": 0.659
-  },
-  "jointGapMax": 0.0
- },
- "Reap4": {
-  "right": {
-   "elbowFlex": 78.6,
-   "pronation": 5.5,
-   "wristTurn": 0.0,
-   "wristError": 0.0,
-   "reach": 0.774,
-   "roll": 0
-  },
-  "left": {
-   "elbowFlex": 6.8,
-   "pronation": -62.7,
-   "wristTurn": 0.0,
-   "wristError": 0.0233,
-   "reach": 1.005
+   "reach": 0.63
   },
   "jointGapMax": 0.0
  },

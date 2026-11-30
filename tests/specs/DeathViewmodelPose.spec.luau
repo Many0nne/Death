@@ -9,6 +9,7 @@ return function(T, Loader)
 	local GameConfig = L:require("src/shared/GameConfig")
 	local HudLayout = L:require("src/shared/HudLayout")
 	local F = L:require("tests/lib/ViewmodelFraming")
+	local FingerFlex = L:require("tests/lib/FingerFlex")
 	local State = P.State
 	local base = { t = 0, moving = 0 }
 
@@ -42,6 +43,15 @@ return function(T, Loader)
 		end)
 		T.it("fauche le temps de l'invite « Faucher »", function()
 			T.expectEqual(P.REAP_TIME, GameConfig.REAP_DURATION)
+		end)
+		T.it("joue la frappe en entier à la fin de l'invite, même si la lutte commence", function()
+			T.expectEqual(P.choose({ reaping = false, reaching = false, strikeAge = 0 }), State.Strike)
+			T.expectEqual(P.choose({ pull = 0, reaping = false, reaching = false, strikeAge = 0.5 }), State.Strike)
+			T.expectEqual(
+				P.choose({ pull = 0, reaping = false, reaching = false, strikeAge = P.STRIKE_TIME }),
+				State.Pull
+			)
+			T.expectEqual(P.choose({ reaping = false, reaching = false, strikeAge = P.STRIKE_TIME }), State.Rest)
 		end)
 	end)
 
@@ -84,8 +94,6 @@ return function(T, Loader)
 					"Reap0",
 					"Reap1",
 					"Reap2",
-					"Reap3",
-					"Reap4",
 					"PullFrom",
 					"PullTo",
 					"PullTug",
@@ -112,8 +120,20 @@ return function(T, Loader)
 				T.expectNear((d[n] * h - h).Magnitude, 0, 1e-4)
 			end
 		end)
+		T.it("plie chaque doigt d'une courbe continue vers la paume, sans phalange vers le dos (deux mains)", function()
+			local issues = {}
+			for name in Keys.KEYS do
+				local d = P.fk(P.key(name))
+				for _, side in { "L", "R" } do
+					for _, issue in FingerFlex.issues(d, side, name) do
+						table.insert(issues, issue)
+					end
+				end
+			end
+			expectClean(issues, "flexion des doigts")
+		end)
 		T.it("garde chaque os sur son parent (aucun trou aux articulations)", function()
-			local d = P.fk(P.key("Reap3"))
+			local d = P.fk(P.key("Reap2"))
 			for _, b in Keys.BONES do
 				if b.parent then
 					local parentTail = P.BONE[b.parent].tail
@@ -183,24 +203,73 @@ return function(T, Loader)
 			local tipB = F.joint(b, "L_Index3", true) - F.joint(b, "L_Hand")
 			T.expect((tipA - tipB).Magnitude > 0.03, "doigts figés")
 		end)
-		T.it("amène les griffes vers une cible au centre, sous le centre", function()
-			local view = F.view(State.Reach, { t = 0, moving = 0, target = Vector3.new(0, 0, -1) })
-			local claw = F.fraction(P.claw(view.deltas)) :: Vector2
-			local rest = F.fraction(P.claw(F.view(State.Rest, base).deltas)) :: Vector2
-			T.expect(claw.Y > 0.5, string.format("griffes au-dessus du centre (%.2f)", claw.Y))
-			T.expect(claw.X > rest.X + 0.05, "main pas tendue")
-		end)
-		T.it("garde les griffes à l'écran même vers une cible de côté ou derrière", function()
-			for _, dir in { Vector3.new(1, 0, 0), Vector3.new(0, 0, 1), Vector3.new(-1, 1, -0.1), Vector3.zero } do
-				local view = F.view(State.Reach, { t = 0, moving = 0, target = dir })
-				T.expect(F.onScreen(F.fraction(P.claw(view.deltas))), "griffes hors du cadre vers " .. tostring(dir))
+		T.it("vise de l'index le point regardé (centre de l'écran, vers l'horizon), à 10 degrés près", function()
+			local worst = 0
+			for _, info in
+				{ { t = 0, moving = 0 }, { t = 1.3, moving = 0 }, { t = 0.4, moving = 1 }, { t = 2.2, moving = 1 } }
+			do
+				local d = P.fk(P.pose(State.Reach, info))
+				local base, tip = P.index(d)
+				local axis = (tip - base).Unit
+				local toPoint = (P.aimPoint() - base).Unit
+				worst = math.max(worst, math.deg(math.acos(math.clamp(axis:Dot(toPoint), -1, 1))))
+				-- l'index entier à l'écran, hors des panneaux du HUD
+				for _, c in { base, tip } do
+					local f = F.fraction(c) :: Vector2
+					T.expect(F.onScreen(f, -0.02), "index coupé par le bord")
+					T.expect(not (f.X > P.HUD_CLEAR.x and f.Y > P.HUD_CLEAR.y), "index sous le panneau du rôle")
+				end
 			end
+			T.expect(worst <= 10, string.format("index à %.1f degrés du point regardé", worst))
+		end)
+		T.it(
+			"frappe d'un seul trait : descente de 0,15 à 0,25 s qui accélère, pointe sans arrêt ni demi-tour",
+			function()
+				local s = P.STRIKE
+				T.expect(s.descent >= 0.15 and s.descent <= 0.25, "descente hors de 0,15 à 0,25 s")
+				-- la pointe de la lame tourne autour de l'épaule droite toujours dans le même sens pendant la descente
+				-- et le suivi, et va de plus en plus vite pendant la descente
+				local shoulder = P.toCamera(P.BONE.R_UpperArm.head)
+				local prev: Vector3?, prevSpeed, first: Vector3? = nil, 0, nil
+				local steps = 30
+				for i = 0, steps do
+					local age = (s.descent + s.follow) * i / steps
+					local tip = F.strike(age).marks.tip - shoulder
+					if prev then
+						local w = prev:Cross(tip)
+						local angle = math.atan2(w.Magnitude, prev:Dot(tip))
+						if first == nil and angle > 1e-4 then
+							first = w.Unit
+						end
+						T.expect(
+							angle < 1e-4 or w:Dot(first :: Vector3) > 0,
+							string.format("demi-tour de la pointe à %.3f s", age)
+						)
+						if age <= s.descent then
+							T.expect(
+								angle > 0 and angle >= prevSpeed * 0.98,
+								string.format("la pointe ralentit à %.3f s", age)
+							)
+							prevSpeed = angle
+						end
+					end
+					prev = tip
+				end
+			end
+		)
+		T.it("part de l'armé et finit au repos", function()
+			local armed = P.fk(P.pose(State.Reap, { t = 0, moving = 0, progress = 1 }))
+			local start = P.fk(P.pose(State.Strike, { t = 0, moving = 0, strikeAge = 0 }))
+			T.expectNear((armed.R_Hand.Position - start.R_Hand.Position).Magnitude, 0, 1e-3)
+			local done = P.fk(P.pose(State.Strike, { t = 0, moving = 0, strikeAge = P.STRIKE_TIME }))
+			local rest = P.fk(P.pose(State.Rest, base))
+			T.expectNear((done.R_Hand.Position - rest.R_Hand.Position).Magnitude, 0, 1e-3)
 		end)
 		T.it("ne bouge que le bras gauche pour se tendre ou souffler", function()
 			local rest = P.fk(P.pose(State.Rest, base))
 			for _, view in
 				{
-					F.view(State.Reach, { t = 0, moving = 0, target = Vector3.new(0, 0, -1) }),
+					F.view(State.Reach, { t = 0, moving = 0 }),
 					F.view(State.Blow, { t = 0, moving = 0, blowAge = P.BLOW_TIME / 2 }),
 				}
 			do

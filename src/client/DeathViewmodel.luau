@@ -5,9 +5,10 @@
 -- manche bouge avec Shared.SleeveMotion, comme celle du corps vu par un mortel (Client.CloakAnimator). La racine du
 -- clone suit la caméra (les bras partent des vraies épaules du modèle). Les états suivent les vrais événements :
 -- - main tendue : une invite de la Mort tenue (préparer ou désarmer un piège, griller une ampoule, couper le
---   disjoncteur ; ProximityPromptService), vers l'objet de l'invite ;
+--   disjoncteur ; ProximityPromptService), l'index pointé vers le point regardé ;
 -- - souffle : une charge de souffle dépensée (conteneur privé, Shared.TrapAttributes.BreathCharges) ;
 -- - fauchage : l'invite « Faucher » tenue (avancée = temps tenu / durée de l'invite) ;
+-- - frappe : l'invite « Faucher » accomplie (PromptTriggered), jouée en entier en temps réel ;
 -- - traction : une lutte pour l'âme en cours (attribut SoulPull sur l'agonisant, joueur ou faux joueur de debug).
 -- Dans l'ombre, bras, manches et faux sont voilés de noir et à demi transparents ; à la lumière, pleins.
 local CollectionService = game:GetService("CollectionService")
@@ -61,7 +62,11 @@ local STATE_ATTRIBUTE = "State"
 -- Constante de temps du balancement quand la caméra tourne (secondes)
 local SWAY_TAU = 0.12
 -- Période de répétition des gestes imposés par l'attribut de debug (souffle, fauchage), secondes
-local DEBUG_LOOP = { [State.Blow] = 1.5, [State.Reap] = DeathViewmodelPose.REAP_TIME + 1 }
+local DEBUG_LOOP = {
+	[State.Blow] = 1.5,
+	[State.Reap] = DeathViewmodelPose.REAP_TIME + 1,
+	[State.Strike] = DeathViewmodelPose.STRIKE_TIME + 1,
+}
 -- Studio : attribut du Player qui reçoit le coût moyen par image du viewmodel (microsecondes, mesures #111)
 local COST_ATTRIBUTE = "DebugViewmodelCost"
 
@@ -285,25 +290,6 @@ local function setLook(mount: Mount, transparency: number, fill: number)
 	end
 end
 
--- Cette méthode permet de trouver la position de l'objet d'une invite lorsque la main se tend vers lui (pièce,
--- point d'attache ou modèle parent) ; nil si l'invite n'est plus dans le monde.
-local function promptTarget(prompt: ProximityPrompt): Vector3?
-	local parent = prompt.Parent
-	if parent == nil then
-		return nil
-	end
-	if parent:IsA("BasePart") then
-		return parent.Position
-	end
-	if parent:IsA("Attachment") then
-		return parent.WorldPosition
-	end
-	if parent:IsA("Model") then
-		return parent:GetPivot().Position
-	end
-	return nil
-end
-
 -- Cette méthode permet de trouver la lutte pour l'âme en cours lorsque l'image est rendue : part de l'âme sortie, lue
 -- sur les joueurs et les faux joueurs de debug (une seule Mort : toute lutte est la sienne) ; nil sans lutte.
 local function soulPull(): number?
@@ -331,6 +317,7 @@ function DeathViewmodel.start()
 	-- invite de la Mort tenue : { prompt, start, reap }
 	local holding: { prompt: ProximityPrompt, start: number, reap: boolean }? = nil
 	local blowAt: number? = nil
+	local strikeAt: number? = nil
 	local state = State.Rest
 	local shown: { [string]: CFrame } = {}
 	local fadeFrom: { [string]: CFrame } = {}
@@ -355,6 +342,13 @@ function DeathViewmodel.start()
 	ProximityPromptService.PromptTriggered:Connect(function(prompt)
 		if holding and holding.prompt == prompt then
 			holding = nil
+		end
+		-- fauchage accompli : la frappe part en temps réel et se joue en entière (même si la lutte commence)
+		if
+			prompt.Name == AgonyAttributes.PromptName
+			and prompt:GetAttribute(LightAttributes.PromptRole) == DeathRules.Role.Death
+		then
+			strikeAt = os.clock()
 		end
 	end)
 
@@ -410,24 +404,21 @@ function DeathViewmodel.start()
 		local info = {
 			t = now,
 			moving = 0,
-			target = nil :: Vector3?,
 			progress = nil :: number?,
 			pull = pull,
 			blowAge = if blowAt then now - blowAt else nil,
+			strikeAge = if strikeAt then now - strikeAt else nil,
 		}
 		local wanted = DeathViewmodelPose.choose({
 			pull = pull,
 			reaping = holding ~= nil and holding.reap,
 			reaching = holding ~= nil and not holding.reap,
 			blowAge = info.blowAge,
+			strikeAge = info.strikeAge,
 		})
 		if holding then
 			local hold = math.max(holding.prompt.HoldDuration, 1e-3)
 			info.progress = math.clamp((now - holding.start) / hold, 0, 1)
-			local target = promptTarget(holding.prompt)
-			if target then
-				info.target = cameraCFrame:VectorToObjectSpace(target - cameraCFrame.Position)
-			end
 		end
 		-- Studio : état imposé pour les captures (gestes répétés en boucle)
 		local forced, amount = nil, nil
@@ -442,6 +433,8 @@ function DeathViewmodel.start()
 				info.blowAge = amount or age % loop
 			elseif forced == State.Reap then
 				info.progress = amount or math.min((age % loop) / DeathViewmodelPose.REAP_TIME, 1)
+			elseif forced == State.Strike then
+				info.strikeAge = amount or math.min(age % loop, DeathViewmodelPose.STRIKE_TIME - 1e-3)
 			elseif forced == State.Pull then
 				info.pull = amount or (0.5 + 0.5 * math.sin(age))
 			end
@@ -476,7 +469,7 @@ function DeathViewmodel.start()
 			fadeFrom,
 			DeathViewmodelPose.pose(state, info),
 			now - changedAt,
-			DeathViewmodelPose.BLEND_TIME
+			if state == State.Strike then DeathViewmodelPose.STRIKE_BLEND else DeathViewmodelPose.BLEND_TIME
 		)
 		shown = pose
 		local rootFrame = cameraCFrame * CFrame.new(sway) * DeathViewmodelPose.VIEW

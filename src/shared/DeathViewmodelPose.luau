@@ -9,9 +9,10 @@
 -- du modèle), que le client écrit dans `Bone.Transform`. La faux suit l'os `R_Hand` (elle ne glisse plus dans la
 -- main) ; la racine est collée à la caméra (Keys.VIEW : les bras partent des vraies épaules du modèle).
 --
--- États : repos (main gauche paume vers le haut, doigts qui bougent lentement ; main droite au milieu du manche, lame
--- levée derrière l'épaule), main tendue (vers l'objet de l'invite), souffle, fauchage et traction de l'âme (la main
--- gauche monte sur le manche, au-dessus de la droite). Les changements d'état sont fondus (BLEND_TIME).
+-- États : repos (main gauche paume vers la caméra, doigts qui bougent lentement ; main droite au bas du manche, lame
+-- hors du cadre), main tendue (l'index vise le point regardé), souffle, fauchage (la main gauche vient sur le manche
+-- sous la droite, la faux s'arme pendant l'invite), frappe (à la fin de l'invite, la faux s'abat d'un coup, en temps
+-- réel) et traction de l'âme (la main gauche seule). Les changements d'état sont fondus (BLEND_TIME, STRIKE_BLEND).
 local GameConfig = require(script.Parent.GameConfig)
 local Keys = require(script.Parent.DeathViewmodelKeys)
 local ViewmodelMotion = require(script.Parent.ViewmodelMotion)
@@ -22,7 +23,8 @@ DeathViewmodelPose.State = table.freeze({
 	Rest = "Rest", -- flottement lent
 	Reach = "Reach", -- préparer un piège, saboter une lampe : main tendue vers la cible, maintenue
 	Blow = "Blow", -- souffle : poussée courte de la main gauche
-	Reap = "Reap", -- fauchage : la faux se lève, s'abat devant le regard puis remonte (GameConfig.REAP_DURATION)
+	Reap = "Reap", -- fauchage : la faux se lève et s'arme pendant l'invite (GameConfig.REAP_DURATION)
+	Strike = "Strike", -- frappe : fauchage accompli, la faux s'abat d'un coup puis revient (STRIKE_TIME)
 	Pull = "Pull", -- lutte pour l'âme : les deux mains sur le manche, la lame crochetée tire vers soi
 })
 local State = DeathViewmodelPose.State
@@ -68,29 +70,38 @@ DeathViewmodelPose.TOP_CLEAR = table.freeze({ x = 0.22, y = 0.35 })
 -- Repos : la main gauche ouvre et referme lentement les doigts (fondu entre Rest et RestCurl, période en secondes)
 DeathViewmodelPose.FINGERS = table.freeze({ period = 4.6, amount = 0.85 })
 
--- Main tendue vers la cible : le bras gauche (pose Reach) tourne à l'épaule pour amener les griffes le long du regard
--- vers la cible, dans une zone de l'écran (sous le centre, qui garde l'invite lisible), en tremblant à peine
+-- Main tendue (retour de l'utilisateur, itération 3) : l'index vise comme un curseur le point regardé, au centre de
+-- l'écran à `aimDistance` studs (vers l'horizon), et non plus l'objet de l'invite ; la pose Reach le vise déjà
+-- (tools/blender/viewmodel_keys.py, même distance), l'épaule rattrape le flottement (maxTurn au plus), en tremblant à
+-- peine
 DeathViewmodelPose.REACH = table.freeze({
-	minX = -0.5,
-	maxX = 0.05,
-	minY = -0.62,
-	maxY = -0.2,
-	maxTurn = math.rad(25), -- radians : rotation de l'épaule au plus, depuis la pose clé
+	aimDistance = 30, -- studs
+	maxTurn = math.rad(10), -- radians : rotation de l'épaule au plus, depuis la pose clé
 	tremble = 0.004, -- radians
 })
 
--- Fauchage (retour de l'utilisateur) : avancée (0 à 1 sur REAP_TIME) de chaque pose clé ; la main gauche vient sur
--- le manche sous la droite (Reap0, la Mort est droitière), la faux s'arme levée en diagonale haute droite (Reap1),
--- s'abat en diagonale vers le bas à gauche devant le regard, lame vers l'avant (Reap2, en 0,4 s), finit en bas à
--- gauche (Reap3), puis revient (Reap4)
+-- Fauchage pendant le maintien de l'invite (avancée 0 à 1 sur REAP_TIME) : la main gauche vient sur le manche sous la
+-- droite (Reap0, la Mort est droitière), puis la faux s'arme levée en diagonale haute droite (Reap1) et y reste
+-- tendue jusqu'à la fin de l'invite (l'épaule droite recule encore de `tension` radians, qui tremble de `tremble`)
 DeathViewmodelPose.REAP_KEYS = table.freeze({
 	{ at = 0, pose = "Rest" },
 	{ at = 0.15, pose = "Reap0" },
-	{ at = 0.5, pose = "Reap1" },
-	{ at = 0.6, pose = "Reap2" },
-	{ at = 0.72, pose = "Reap3" },
-	{ at = 1, pose = "Reap4" },
+	{ at = 0.55, pose = "Reap1" },
 })
+DeathViewmodelPose.REAP_TENSION = table.freeze({ tension = math.rad(4), tremble = math.rad(0.35) })
+
+-- Frappe (retour de l'utilisateur, itération 3) : à la fin de l'invite, la faux armée s'abat d'un seul coup, en temps
+-- réel (plus étiré par l'avancée de l'invite) : un seul fondu Reap1 -> Reap2 (bas gauche, sans clé au milieu), qui
+-- accélère (ease-in) jusqu'à `reach` du chemin en `descent` secondes, un suivi qui freine jusqu'au bout du chemin en
+-- `follow`, une tenue `hold`, puis le retour au repos en `back`. Découpage repris des coups de couteau de CSGO_surf_combat
+-- (Ka-Bar 1P : frappe de 0,17 à 0,2 s, pas d'arrêt dans le geste, retour long).
+DeathViewmodelPose.STRIKE = table.freeze({ descent = 0.2, reach = 0.88, follow = 0.12, hold = 0.1, back = 0.45 })
+DeathViewmodelPose.STRIKE_TIME = DeathViewmodelPose.STRIKE.descent
+	+ DeathViewmodelPose.STRIKE.follow
+	+ DeathViewmodelPose.STRIKE.hold
+	+ DeathViewmodelPose.STRIKE.back
+-- Fondu vers la frappe (secondes) : presque nul, sinon le fondu amollit la descente
+DeathViewmodelPose.STRIKE_BLEND = 0.04
 
 -- Lutte pour l'âme (retour de l'utilisateur) : la main gauche seule, paume vers l'avant, tire l'âme à distance ; la
 -- faux reste au repos dans la main droite. De PullFrom (main tendue vers l'âme) à PullTo (ramenée vers soi, doigts
@@ -116,7 +127,8 @@ DeathViewmodelPose.LOOK = table.freeze({
 DeathViewmodelPose.FADE_TIME = 0.3
 
 -- Attribut de debug (Studio seulement), sur le Player : impose un état pour les captures, "Rest", "Reach", "Blow",
--- "Blow:<secondes depuis le souffle>", "Reap:<avancée 0..1>" ou "Pull:<part 0..1>" (sans valeur : geste en boucle) ;
+-- "Blow:<secondes depuis le souffle>", "Reap:<avancée 0..1>",
+-- "Strike:<secondes depuis la fin de l'invite>" ou "Pull:<part 0..1>" (sans valeur : geste en boucle) ;
 -- nil rend la main aux événements du jeu
 DeathViewmodelPose.DEBUG_ATTRIBUTE = "DebugViewmodel"
 
@@ -125,11 +137,21 @@ export type Input = {
 	reaping: boolean, -- invite « Faucher » tenue
 	reaching: boolean, -- autre invite de la Mort tenue (préparer, saboter)
 	blowAge: number?, -- secondes depuis le dernier souffle
+	strikeAge: number?, -- secondes depuis la fin d'un fauchage (invite accomplie)
 }
 
--- Cette méthode permet de choisir l'état du viewmodel lorsque les événements du jeu changent : la lutte passe avant le
--- fauchage, puis le geste du souffle en cours, puis la main tendue ; sinon le repos.
+-- Cette méthode permet de savoir si une frappe est en cours lorsque son âge est connu.
+local function striking(age: number?): boolean
+	return age ~= nil and age >= 0 and age < DeathViewmodelPose.STRIKE_TIME
+end
+
+-- Cette méthode permet de choisir l'état du viewmodel lorsque les événements du jeu changent : une frappe en cours se
+-- joue en entier (même si la lutte commence), puis la lutte passe avant le fauchage, puis le geste du souffle en
+-- cours, puis la main tendue ; sinon le repos.
 function DeathViewmodelPose.choose(input: Input): string
+	if striking(input.strikeAge) then
+		return State.Strike
+	end
 	if input.pull ~= nil then
 		return State.Pull
 	end
@@ -306,36 +328,41 @@ function DeathViewmodelPose.claw(deltas: { [string]: CFrame }): Vector3
 	return Keys.VIEW * (deltas[b.name] * b.tail)
 end
 
--- Cette méthode permet de tourner le bras gauche de la pose Reach vers la cible (direction en espace caméra) lorsque
--- la Mort tient une invite : les griffes vont le long de la direction de la cible, ramenées dans leur zone de l'écran,
--- en tournant l'épaule de REACH.maxTurn au plus.
-function DeathViewmodelPose.aim(pose: Pose, direction: Vector3?, t: number)
-	local r = DeathViewmodelPose.REACH
-	local shoulder = Keys.VIEW * BY_NAME.L_UpperArm.head
-	local claw = DeathViewmodelPose.claw(DeathViewmodelPose.fk(pose))
-	local dir = if direction and direction.Magnitude > 1e-3 then direction.Unit else Vector3.new(0, -0.3, -1).Unit
-	if dir.Z > -0.2 then
-		-- cible de côté ou derrière : la main va droit devant, sous le regard
-		dir = Vector3.new(dir.X * 0.3, -0.3, -1).Unit
-	end
-	local depth = -claw.Z
-	local screen = ViewmodelMotion.project(
-		dir * depth / math.max(-dir.Z, 1e-3),
-		DeathViewmodelPose.FOV,
-		DeathViewmodelPose.ASPECT
-	) or Vector2.zero
-	screen = Vector2.new(math.clamp(screen.X, r.minX, r.maxX), math.clamp(screen.Y, r.minY, r.maxY))
-	local wanted = ViewmodelMotion.unproject(screen, depth, DeathViewmodelPose.FOV, DeathViewmodelPose.ASPECT)
-	local from, to = (claw - shoulder).Unit, (wanted - shoulder).Unit
-	local axis = from:Cross(to)
-	local angle = math.min(math.acos(math.clamp(from:Dot(to), -1, 1)), r.maxTurn)
-	local turn = if axis.Magnitude > 1e-6 then CFrame.fromAxisAngle(axis.Unit, angle) else CFrame.identity
-	local tremble = CFrame.Angles(math.sin(t * 41) * r.tremble, math.sin(t * 53 + 1) * r.tremble, 0)
-	turnArm(pose, "L", tremble * turn)
+-- Cette méthode permet de donner l'index gauche posé (base : tête de L_Index1, bout : queue de L_Index3, espace
+-- caméra) lorsque sa visée est mesurée ou corrigée.
+function DeathViewmodelPose.index(deltas: { [string]: CFrame }): (Vector3, Vector3)
+	local base, tip = BY_NAME.L_Index1, BY_NAME.L_Index3
+	return Keys.VIEW * (deltas.L_Index1 * base.head), Keys.VIEW * (deltas.L_Index3 * tip.tail)
 end
 
--- Cette méthode permet de lire le fauchage à l'avancée `p` lorsque l'état Reap est rendu : fondu lissé entre les deux
--- poses clés qui encadrent `p`.
+-- Cette méthode permet de donner le point regardé (espace caméra) que vise l'index de la main tendue.
+function DeathViewmodelPose.aimPoint(): Vector3
+	return Vector3.new(0, 0, -DeathViewmodelPose.REACH.aimDistance)
+end
+
+-- Cette méthode permet de tourner le bras gauche de la pose Reach lorsque la Mort tient une invite : l'axe de l'index
+-- revient sur le point regardé (centre de l'écran, vers l'horizon) si le flottement l'en a écarté, en tournant
+-- l'épaule de REACH.maxTurn au plus, avec un tremblement à peine visible.
+function DeathViewmodelPose.aim(pose: Pose, t: number)
+	local r = DeathViewmodelPose.REACH
+	local target = DeathViewmodelPose.aimPoint()
+	for _ = 1, 2 do
+		local base, tip = DeathViewmodelPose.index(DeathViewmodelPose.fk(pose))
+		local from, to = (tip - base).Unit, (target - base).Unit
+		local axis = from:Cross(to)
+		local angle = math.min(math.acos(math.clamp(from:Dot(to), -1, 1)), r.maxTurn)
+		if axis.Magnitude > 1e-6 then
+			-- rotation en espace caméra, ramenée aux axes de la racine (épaule)
+			local turn = Keys.VIEW.Rotation:Inverse() * CFrame.fromAxisAngle(axis.Unit, angle) * Keys.VIEW.Rotation
+			turnArm(pose, "L", turn)
+		end
+	end
+	local tremble = CFrame.Angles(math.sin(t * 41) * r.tremble, math.sin(t * 53 + 1) * r.tremble, 0)
+	turnArm(pose, "L", tremble)
+end
+
+-- Cette méthode permet de lire le fauchage à l'avancée `p` de l'invite lorsque l'état Reap est rendu : fondu lissé
+-- entre les deux poses clés qui encadrent `p`, puis la faux armée tenue (Reap1).
 function DeathViewmodelPose.reap(p: number): Pose
 	local keys = DeathViewmodelPose.REAP_KEYS
 	if p <= keys[1].at then
@@ -352,6 +379,44 @@ function DeathViewmodelPose.reap(p: number): Pose
 	return table.clone(cached(keys[#keys].pose))
 end
 
+-- Cette méthode permet de donner la tension de l'armé (0 à 1) à l'avancée `p` de l'invite : elle monte une fois la
+-- faux armée (Reap1) et reste pleine jusqu'à la fin de l'invite.
+function DeathViewmodelPose.tension(p: number): number
+	local armed = DeathViewmodelPose.REAP_KEYS[#DeathViewmodelPose.REAP_KEYS].at
+	return ViewmodelMotion.ease(math.clamp((p - armed) / (1 - armed), 0, 1))
+end
+
+-- Cette méthode permet de donner la part du chemin de la frappe (0 : armé Reap1, 1 : bas gauche Reap2) et la part de
+-- retour au repos (0 à 1) lorsque la frappe a `age` secondes : ease-in sur la descente, freinage sur le suivi.
+function DeathViewmodelPose.strikePath(age: number): (number, number)
+	local s = DeathViewmodelPose.STRIKE
+	if age <= 0 then
+		return 0, 0
+	elseif age < s.descent then
+		local u = age / s.descent
+		return s.reach * u * u, 0
+	end
+	local a = age - s.descent
+	if a < s.follow then
+		local u = a / s.follow
+		return s.reach + (1 - s.reach) * (1 - (1 - u) * (1 - u)), 0
+	end
+	a -= s.follow + s.hold
+	return 1, ViewmodelMotion.ease(math.clamp(a / s.back, 0, 1))
+end
+
+-- Cette méthode permet de tendre l'armé lorsque la faux est levée : l'épaule droite recule encore (part `k` de
+-- REAP_TENSION.tension), en tremblant à peine ; la main gauche suit par holdLeft.
+local function tense(pose: Pose, k: number, t: number)
+	if k <= 0 then
+		return
+	end
+	local r = DeathViewmodelPose.REAP_TENSION
+	local shake = math.sin(t * 47) * r.tremble + math.sin(t * 29 + 1) * r.tremble * 0.5
+	-- autour de l'axe X de la racine, un angle positif fait passer le haut vers l'arrière (+Z)
+	turnArm(pose, "R", CFrame.Angles((r.tension + shake) * k, 0, 0))
+end
+
 -- Cette méthode permet de donner le recul de la traction à l'instant `t` lorsque la Mort tire l'âme : 0 à 1, cycle
 -- lent de PULL.period secondes, sans à-coup.
 function DeathViewmodelPose.tug(t: number): number
@@ -361,10 +426,10 @@ end
 export type Info = {
 	t: number, -- horloge (secondes)
 	moving: number, -- 0 à 1, part de la vitesse maximale
-	target: Vector3?, -- Reach : direction de la cible, espace caméra
 	progress: number?, -- Reap : avancée 0 à 1
 	pull: number?, -- Pull : part de l'âme sortie 0 à 1
 	blowAge: number?, -- Blow : secondes depuis le souffle
+	strikeAge: number?, -- Strike : secondes depuis la fin de l'invite
 }
 
 -- Cette méthode permet de calculer la pose voulue du rig lorsque le viewmodel est rendu dans un état : poses clés de
@@ -374,9 +439,18 @@ function DeathViewmodelPose.pose(state: string, info: Info): Pose
 	local pose
 	local together = false
 	local hold = 0
+	local aimed = false
 	if state == State.Reach then
 		pose = table.clone(cached("Reach"))
-		DeathViewmodelPose.aim(pose, info.target, info.t)
+		aimed = true
+	elseif state == State.Strike then
+		local path, back = DeathViewmodelPose.strikePath(info.strikeAge or 0)
+		local struck = DeathViewmodelPose.blend(cached("Reap1"), cached("Reap2"), path)
+		-- la tension de l'armé se relâche le long du coup (relâchée d'un coup, elle cassait la trajectoire)
+		tense(struck, 1 - path, info.t)
+		pose = DeathViewmodelPose.blend(struck, cached("Rest"), back)
+		together = back < 0.9
+		hold = 1 - back
 	elseif state == State.Blow then
 		pose = DeathViewmodelPose.blend(
 			cached("Rest"),
@@ -386,6 +460,7 @@ function DeathViewmodelPose.pose(state: string, info: Info): Pose
 	elseif state == State.Reap then
 		local p = math.clamp(info.progress or 0, 0, 1)
 		pose = DeathViewmodelPose.reap(p)
+		tense(pose, DeathViewmodelPose.tension(p), info.t)
 		together = p > 0.1
 		-- la main gauche arrive sur le manche à la première clé du fauchage (Reap0), puis ne le quitte plus
 		hold = ViewmodelMotion.ease((p - 0.05) / (DeathViewmodelPose.REAP_KEYS[2].at - 0.05))
@@ -416,6 +491,10 @@ function DeathViewmodelPose.pose(state: string, info: Info): Pose
 	end
 	turnArm(pose, "R", floatTurn(info.t, 0, info.moving))
 	turnArm(pose, "L", floatTurn(info.t, if together then 0 else DeathViewmodelPose.FLOAT.leftPhase, info.moving))
+	-- la main tendue vise après le flottement : l'index reste sur le point regardé
+	if aimed then
+		DeathViewmodelPose.aim(pose, info.t)
+	end
 	DeathViewmodelPose.holdLeft(pose, hold)
 	return pose
 end

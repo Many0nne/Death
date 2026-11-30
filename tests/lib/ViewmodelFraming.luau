@@ -260,9 +260,14 @@ function Framing.leftBelow(view: View): number
 	return (g - a):Dot(axis)
 end
 
--- Cette méthode permet de vérifier le fauchage (retour de l'utilisateur) : main gauche sous la droite et sur le
--- manche ; armée, la faux est levée en haut à droite ; elle s'abat en diagonale vers le bas à gauche, la lame balayant
--- le centre de l'écran ; elle finit en bas à gauche.
+-- Cette méthode permet de donner la vue de la frappe à `age` secondes de la fin de l'invite.
+function Framing.strike(age: number): View
+	return Framing.view(P.State.Strike, { t = 0, moving = 0, strikeAge = age })
+end
+
+-- Cette méthode permet de vérifier le fauchage (retours de l'utilisateur) : main gauche sous la droite et sur le
+-- manche ; armée pendant l'invite, la faux est levée en haut à droite ; à la fin de l'invite, la frappe l'abat en
+-- diagonale vers le bas à gauche, la lame balayant le centre de l'écran.
 function Framing.reap(issues)
 	local function bad(amount: number, why: string)
 		if amount > 0 then
@@ -272,7 +277,7 @@ function Framing.reap(issues)
 	local function at(p: number): View
 		return Framing.view(P.State.Reap, { t = 0, moving = 0, progress = p })
 	end
-	local armed = at(P.REAP_KEYS[3].at)
+	local armed = at(1)
 	local _, right = Framing.seen(armed.sets["main droite"])
 	if right == nil then
 		bad(1, "main droite hors du cadre à l'armé")
@@ -284,9 +289,10 @@ function Framing.reap(issues)
 		bad((head.Y - 0.3) * 3, string.format("armé : douille pas en haut (%.2f)", head.Y))
 	end
 	-- pendant le coup, la lame balaie le centre de l'écran (un de ses points y passe)
+	local s = P.STRIKE
 	local closest = math.huge
 	for i = 0, 20 do
-		local view = at(P.REAP_KEYS[3].at + (P.REAP_KEYS[5].at - P.REAP_KEYS[3].at) * i / 20)
+		local view = Framing.strike((s.descent + s.follow) * i / 20)
 		for _, c in view.sets["lame"] do
 			local f = if -c.Z >= Framing.NEAR_PLANE then fraction(c) else nil
 			if f then
@@ -297,16 +303,22 @@ function Framing.reap(issues)
 	end
 	bad((closest - 0.1) * 3, string.format("la lame ne passe pas devant le centre (%.2f)", closest))
 	-- en bas à gauche à la fin du coup : la douille plus bas et plus à gauche qu'à l'armé
-	local low = at(P.REAP_KEYS[5].at)
+	local low = Framing.strike(s.descent + s.follow)
 	local h0, h1 = armed.marks.head, low.marks.head
 	bad((h1.Y - h0.Y + 0.5) * 2, "fin du coup : la douille ne descend pas")
 	bad((h1.X - h0.X + 0.5) * 2, "fin du coup : la douille ne va pas à gauche")
+	local views = {}
 	for i = 6, 40 do
-		local p = i / 40
-		local view = at(p)
-		local slip = Framing.leftSlip(view)
-		bad((slip - 0.25) * 5, string.format("main gauche à %.2f stud du manche (avancée %.2f)", slip, p))
-		bad(Framing.leftBelow(view) * 5, string.format("main gauche au-dessus de la droite (avancée %.2f)", p))
+		table.insert(views, { string.format("avancée %.2f", i / 40), at(i / 40) })
+	end
+	for i = 0, 20 do
+		local age = (s.descent + s.follow + s.hold) * i / 20
+		table.insert(views, { string.format("frappe %.2f s", age), Framing.strike(age) })
+	end
+	for _, item in views do
+		local slip = Framing.leftSlip(item[2])
+		bad((slip - 0.25) * 5, string.format("main gauche à %.2f stud du manche (%s)", slip, item[1]))
+		bad(Framing.leftBelow(item[2]) * 5, string.format("main gauche au-dessus de la droite (%s)", item[1]))
 	end
 end
 
@@ -358,14 +370,14 @@ function Framing.samples(): { { label: string, state: string, info: any } }
 	for i = 0, 4 do
 		table.insert(out, { label = "repos " .. i, state = P.State.Rest, info = { t = i * 1.15, moving = 0 } })
 	end
-	for _, dir in
-		{ Vector3.new(0, 0, -1), Vector3.new(0.6, -0.4, -1), Vector3.new(-1, 0.5, -0.5), Vector3.new(0, -1, -0.3) }
-	do
-		table.insert(out, {
-			label = "main tendue " .. tostring(dir),
-			state = P.State.Reach,
-			info = { t = 0, moving = 0, target = dir },
-		})
+	for _, t in { 0, 1.3 } do
+		for _, moving in { 0, 1 } do
+			table.insert(out, {
+				label = string.format("main tendue %.1f s, marche %d", t, moving),
+				state = P.State.Reach,
+				info = { t = t, moving = moving },
+			})
+		end
 	end
 	for i = 0, 10 do
 		local k = i / 10
@@ -378,6 +390,11 @@ function Framing.samples(): { { label: string, state: string, info: any } }
 			out,
 			{ label = "fauchage " .. k, state = P.State.Reap, info = { t = 0, moving = 0, progress = k } }
 		)
+		table.insert(out, {
+			label = "frappe " .. k,
+			state = P.State.Strike,
+			info = { t = 0, moving = 0, strikeAge = k * P.STRIKE_TIME },
+		})
 		for _, t in { 0, 0.5 } do
 			table.insert(out, {
 				label = string.format("traction %s, recul %.1f", k, t),
