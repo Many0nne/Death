@@ -792,32 +792,47 @@ déplacements (repère de la racine), le client écrit `Bone.Transform` (`W0⁻�
 repos dans Studio : indépendant des axes des os importés) ; la faux suit l'os `R_Hand` (elle ne glisse plus). Plus de
 `ViewmodelParts` (retiré au remontage, `studio.removeModels`) ni de `SCYTHE_MOUNT`.
 
-**Poses en images clés** : `tools/blender/viewmodel_keys.py` (Blender sans interface) construit le modèle, calcule 14
-poses (`Rest`, `RestCurl`, `Reach`, `Blow`, `Reap0` à `Reap4` avec `Reap2b` et `Reap3b`, `PullFrom`, `PullTo`,
-`PullTug`), pose l'armature `BodyRig` et insère une image clé par pose (Action `Viewmodel`), rend chaque pose vue de la
+**Poses en images clés** : `tools/blender/viewmodel_keys.py` (Blender sans interface) construit le modèle, calcule 12
+poses (`Rest`, `RestCurl`, `Reach`, `Blow`, `Reap0` à `Reap4`, `PullFrom`, `PullTo`, `PullTug`), pose l'armature `BodyRig` et insère une image clé par pose (Action `Viewmodel`), rend chaque pose vue de la
 caméra du joueur (`docs/renders/death/v111/`), puis écrit `src/shared/DeathViewmodelKeys.luau` (rotations locales des
 os, généré, formaté par StyLua) et `tests/lib/DeathHandPoints.luau` (sommets des mains, des manches et de la faux avec
 leurs poids, pour les tests de cadrage). Chaque pose est décrite par la faux (point de prise, direction du manche et de
 la lame vus de la caméra) et la main gauche libre (poignet, doigts, dos de la main) ; les bras sont résolus par IK
 (coude cherché autour d'un pôle pour laisser au poignet la plus petite torsion), la pronation passe par l'os `Radius`
 (bornée à ±85°), la main droite garde la prise du modèle, la gauche prend le manche par le solveur de la prise
-(`hand.grip_frame` accepte la main gauche), les doigts libres viennent de `hand.relaxed_pose` (détendus, recourbés,
-ouverts, en griffe).
+(`hand.grip_frame` accepte la main gauche), sous la droite (la Mort est droitière). Les doigts libres sont pliés
+phalange par phalange autour de leur propre axe (`viewmodel_keys.bend_fingers` : détendus, recourbés, ouverts, index
+pointé, crispés pour saisir) ; `hand.relaxed_pose`, gardé pour la main du modèle, prenait le dos de la main pour sens
+de flexion et retournait le bout du doigt vers le dos au-delà de 90° de flexion cumulée (retour de l'utilisateur).
 - **Format** : poses lues depuis un fichier versionné, pas de `KeyframeSequence` ni d'animation envoyée : tout se
   regénère depuis le dépôt (`blender -b --factory-startup --python tools/blender/viewmodel_keys.py -- [--render
   <dossier>]`), les poses sont testées en Lune (cadrage sur les vrais sommets posés), et le jeu compose les poses à la
   volée : fondus entre états (0,35 s), avancée du fauchage, part de l'âme et saccades de la traction, visée de la main
   tendue (rotation de l'épaule vers l'objet, 25° au plus), doigts gauches qui bougent au repos (fondu `Rest` ↔
   `RestCurl`, période 4,6 s), flottement. Une animation Roblox (`Animator`) ne mélange pas ces paramètres continus.
-- **Main gauche sur le manche** (fauchage, traction) : recollée à chaque image par une IK à deux os
+- **Main gauche sur le manche** (fauchage) : sous la droite, recollée à chaque image par une IK à deux os
   (`DeathViewmodelPose.holdLeft`, prise relevée au repos dans `DeathViewmodelKeys.LEFT_HOLD`) : entre deux clés et
-  pendant un fondu, elle ne glisse pas (écart à l'axe du manche 0,152 stud au plus pour 0,151 dans la prise, mesuré en
-  Lune ; fondue directement d'une clé à l'autre, elle s'en écartait de 0,5 stud).
-- **Fauchage** : une lame de 2,75 studs tenue à deux mains ne peut pas finir au centre avec la douille visible et les
-  mains à portée (recherche sur les positions possibles) : la faux s'arme (lame qui barre le haut de l'écran, de face),
-  puis la lame tourne autour de la douille et descend devant le centre (`Reap2b`, de face).
+  pendant un fondu, elle ne glisse pas et reste sous la droite (contrôlé en Lune).
+- **Gestes, itération 2 (retours de l'utilisateur)** :
+  - repos : coude gauche plus bas, paume tournée vers la caméra ; la faux penchée à droite, lame tournée vers
+    l'extérieur, hors du cadre (au repos, la lame vers l'avant pendait devant le regard, pointe près du centre ; la
+    tenir derrière l'épaule tendait le bras droit à 100 %) ;
+  - main tendue : l'index pointe l'objet de l'invite, les autres doigts repliés ;
+  - fauchage (`Reap0` 0,15, `Reap1` 0,5, `Reap2` 0,6, `Reap3` 0,72, `Reap4` 1) : la main gauche vient sous la
+    droite, la faux s'arme levée en diagonale haute droite, s'abat en diagonale vers le bas à gauche, lame vers
+    l'avant (le coup dure 0,9 s sur les 4 s de l'invite), puis revient ;
+  - traction de l'âme : la main gauche seule, paume vers l'avant, tend la main vers l'âme puis la ramène en la
+    saisissant (part de l'âme sortie), tirée en avant par à-coups irréguliers, le bras et la main tremblent ; la faux
+    reste au repos dans la main droite.
 - **Doigts de la prise** : la prise du modèle est gardée (contrôles `checks.tip_errors` et `checks.thumb_errors`
-  inchangés, verts). L'étagement des doigts le long du manche n'est pas refait (écart, #128).
+  verts). L'étagement des doigts le long du manche n'est pas refait (écart, #128).
+- **Faux du modèle tournée lame vers l'avant** (retour de l'utilisateur, `scythe.SHAFT_ROLL` = -85°, autour du
+  manche) : la prise est refaite par le solveur sur le relief des lanières tourné avec elle ; la base de l'index touche
+  le cuir à 0,0064 stud près (tolérance de ce coussinet 0,0065, `checks.GRIP_TOLERANCE_BY_BONE`, après des essais de
+  -80 à -100°). La silhouette s'allonge : profondeur 7,42 studs (5,33 avant), la lame dépasse de 4,8 studs devant la
+  racine ; largeur 3,47, hauteur 7,69.
+- **Manche arrêtée au poignet** (retour de l'utilisateur, `veil.SLEEVE_SHORT` 0,16, `CUFF_LOW` 0,16) : on voit le
+  poignet et le début de la main ; vue d'un mortel comme en première personne.
 
 **Manche vivante** (`Shared.SleeveMotion`, mêmes réglages en première personne et vu d'un mortel) : le pan qui pend
 sous l'avant-bras et l'ourlet portent deux os par manche (`<côté>_Sleeve1` sous l'avant-bras, `<côté>_Sleeve2`),
@@ -827,8 +842,11 @@ l'avant-bras). Les deux points de la chaîne vivent dans le monde, rappelés ver
 l'avant-bras : traîne (frottement de l'air), retard et élan sur les gestes et la caméra, pesanteur quand le bras se
 lève, souffle lent ; rotations bornées à 55° par os ; un saut de plus de 1,5 stud en une image (téléport) remet la
 chaîne au repos. `Client.CloakAnimator` l'applique au corps vu d'un mortel (bras immobiles), `Client.DeathViewmodel` à
-la manche du viewmodel. Manches : 8 os (`skin_Sleeves`), 4 influences au plus ; drapé, textures et triangles inchangés
-(69 840 / 70 000).
+la manche du viewmodel. Manches : 8 os (`skin_Sleeves`), 4 influences au plus ; triangles inchangés (69 840 / 70 000).
+Itération 2 : manches raccourcies et prise refaite changent les UV (dépliés sur la forme, #124) : manches et mains
+recuites seules (`pipeline.py --bake --bake-parts Hands,Sleeves`, les autres pièces gardent leurs textures et leurs
+mesures de cuisson) ; normales des manches 0,36 % de pixels très inclinés (plis serrés à l'ourlet, seuil de la pièce
+0,5 %), des mains 2,14 % (seuil relevé à 2,2 %, marge de #123), vérifiés au rendu texturé.
 
 **Mesures** :
 - manche (Lune, chaîne de la manche droite) : immobile, le pan ondule de 0,2 à 3,0° ; en glissade, traîne moyenne
@@ -839,13 +857,14 @@ la manche du viewmodel. Manches : 8 os (`skin_Sleeves`), 4 influences au plus ; 
 - coût par image (Studio, client) : mouvement des deux manches d'un corps 4,4 µs ; pose de repos et composition du
   rig 17,7 µs, traction (IK de la main gauche comprise) 259 µs ; viewmodel complet (poses, manches, `Bone.Transform`,
   placement des pièces) 347 µs en moyenne sur 120 images, partie avec la Mort et 4 mortels ;
-- poses (Blender, `tools/models/death.viewmodel.json`) : coude le plus plié 91° (sous les 120° de #127 : la manche ne
-  se tasse pas, #127 reste ouverte) ; pronation bornée à ±85° (atteinte en traction) ;
-- cadrage (Lune, écran de 1611 × 759) : repos, main gauche en (0,32 ; 0,85), main droite en (0,67 ; 0,69), lame
-  cachée, centre libre ; main tendue (0,46 ; 0,61) ; fauchage armé, pointe en (0,81 ; 0,09), lame de face 0,55 ;
-  traction, mains en (0,50 ; 0,67) et (0,55 ; 0,92), lame de face 0,44 ; règles de `tests/lib/ViewmodelFraming.luau`
-  vertes (mains et faux hors des panneaux du HUD, rien coupé par le plan proche, bras jamais croisés, coudes sous 120°,
-  main gauche sur le manche) ; la manche, opaque, peut passer derrière le panneau du rôle.
+- poses (Blender, `tools/models/death.viewmodel.json`, itération 2) : coude le plus plié 97° (sous les 120° de #127 :
+  la manche ne se tasse pas, #127 reste ouverte) ; pronation bornée à ±85° ; torsion restante au poignet droit 44° au
+  plus (fin du coup), 0 à 19° ailleurs ;
+- cadrage (Lune, écran de 1611 × 759) : règles de `tests/lib/ViewmodelFraming.luau` vertes : mains et faux hors des
+  panneaux du HUD, rien coupé par le plan proche, bras jamais croisés, coudes sous 120° ; repos avec lame cachée et
+  centre libre ; fauchage armé à droite, la lame balaie le centre, fin en bas à gauche, main gauche sous la droite et
+  sur le manche ; traction, main gauche paume vers l'avant, faux au repos, retour vers soi et à-coups mesurés ; la
+  manche, opaque, peut passer derrière le panneau du rôle.
 
 **Dans Studio** : modèle asset 92499401018087 (os des manches ; images inchangées), remontage : 43 os du corps, 65 de
 la robe, `ViewmodelParts` retiré ; `Death.rbxm` réexporté. Dans l'ombre, la manche reste opaque et sans voile noir
@@ -854,6 +873,10 @@ forme noire plate. Captures (écran simulé de 1611 × 759, salon éclairé et s
 `docs/mort/v111/apres/`, planches avant | après `docs/mort/v111/planches/` (`viewmodel-repos`, `main-tendue`,
 `souffle`, `fauchage`, `traction`, `telephone` (iPhone 16:9, Device Simulator), `bot-lampe`, `gros-plan-faux`,
 `bot-marche`). Rendus Blender des poses : `docs/renders/death/v111/`.
+Itération 2 : modèle asset 112104962885090 (faux lame vers l'avant, manches au poignet), images des mains
+79657423570503 (couleur), 81072304669633 (normales), 100329635162113 (rugosité), des manches 139977313387865,
+96376451357589, 135367986769747, modération approuvée ; remontage 43 os, `Death.rbxm` réexporté. Captures :
+`docs/mort/v111/iter2/`, planches itération 1 | itération 2 `docs/mort/v111/planches-iter2/`.
 
 ## Sculpt à la brosse (#89)
 
