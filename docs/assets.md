@@ -20,7 +20,8 @@ lourde trouée sur une cage thoracique (côtes et sternum sous une chair desséc
 costal) ; manches très larges d'où sortent des avant-bras et des mains **en os à nu** (#115 : squelette de
 faucheuse en ivoire vieilli ; depuis l'itération 5, les vrais os scannés BodyParts3D de #119, CC BY-SA 2.1 JP,
 `CREDITS.md`, allongés en spectre ; carpe, métacarpiens, phalanges, houppe au bout des doigts, radius et cubitus ; la
-droite serre la faux, pouce par-dessus l'index et le majeur, la gauche détendue, doigts mi-pliés) ; le bas se
+droite serre la faux, pouce par-dessus l'index et le majeur, la gauche détendue, doigts mi-pliés ; depuis #110, la
+faux est tenue en bâton, coude plié et écarté, main à hauteur de poitrine) ; le bas se
 défait en 40 lanières de longueurs très inégales qui plongent vers l'arrière en traîne et se relèvent au-dessus du
 sol, sans reculer de plus de 2,6 studs derrière la racine (sans collision, une traîne plus longue traverserait le mur
 auquel la Mort s'adosse et la trahirait dans la pièce voisine ; contrôlé par `checks.py`). Avant /
@@ -43,7 +44,7 @@ rig R15 de #73 :
   `HumanoidRootPart.Root`), `Tatters` (lanières, skinnées sur les mêmes os que la robe ; vues d'un mortel hors
   faisceau, cachées avec le reste du corps sous la colonne d'ombre, #98), `Hands` (os des avant-bras et des mains,
   chaque os pondéré à 100 % sur l'os du rig qui le porte, groupe `Arm`) et `Sleeves` (manches drapées, groupe `Arm`), ces deux-là **skinnées sur
-  les os du corps** (`BodyRig`, racine `Spine`, 37 os : bras, main, trois phalanges par doigt), que le remontage
+  les os du corps** (`BodyRig`, racine `Spine`, 39 os depuis #110 : bras, avant-bras, radius, main, trois phalanges par doigt ; section « Rig des bras »), que le remontage
   range sous les pièces du rig R15 (`bones.body.attach` : `Spine` sous `UpperTorso`, `R_UpperArm` sous
   `RightUpperArm`, etc.) : tourner un os (`Bone.Transform`) ou une articulation du rig déforme les bras et les doigts
   (mesuré, #101). Le corps de la Mort ne reprend pas le script `Animate` par défaut (`Server.DeathBody`) : la marche
@@ -731,6 +732,90 @@ de robe, 37 os du corps, écart d'origine 0, aucun avertissement. `Death.rbxm` r
 Captures `docs/mort/v115/iter6/` ; planches `docs/mort/v115/planches/` (itération 4 | itération 6). Rendus Blender :
 `docs/renders/death/v115/iter6/` et planches `docs/renders/death/v115/planches/` (itération 5 | itération 6 |
 référence, recadrées sur la main).
+
+### Rig des bras et tenue de la faux en bâton (#110)
+
+**Os du corps** (`BodyRig`, racine `Spine`) : 37 → **39 os**. Par bras : `UpperArm` (épaule → coude) → `Forearm`
+(coude → poignet, porte le **cubitus**) → **`Radius`** (nouveau, porte le **radius**) → `Hand` (carpe et métacarpiens
+II à V, poignet au centre de la tête du capitatum) → `Thumb1` (métacarpien du pouce, selle trapézo-métacarpienne),
+`Thumb2`, `Thumb3` et `<Doigt>1`, `2`, `3` pour l'index, le majeur, l'annulaire et l'auriculaire (pivots aux centres
+des têtes articulaires du scan, inchangés depuis #115). Noms stables ; le remontage range `R_Radius` sous
+`R_Forearm` (pièce `RightLowerArm`), la main reste sur `RightHand`.
+- **Pronation** : l'os `Radius` va du centre de la tête du radius (au coude) au centre de la tête du cubitus (au
+  poignet) : c'est l'axe anatomique de pronation (`skeleton._pronation_axis`, mesuré sur les os scannés). Tourner cet
+  os autour de son Y fait tourner le radius autour du cubitus, qui ne bouge pas, et emporte la main ; la manche
+  (pondérée sur `UpperArm` et `Forearm`) ne se tord pas. Dans Studio, son Y local est bien l'axe de pronation (produit
+  scalaire 1,000) ; le maillage suit `R_Radius.Transform` (1 508 pixels changés à 80°, `docs/mort/v110/planches/edit-radius.png`).
+  La main étant rangée sur `RightHand`, un geste de pronation (#111) tourne aussi l'articulation `RightWrist` du même
+  angle autour du même axe (pivot : tête du radius).
+- **Axes locaux propres** (rolls, `anatomy.arm_bones`) : X du bras et de l'avant-bras = axe du coude (angle positif :
+  le coude plie) ; Y du radius = axe de pronation ; X de la main et des phalanges = axe de flexion (positif : vers la
+  paume ; pouce : axes mesurés sur le scan, positif vers l'auriculaire), Z de la main côté dos.
+- **Poids** : os à nu, chaque os pondéré à 100 % sur son os du rig (aucun écrasement possible au poignet ni aux
+  jointures, seuls les interstices comptent) ; manches pondérées par segments (`veil.sleeve_skeleton`, fondu de 1,5 fois
+  le rayon autour du coude), drapées dans la nouvelle pose.
+- **Mesure des interstices** (`anatomy.joint_gaps`) : le signe de la face la plus proche est confirmé par la parité de
+  trois rayons. Sur une arête vive d'un os décimé, la distance sautait de +0,004 à −0,022 stud entre 34° et 36° de
+  flexion de l'annulaire, sans que l'os entre dans son voisin (mesuré degré par degré).
+
+**Tenue « bâton, coude plié »** (choix de l'utilisateur) : faite **dans la pose de repos du modèle** (Blender), pas à
+l'exécution : la manche est drapée par la simulation de tissu autour du coude plié (une pose posée à l'exécution ne
+ferait que tordre par skinning une manche drapée bras pendant), la prise et tous les contrôles portent sur la pose vue en
+jeu, rien à rejouer côté serveur (l'Animator ne peut pas l'effacer) et le joueur, les bots et Studio voient la même
+chose.
+- Faux forgée comme avant (même base pour le sculpt, textures et UV de la faux inchangées), puis posée par une
+  transformation rigide (`scythe.placement`) : manche penché de **12°** vers l'avant (et de 3,5° vers le corps, comme
+  forgé), la main droite serre le haut de la poignée de cuir (`HAND_T` 0,655 au lieu de 0,555 ; poignée allongée
+  jusqu'au-dessus du poing, dans la zone sans nœud du manche), main en (1,30 ; 1,50 ; 1,36) (Blender), soit **5,0 studs
+  au-dessus du sol** (4,2 avant), hauteur de poitrine.
+- Poignet à 0,36 stud de l'axe du manche (0,46 avant : prise ouverte, #110), en arrière et vers l'extérieur ;
+  coude par IK, écarté du corps : **abduction 37°**, recul 11°, **flexion du coude 108°** (82° avant, coude en arrière),
+  avant-bras qui monte de 8° vers le poing. La manche droite est drapée autour d'un manche de substitution
+  (`veil.shaft_proxy`) : elle ne traverse pas la faux.
+- Prise refaite par le solveur sur la nouvelle place : flexion base / milieu / bout de l'index 70,9 / 41,6 / 72,6°,
+  du majeur 56,6 / 66,6 / 80°, de l'annulaire 40 / 65 / 50,1°, de l'auriculaire 15,9 / 48,4 / 36,8° (#115 : bases de
+  −1,9 à 23,4° : la main est maintenant fermée) ; écartement des doigts borné à 12° (`GRIP_SPREAD_MAX`) ; pouce
+  tenu hors de l'axe du manche plus fort (`THUMB_ALONG_WEIGHT` 0,5), à **60°** de l'axe (≥ 30°), par-dessus l'index et le
+  majeur. Houppes au cuir : pouce 0,0199, index 0,0295, majeur 0,0159, annulaire 0,0299, auriculaire 0,0252 stud
+  (≤ 0,03, `checks.tip_errors`) ; coussinets de −0,0096 à 0,0199 stud, enfoncement maximal **0,0096** (limite 0,01 :
+  marge faible, l'auriculaire) ; interstices de 0,0024 à 0,0068 stud.
+
+**Mesures** (`blender -b`, `checks.encumbrance`, `render_rig.py`) :
+- encombrement : largeur 3,90 → **3,92** studs, profondeur 5,33 (inchangée), hauteur 7,60 → **7,63** (portes de 8) ;
+  bas de la faux à 0,13 → 0,33 stud du sol ; lame à **0,98 stud** de la tête (0,18 avant) ; manche à 0,82 stud de la robe,
+  à 0,05 de la manche droite, sans contact ; 47 sommets des manches dans la robe (57 avant, près des épaules). Portes de 5 studs de large, couloir de l'étage de 12 : la faux reste dans la
+  silhouette d'avant ;
+- coude plié à 90° puis 130° (depuis 107°) : aire des triangles de la manche près du coude, centile 1 / 5 / minimum,
+  0,71 / 0,86 / 0,66 puis **0,16 / 0,42 / 0,07** (avant : 0,82 / 0,87 / 0,73 et 0,30 / 0,44 / 0,13, depuis 82°) ; aucun
+  sommet de la manche dans l'os du bras (3 avant) : à 130°, le tissu se tasse au pli intérieur ;
+- pronation ±80° : manche du poignet inchangée (aire 1,0), cubitus contre le carpe −0,0092 à −0,0071 stud (−0,0093 au
+  repos : la pronation ne l'enfonce pas) ;
+- poses de test (`render_hand_poses.py`, main seule) : interstice minimal poing 0,0014, main ouverte 0,0008, prise
+  0,0024, griffe 0,0027, paume vers le haut 0,0023 stud ; aucune face retournée ;
+- triangles inchangés (`Hands` 11 396, Mort 69 840 / 70 000) ; normales cuites des mains **2,0 %** (limite 2 %, #123),
+  manches 0,11 %. Les textures de la faux recuites diffèrent un peu (bruit de détail en coordonnées monde, la faux ayant
+  bougé) : celles déjà envoyées sont gardées (mêmes UV), et leurs mesures de cuisson avec elles.
+
+**Viewmodel** : il garde l'ancienne prise jusqu'à #111. Ses clones viennent de l'ancien maillage des mains, gardé dans
+le modèle pour lui seul (`ViewmodelParts.ViewmodelHands`, maillage 124249788850592 et textures de #115, recréé par le
+remontage depuis la table `studio.viewmodelParts` du manifeste, caché, retiré des corps portés par `Server.DeathBody` et
+`Server.DebugBots`) ; l'ancre est fixe (`DeathViewmodelPose.ANCHOR`) et la faux a un repère de montage
+(`DeathViewmodelPose.SCYTHE_MOUNT` = `scythe.placement` puis l'ancre) qui la ramène exactement à son ancienne place :
+poses, règles de cadrage et points des mains (`tests/lib/DeathHandPoints.luau`, à ne régénérer qu'avec #111) sont ceux
+de #115. Essai écarté : ramener la nouvelle main par un repère de montage (glissement 0,75 stud et rotation autour du
+manche) ; l'avant-bras, devenu perpendiculaire au manche, sortait ailleurs et 52 règles au moins restaient en défaut
+quel que soit l'angle (balayage de 0 à 360°, épaule de la manche d'ombre comprise).
+
+**Dans Studio (#110)** : modèle asset 112762696365042, images des mains 105851306951001 (couleur), 86042374427086
+(normales), 110205983333007 (rugosité), des manches 88476159572632, 97968750590661, 97696474259790, modération
+approuvée ; remontage : 15 pièces remplacées, 65 os de robe, **39 os du corps**, écart d'origine 0, aucun avertissement,
+`ViewmodelHands` créée ; articulations du rig recalées (épaule droite (0,7 ; 2,26 ; −0,06), coude (1,56 ; 1,15 ; 0,16),
+poignet (1,46 ; 1,31 ; −1,24)) ; `Death.rbxm` réexporté. Captures en Play (fenêtre de 1611 × 670, pas l'écran simulé de
+#115), mêmes caméras que `docs/mort/v115/` plus les mêmes cadrages montés de 0,9 stud sur la nouvelle prise
+(`main-faux-110`, `gros-plan-faux-110`), bot Mort en marche dans le couloir de l'étage : `docs/mort/v110/apres/`,
+planches `docs/mort/v110/planches/` (#115 itération 6 | #110). Rendus Blender avant / après :
+`docs/renders/death/v110/` (`tools/blender/render_rig.py` sur une scène de la chaîne, `render_hand_poses.py --src`
+pour l'« avant »), planches `docs/renders/death/v110/planches/`.
 
 ## Sculpt à la brosse (#89)
 

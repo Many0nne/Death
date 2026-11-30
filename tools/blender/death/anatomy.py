@@ -53,7 +53,7 @@ def _side_prefix(side):
 
 def grip():
     """Cette méthode permet de décrire la prise de la faux (centre, axe du manche, rayon du cuir)."""
-    return handlib.Grip(scythe.shaft_point(scythe.GRIP_T), scythe.shaft_axis(scythe.GRIP_T), scythe.GRIP_R)
+    return handlib.Grip(scythe.placed_point(scythe.HAND_T), scythe.placed_axis(scythe.HAND_T), scythe.GRIP_R)
 
 
 def left_rotation(wr, el):
@@ -172,6 +172,26 @@ def _phalanx_paths(h, names, reach=1.0):
     return pts
 
 
+# directions des rayons du test d'intérieur (parité)
+INSIDE_RAYS = (Vector((0.31, 0.77, 0.56)), Vector((-0.83, 0.12, 0.54)), Vector((0.21, -0.68, -0.7)))
+
+
+def inside(tree, p):
+    """Cette méthode permet de dire si un point est dans un os fermé (arbre de recherche) lorsqu'on mesure un
+    interstice : nombre impair de traversées pour la majorité de trois rayons."""
+    votes = 0
+    for d in INSIDE_RAYS:
+        n, o = 0, p.copy()
+        for _ in range(32):
+            hit = tree.ray_cast(o, d)
+            if hit[0] is None:
+                break
+            n += 1
+            o = hit[0] + d * 1e-6
+        votes += n % 2
+    return votes >= 2
+
+
 def joint_gaps(h, posed):
     """Cette méthode permet de mesurer, dans la pose, l'interstice de chaque articulation d'un doigt : distance signée
     (négative : l'os entre dans son voisin) entre les sommets de la base d'un os et la surface de l'os qui le précède ;
@@ -201,7 +221,10 @@ def joint_gaps(h, posed):
                 if hit[0] is None:
                     continue
                 dist = (posed[i] - hit[0]).length
-                if (posed[i] - hit[0]).dot(hit[1]) < 0:
+                # signe de la face la plus proche, confirmé par la parité des rayons (#110 : sur une arête vive de l'os
+                # décimé, la face la plus proche changeait de côté et la distance sautait de +0,004 à -0,022 stud
+                # entre deux degrés de flexion, sans que l'os entre dans son voisin)
+                if (posed[i] - hit[0]).dot(hit[1]) < 0 and inside(tree(par), posed[i]):
                     dist = -dist
                 best = min(best, dist)
             out[f"{par}-{child}"] = round(best, 4)
@@ -245,6 +268,39 @@ def pose_hand(side, el, wr0):
     return h, wr, rot, local
 
 
+def _roll(head, tail, x):
+    """Cette méthode permet de donner l'axe Z d'un os (Blender, X × Y) pour que son axe X soit `x` (rendu perpendiculaire
+    à l'os) lorsque l'armature est construite : chaque os plie autour de son X (#110)."""
+    y = (tail - head).normalized()
+    x = (x - y * x.dot(y)).normalized()
+    return x.cross(y)
+
+
+def arm_bones(h, p, sh, el, wr):
+    """Cette méthode permet de décrire les os d'un bras posé (#110) : (nom, tête, queue, parent, axe Z), axes locaux
+    propres pour l'animation (#111) : X du bras, de l'avant-bras = axe du coude (angle positif : le coude plie) ; Y du
+    radius = axe de pronation (tête du radius -> tête du cubitus) ; X de la main et des phalanges = axe de flexion
+    (positif : vers la paume ; pouce : axes mesurés sur le scan, positif vers l'auriculaire), Z de la main côté dos."""
+    elbow_x = (el - sh).cross(wr - el)
+    if elbow_x.length < 1e-6:
+        elbow_x = Vector((0.0, 0.0, 1.0)).cross(wr - el)
+    elbow_x.normalize()
+    zh = h.pose_q["Hand"] @ Vector((0, 0, 1))
+    hand_tail = h.joint_world("Hand", "tail")
+    rh, uh = (h.world_point(v, {"Radius": 1.0}) for v in h.pronation)
+    out = [(p + "UpperArm", sh, el, "Spine", _roll(sh, el, elbow_x)),
+           (p + "Forearm", el, wr, p + "UpperArm", _roll(el, wr, elbow_x)),
+           (p + "Radius", rh, uh, p + "Forearm", (lambda y: (zh - y * zh.dot(y)).normalized())((uh - rh).normalized())),
+           (p + "Hand", wr, hand_tail, p + "Radius", _roll(wr, hand_tail, zh.cross(hand_tail - wr)))]
+    for d in handlib.DIGITS:
+        for k in (1, 2, 3):
+            name = f"{d}{k}"
+            parent = p + ("Hand" if k == 1 else f"{d}{k - 1}")
+            head, tail = h.joint_world(name), h.joint_world(name, "tail")
+            out.append((p + name, head, tail, parent, _roll(head, tail, handlib.flex_axis(h, name))))
+    return out
+
+
 def build_hands():
     """Cette méthode permet de construire les deux avant-bras et leurs mains, os à nu (phalanges distales comprises),
     dans la pièce `Hands` (skinnée sur les os du corps, chaque os à 100 % sur l'os du rig qui le porte) ; renvoie
@@ -273,13 +329,8 @@ def build_hands():
         set_point_attr(ob, "bone_t", h.skeleton.bone_t)
         ob.data.materials.append(ivory)
         parts.append(ob)
-        bones += [(p + "UpperArm", sh, el, "Spine"), (p + "Forearm", el, wr, p + "UpperArm"),
-                  (p + "Hand", wr, h.joint_world("Hand", "tail"), p + "Forearm")]
+        bones += arm_bones(h, p, sh, el, wr)
         for d in handlib.DIGITS:
-            for k in (1, 2, 3):
-                name = f"{d}{k}"
-                parent = p + ("Hand" if k == 1 else f"{d}{k - 1}")
-                bones.append((p + name, h.joint_world(name), h.joint_world(name, "tail"), parent))
             if side > 0:
                 for k, name in enumerate(f"{d}{k}" for k in (1, 2, 3)):
                     # coussinets de la base et du milieu des doigts longs sur le cuir ; bout du doigt et pouce : ni

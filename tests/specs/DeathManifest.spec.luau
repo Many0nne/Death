@@ -154,6 +154,44 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it(
+			"chaque bras a ses os (#110) : bras, avant-bras (cubitus), radius, main, trois phalanges par doigt",
+			function()
+				local names = {}
+				for _, n in measured.bodyBoneNames do
+					names[n] = true
+				end
+				for _, side in { "R_", "L_" } do
+					for _, n in { "UpperArm", "Forearm", "Radius", "Hand" } do
+						T.expect(names[side .. n], "os absent : " .. side .. n)
+					end
+					for _, d in { "Thumb", "Index", "Middle", "Ring", "Pinky" } do
+						for k = 1, 3 do
+							T.expect(names[side .. d .. k], "os absent : " .. side .. d .. k)
+						end
+					end
+				end
+				T.expectEqual(#measured.bodyBoneNames, 39)
+			end
+		)
+
+		T.it(
+			"les pièces gardées pour le viewmodel (#110) reprennent une pièce du manifeste et son maillage",
+			function()
+				local spec = manifest.studio.viewmodelParts
+				T.expect(spec and spec.model, "studio.viewmodelParts absent")
+				for name, p in spec.parts do
+					T.expect(
+						manifest.parts[p.like],
+						name .. " : pièce " .. tostring(p.like) .. " absente du manifeste"
+					)
+					T.expect(string.match(p.mesh, "^rbxassetid://%d+$"), name .. " : maillage " .. tostring(p.mesh))
+					T.expect(#p.center == 3, name .. " : centre")
+					T.expect(not manifest.parts[name], name .. " : ne doit pas être une pièce du corps")
+				end
+			end
+		)
+
 		T.it("aucun os du corps ne porte le nom d'un os de la robe", function()
 			local cloak = {}
 			for _, n in measured.bones do
@@ -233,8 +271,21 @@ return function(T, Loader)
 					local part = findPart(name, spec)
 					T.expect(part and part:IsA("BasePart"), "pièce absente de son groupe dans le .rbxm : " .. name)
 				end
+				local viewmodel = manifest.studio.viewmodelParts
 				for _, group in model:GetChildren() do
-					if group:IsA("Model") then
+					if viewmodel and group.Name == viewmodel.model then
+						-- pièces gardées pour le viewmodel seul (#110) : celles de la table, cachées
+						for _, part in group:GetChildren() do
+							T.expect(viewmodel.parts[part.Name], "pièce du viewmodel hors manifeste : " .. part.Name)
+							T.expect(
+								part:IsA("BasePart") and part.Transparency == 1,
+								part.Name .. " doit être cachée"
+							)
+						end
+						for name in viewmodel.parts do
+							T.expect(group:FindFirstChild(name), "pièce du viewmodel absente du .rbxm : " .. name)
+						end
+					elseif group:IsA("Model") then
 						for _, part in group:GetChildren() do
 							T.expect(
 								parts[part.Name],

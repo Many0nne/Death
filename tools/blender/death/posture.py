@@ -4,7 +4,8 @@ anatomie, manches, faux, os du rig).
 Unités : 1 unité Blender = 1 stud ; origine = HumanoidRootPart ; sol à GROUND ; avant vers +Y ; droite du personnage
 vers +X. Silhouette voulue (#81) : très grande et étirée (sommet du crâne vers 3,6, soit 7,3 studs au-dessus du sol,
 sous les portes de 8), dos voûté, tête étroite penchée en avant, épaules osseuses, bras longs et maigres ; la main
-droite serre la faux, la gauche se tend en avant, doigts ouverts.
+droite serre la faux tenue comme un bâton (#110 : coude plié et écarté, main à hauteur de poitrine, manche penché vers
+l'avant), la gauche se tend en avant, doigts ouverts.
 """
 
 import math
@@ -34,6 +35,8 @@ STERNUM_TOP = Vector((0.0, 0.30, 2.22))
 # longueurs des segments du bras (studs) : longs et maigres
 UPPER_ARM = 1.42
 FOREARM = 1.34
+# direction du coude droit (#110) : écarté vers l'extérieur, un peu en arrière et vers le bas
+RIGHT_ELBOW_POLE = Vector((0.6, -0.6, -0.8))
 
 
 def skull_frame():
@@ -101,8 +104,9 @@ def arm_chain(side):
     shoulder = SHOULDER[side]
     if side > 0:
         wrist = scythe.hand_wrist()
-        # coude vers l'arrière et vers le bas : le bras pend le long du corps, l'avant-bras remonte vers la poignée
-        elbow = ik_elbow(shoulder, wrist, UPPER_ARM, FOREARM, Vector((0.35, -0.8, -0.45)))
+        # #110, tenue « bâton, coude plié » : coude écarté du corps, en arrière et en bas ; l'avant-bras vient presque à
+        # l'horizontale serrer la faux à hauteur de poitrine (#81 à #115 : coude en arrière, bras qui pendait raide)
+        elbow = ik_elbow(shoulder, wrist, UPPER_ARM, FOREARM, RIGHT_ELBOW_POLE)
     else:
         # bras tendu devant, à peine plié, la main griffue vers la victime
         wrist = Vector((-0.78, 2.12, 1.2))

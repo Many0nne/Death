@@ -43,9 +43,31 @@ DeathViewmodelPose.FOV = 80
 DeathViewmodelPose.ASPECT = 1611 / 759
 
 -- Points du modèle (repère de la racine, mesurés dans Studio sur ReplicatedStorage.Characters.Death) : ancre (pièce
--- RightHand du rig), bout des griffes de la main gauche (la main qui se tend vers une cible)
+-- RightHand du rig jusqu'à #115 ; depuis #110, repère fixe des poses), bout des griffes de la main gauche (la main qui
+-- se tend vers une cible)
 DeathViewmodelPose.ANCHOR = Vector3.new(1.27, 0.5, -0.97)
 DeathViewmodelPose.CLAW = Vector3.new(-0.8, 1.2, -2.9)
+
+-- #110 : sur le corps, la Mort tient désormais la faux en bâton (bras plié, main à hauteur de poitrine, avant-bras
+-- perpendiculaire au manche, manche penché vers l'avant). Le viewmodel garde l'ancienne prise jusqu'à #111 : ses
+-- clones viennent de l'ancien maillage des mains (`ViewmodelHands`, gardé dans le modèle pour lui seul), et la faux
+-- est ramenée à son ancienne place par son repère de montage (repère de la racine) : sa pose dans le modèle
+-- (tools/blender/death/scythe.placement, repère Roblox : x, z, -y de Blender), puis l'ancre. Toutes les mesures de la
+-- faux ci-dessous restent celles de l'ancienne place.
+DeathViewmodelPose.SCYTHE_MOUNT = CFrame.new(
+	1.19801,
+	0.65559,
+	-1.12413,
+	0.99990,
+	0.00044,
+	-0.01434,
+	0.00301,
+	0.97086,
+	0.23961,
+	0.01402,
+	-0.23963,
+	0.97076
+)
 
 -- Axe du manche de la faux dans le repère de l'ancre (mesuré sur le modèle : du pommeau à la douille, passant par la
 -- prise de la main)

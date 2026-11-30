@@ -69,11 +69,15 @@ def build_all(drape=True, sculpted=True):
     if sculpted:
         for ob in [o for o in bpy.data.objects if o.type == "MESH" and o.data.name in SCULPTED]:
             sculpt.apply(ob)
+    # #110 : la faux forgée (base du sculpt) est posée comme un bâton dans la main droite, une fois sculptée
+    scythe.place([o for o in bpy.data.objects if o.type == "MESH" and o.data.name in SCYTHE_PARTS])
 
 
 # pièces sculptées à la brosse (#89) : une séance chacune dans death/sessions/ ; les mains n'en sont plus depuis #109
 # (os scannés, death/skeleton.py : leur version détaillée est le scan en pleine résolution)
 SCULPTED = ("Shroud", "Torso", "Blade", "ScytheHead", "Shaft")
+# pièces de la faux, posées ensemble dans la main (#110, scythe.placement)
+SCYTHE_PARTS = ("Blade", "Edge", "Engraving", "ScytheHead", "Gem", "Rings", "Shaft", "Grip", "Pommel")
 
 
 def sculpted(name):
@@ -81,7 +85,10 @@ def sculpted(name):
     préfère alors à la subdivision ; pour les mains (#115, itération 5), les os du scan en pleine résolution."""
     if name == "Hands":
         return anatomy.detailed_hands()
-    return sculpt.detailed(name)
+    hi = sculpt.detailed(name)
+    if hi is not None and name in SCYTHE_PARTS:  # sculpt de la faux forgée, posée comme la pièce jouable (#110)
+        hi.matrix_world = scythe.placement() @ hi.matrix_world
+    return hi
 
 
 def checks():
