@@ -4,8 +4,9 @@ personnage existant), qui tient la faux.
 Le modèle est découpé en modules (tools/blender/death/) :
 - posture : squelette de référence (colonne voûtée, crâne penché, épaules, bras), d'où part tout le reste ;
 - veil : suaire, robe trouée à os, lanières, manches ; drapés par simulation de tissu sur un corps de substitution ;
-- anatomy : avant-bras et mains anatomiques (base MakeHuman CC0 adaptée par hand, #109), torse aux côtes saillantes ;
-- hand : main anatomique (base, proportions de spectre, chair desséchée, pose, griffes) ;
+- anatomy : avant-bras et mains en os à nu (#115), torse aux côtes saillantes ;
+- hand : os du rig de la main (repères articulaires du scan BodyParts3D, proportions de spectre), pose et prise ;
+- skeleton : os scannés BodyParts3D de la main et de l'avant-bras (#119), allongés en spectre, décimés ;
 - scythe : faux forgée et ébréchée, manche de bois naturel ;
 - rig : armature du corps (os des bras, remontés sur le rig R15 dans Studio) ;
 - checks : contact des doigts, skinning, silhouette ;
@@ -71,13 +72,15 @@ def build_all(drape=True, sculpted=True):
 
 
 # pièces sculptées à la brosse (#89) : une séance chacune dans death/sessions/ ; les mains n'en sont plus depuis #109
-# (base anatomique : leurs formes viennent du maillage, leur détail fin des traits de anatomy.detail_strokes)
+# (os scannés, death/skeleton.py : leur version détaillée est le scan en pleine résolution)
 SCULPTED = ("Shroud", "Torso", "Blade", "ScytheHead", "Shaft")
 
 
 def sculpted(name):
     """Cette méthode permet de donner la version détaillée sculptée d'une pièce (cuisson), ou None : pipeline.py la
-    préfère alors à la subdivision."""
+    préfère alors à la subdivision ; pour les mains (#115, itération 5), les os du scan en pleine résolution."""
+    if name == "Hands":
+        return anatomy.detailed_hands()
     return sculpt.detailed(name)
 
 
@@ -105,14 +108,6 @@ def bake_pose(name, low):
     doigts serrés) ; renvoie la fonction qui la remet en place, ou None : pipeline.py l'appelle autour de la cuisson."""
     if name == "Hands":
         return anatomy.bake_pose(low)
-    return None
-
-
-def bake_strokes(name, low):
-    """Cette méthode permet de donner les traits de sculpt propres à une pièce (plis des jointures, tendons, veines,
-    stries des griffes), ou None : pipeline.py les ajoute à la version détaillée avant cuisson."""
-    if name == "Hands":
-        return anatomy.detail_strokes()
     return None
 
 

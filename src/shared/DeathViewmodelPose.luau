@@ -170,8 +170,9 @@ DeathViewmodelPose.PULL = table.freeze({
 	to = CFrame.new(1.2368, -0.8326, -2.0727) * CFrame.fromEulerAnglesYXZ(0.5800, 2.7491, -0.2596),
 	-- main gauche sur le manche : repère du clone gauche dans celui du clone droit (elle suit la faux et ses saccades)
 	-- (#109 : abaissé de 0,02 stud, la main droite anatomique, au poignet plus large, restait au bord du champ ; encore
-	-- 0,02 à l'itération 2, avant-bras anatomique de 0,15 au poignet)
-	hold = CFrame.new(1.4026, -1.3967, 1.5025) * CFrame.fromEulerAnglesYXZ(0.1117, 1.2113, -1.8751),
+	-- 0,02 à l'itération 2, avant-bras anatomique de 0,15 au poignet ; encore 0,02 à #115, radius et cubitus de 0,186
+	-- au poignet)
+	hold = CFrame.new(1.4026, -1.4167, 1.5025) * CFrame.fromEulerAnglesYXZ(0.1117, 1.2113, -1.8751),
 	twist = 3.1997,
 	slide = 0.8332,
 	tug = { period = 1, offset = Vector3.new(0.000, -0.040, 0.120), angle = 0.1700 },

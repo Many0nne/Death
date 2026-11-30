@@ -100,6 +100,8 @@ def bake_part(m, model, name, spec, out_dir):
     hi.data.materials.clear()
     if cfg.get("shader") == "flesh":
         hi.data.materials.append(textures.flesh_material(f"{name}_hi", seed, tone=cfg.get("tone", 1.0)))
+    elif cfg.get("shader") == "bone":
+        hi.data.materials.append(textures.bone_material(f"{name}_hi", seed))
     else:
         hi.data.materials.append(
             textures.cc0_material(

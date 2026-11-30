@@ -1,8 +1,9 @@
 # Os scannés du bras droit (BodyParts3D, modifiés)
 
-**Référence de forme seulement.** Ces maillages sont sous licence **CC BY-SA 2.1 JP** (partage à l'identique) : ne
-jamais les copier, ni des morceaux, ni une version retouchée, dans un asset du jeu (`assets/`, place Roblox). Ils servent
-à comparer et à juger les bras et mains de la Mort.
+Ces maillages sont sous licence **CC BY-SA 2.1 JP** (partage à l'identique). Ils servent de référence pour juger les bras
+et mains de la Mort, et, depuis #115 (itération 5, décision de l'utilisateur), **ils sont utilisés dans la pièce `Hands`
+du modèle de la Mort** (os allongés en spectre, décimés : `tools/blender/death/skeleton.py`), sous CC BY-SA 2.1 JP, avec
+attribution (`CREDITS.md` à la racine du dépôt). Les maillages d'os dérivés livrés restent sous cette licence.
 
 ## Source
 
@@ -18,7 +19,8 @@ jamais les copier, ni des morceaux, ni une version retouchée, dans un asset du 
 
 « BodyParts3D, Copyright © 2008 Life Science Integrated Database Center licensed by CC Display-Inheritance 2.1 Japan »
 (<https://creativecommons.org/licenses/by-sa/2.1/jp/deed.en>). Texte complet : `LICENSE`. L'attribution est affichée dans
-`docs/reference/bras-squelette.html`. Les fichiers modifiés ci-dessous sont distribués sous la même licence.
+`docs/reference/bras-squelette.html` et dans `CREDITS.md` (asset du jeu). Les fichiers modifiés ci-dessous, et les os
+dérivés de la pièce `Hands`, sont distribués sous la même licence.
 
 ## Fichiers
 

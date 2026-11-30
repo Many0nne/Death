@@ -11,6 +11,9 @@ from mathutils import Vector, kdtree
 
 from . import mesh
 
+# attribut de sommet (0 à 1) qui dose le bruit et le déplacement fin de la version détaillée, s'il existe (#115)
+MASK = "detail_mask"
+
 
 def copy_geometry(ob, name):
     """Cette méthode permet de copier la géométrie d'une pièce, sans ses modificateurs (épaisseur, armature), lorsqu'on
@@ -177,7 +180,19 @@ def gn_noise(ob, scale, strength, seed):
     links.new(noise.outputs["Fac"], centre.inputs[0])
     links.new(centre.outputs["Value"], amount.inputs[0])
     links.new(nor.outputs["Normal"], scale_n.inputs[0])
-    links.new(amount.outputs["Value"], scale_n.inputs["Scale"])
+    if MASK in ob.data.attributes:
+        # masque par sommet (#115) : une pièce fine (plaque d'ongle) se retournait sous des bosses plus hautes
+        # qu'elle n'est épaisse
+        attr = nodes.new("GeometryNodeInputNamedAttribute")
+        attr.data_type = "FLOAT"
+        attr.inputs["Name"].default_value = MASK
+        masked = nodes.new("ShaderNodeMath")
+        masked.operation = "MULTIPLY"
+        links.new(amount.outputs["Value"], masked.inputs[0])
+        links.new(attr.outputs["Attribute"], masked.inputs[1])
+        links.new(masked.outputs["Value"], scale_n.inputs["Scale"])
+    else:
+        links.new(amount.outputs["Value"], scale_n.inputs["Scale"])
     links.new(gin.outputs["Geometry"], setpos.inputs["Geometry"])
     links.new(scale_n.outputs["Vector"], setpos.inputs["Offset"])
     links.new(setpos.outputs["Geometry"], gout.inputs["Geometry"])
@@ -203,6 +218,11 @@ def displace(ob, size, strength, seed, kind="DISTORTED_NOISE"):
     empty.location = (seed * 0.37, seed * 0.71, seed * 0.13)
     m.texture_coords = "OBJECT"
     m.texture_coords_object = empty
+    if MASK in ob.data.attributes:  # même masque par sommet que gn_noise, en groupe de sommets
+        group = ob.vertex_groups.get(MASK) or ob.vertex_groups.new(name=MASK)
+        for v, a in zip(ob.data.vertices, ob.data.attributes[MASK].data):
+            group.add([v.index], a.value, "REPLACE")
+        m.vertex_group = group.name
     mesh.apply_modifier(ob, m.name)
     bpy.data.objects.remove(empty, do_unlink=True)
 

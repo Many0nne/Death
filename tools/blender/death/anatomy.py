@@ -2,43 +2,45 @@
 faux, la gauche détendue, doigts mi-pliés), torse aux côtes saillantes.
 
 Les mains et la faux sont ce que voit le plus le joueur Mort (première personne, #74) : elles ont le plus de détail.
-Depuis #109, l'avant-bras et la main partent d'une vraie main modélisée (base MakeHuman CC0, death/hand.py) au lieu
-de doigts en chapelets de sphères : paume avec du volume, métacarpiens et tendons sous la peau, jointures noueuses,
-radius et cubitus, doigts de spectre très longs, griffes qui prolongent l'ongle.
+Depuis #115 (itération 3), les avant-bras et les mains sont des os à nu ; depuis l'itération 5, ce sont les vrais os
+scannés BodyParts3D (CC BY-SA 2.1 JP, CREDITS.md) articulés par #119 (death/skeleton.py, death/hand.py) : carpe,
+métacarpiens, phalanges allongées en spectre, houppe au bout des doigts, radius et cubitus ; ivoire vieilli.
 """
 
 import math
-import random
+import os
 
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 from lib import mesh, organic
-from lib.mesh import Builder, interp, material, smoothstep
+from lib.mesh import interp, material, smoothstep
 
 from . import hand as handlib
-from . import posture, scythe
+from . import posture, scythe, skeleton
 
 FINGERS = handlib.FINGERS
-# chair grise et sale (couleur de la version jouable ; la texture cuite porte le détail)
+# os ivoire vieilli (couleur de la version jouable ; la texture cuite porte le détail) et chair du torse
+BONE_RGB = (0.62, 0.56, 0.43)
 FLESH_RGB = (0.24, 0.23, 0.21)
 # phalanges de la main droite autour de la poignée, pour la mesure du contact (checks.grip_contact) : (os, points de
 # l'os, contact exigé) ; la base et le milieu des doigts longs doivent appuyer, bouts de doigts et pouce ne doivent
 # pas s'enfoncer
 GRIP_PATHS = []
-# articulations des doigts dans la pose de cuisson (point, direction du doigt, côté dos, rayon), pour les plis de la
-# chair (detail_strokes)
-JOINTS = []
-# griffes dans la pose de cuisson (bout du doigt, direction, dos de l'ongle, longueur libre, largeur), pour les stries
-CLAWS = []
-# mesures des ongles par côté et doigt (partie libre au-delà du bout du doigt, largeur et hauteur de la base, longueur
-# de la phalange distale), écrites dans les mesures
-CLAW_REPORT = {}
-# faces retournées par l'adaptation et par la pose, par côté (contrôlé par checks.py : aucune)
+# mesures des phalanges distales par côté et doigt (longueur d'un bout à l'autre de l'os, rapport à la phalange moyenne
+# et celui de la référence, largeur de la houppe et du fût ; écart de la houppe au cuir pour la main qui serre),
+# écrites dans les mesures
+TIP_REPORT = {}
+# faces retournées par la pose, par côté (contrôlé par checks.py : aucune)
 FLIPPED = {}
-# repères des mains dans la pose de cuisson, pour les traits : {côté: (poignet, rotation de la main, jointures de
-# base, arbre de recherche de la peau)}
-FRAMES = {}
+# interstices des articulations des doigts dans la pose du modèle, par côté (checks.py : aucun os n'entre dans son
+# voisin)
+JOINT_GAPS = {}
+# triangles par main
+HAND_TRIS = {}
+# mains construites, par côté : (main, poignet, rotation de la main, direction de l'avant-bras), pour la version
+# détaillée de la cuisson (os pleine résolution dans la pose de cuisson)
+BUILT = {}
 # main gauche : la main se casse un peu au poignet, vers l'avant et le bas, et tourne côté pouce vers le haut (degrés)
 LEFT_BEND = Vector((0.0, 0.25, -0.12))
 LEFT_ROLL = 25
@@ -70,11 +72,44 @@ def left_rotation(wr, el):
     return Matrix((y.cross(z), y, z)).transposed()
 
 
-def hand_mesh(h, name, prefix):
-    """Cette méthode permet de créer l'objet Blender d'une main posée, avec ses groupes d'os (préfixe du côté)."""
+def reference_hand(side, wr, rot, forearm_dir, local, forearm_len, cut=None):
+    """Cette méthode permet de poser le scan seulement mis à l'échelle (sans allongement de spectre) comme la main de
+    la Mort (mêmes rotations des os) lorsqu'on rend une planche de comparaison ; renvoie (sommets, faces, os)."""
+    ref = handlib.Hand(side, spectre=False)
+    ref.reshape(forearm_len, cut)
+    ref.fk(wr, rot, forearm_dir, local)
+    return ref.posed(), ref.faces, [next(iter(w)) for w in ref.weights]
+
+
+def debug_bones(h, name, geometry, rgb):
+    """Cette méthode permet de créer, caché au rendu, un objet d'os posés (référence anatomique posée comme la main)
+    lorsqu'on prépare une planche de comparaison (variable d'environnement DTH_HAND_REF, jamais dans la chaîne
+    d'export)."""
     import bpy
 
-    verts = h.posed()
+    verts, faces, owner = geometry
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    for poly in me.polygons:
+        poly.use_smooth = True
+    ob = mesh.link(bpy.data.objects.new(name, me))
+    ob.data.materials.append(material(name, rgb, 0.0, 0.6))
+    prefix = _side_prefix(h.side)
+    groups = {}
+    for i, bone in enumerate(owner):  # os du rig de chaque sommet : l'objet suit la pose des rendus (main ouverte)
+        if bone not in groups:
+            groups[bone] = ob.vertex_groups.new(name=prefix + bone)
+        groups[bone].add([i], 1.0, "REPLACE")
+    ob.hide_render = True
+    return ob
+
+
+def hand_mesh(h, name, prefix, verts):
+    """Cette méthode permet de créer l'objet Blender d'une main posée (sommets `verts`), avec ses groupes d'os
+    (préfixe du côté)."""
+    import bpy
+
     me = bpy.data.meshes.new(name)
     me.from_pydata(verts, [], h.faces)
     me.update()
@@ -90,29 +125,12 @@ def hand_mesh(h, name, prefix):
     return ob, verts
 
 
-def claw_creases(claw, rings):
-    """Cette méthode permet de garder vifs le bout ébréché et les bords de la tuile d'une griffe (anneaux de
-    hand.claw_rings : sommets 0 et 6 sur les bords, le quatrième sur l'arête) lorsque la subdivision et le détail
-    adouciraient le reste."""
-    me = claw.data
-    segs = handlib.CLAW_SEGS
-    crease = me.attributes.new("crease_edge", "FLOAT", "EDGE")
-    ring_verts = rings * segs
-    ridge = segs // 4
-
-    def ring(k):
-        """Cette méthode permet de donner l'anneau d'un sommet (None pour un centre de bouchon)."""
-        return k // segs if k < ring_verts else None
-
-    for e in me.edges:
-        a, b = e.vertices
-        ra, rb = ring(a), ring(b)
-        if ra == rb == rings - 1:  # bord du bout, ébréché net
-            crease.data[e.index].value = 1.0
-        elif ra is not None and rb is not None and a % segs in (0, 6) and b % segs == a % segs:
-            crease.data[e.index].value = 0.8  # bords de la tuile
-        elif ra is not None and rb is not None and a % segs == ridge and b % segs == ridge:
-            crease.data[e.index].value = 0.4
+def set_point_attr(ob, name, values):
+    """Cette méthode permet de poser un attribut de sommet (réel) lu par la matière de cuisson des os : `bone_t` (0 à
+    la base de l'os, 1 au bout : bouts articulaires salis)."""
+    attr = ob.data.attributes.new(name, "FLOAT", "POINT")
+    for d, x in zip(attr.data, values):
+        d.value = float(x)
 
 
 def set_bake_co(ob, cos):
@@ -144,63 +162,117 @@ def bake_pose(low):
     return restore
 
 
-def claw_coords(claw, rings, ts):
-    """Cette méthode permet de poser sur les sommets d'une griffe ses coordonnées de corne pour la cuisson : `claw_t`
-    (0 à la cuticule, 1 au bout) et `claw_s` (-1 à 1 en travers : stries en long) ; 0 ailleurs sur la pièce."""
-    me = claw.data
-    segs = handlib.CLAW_SEGS
-    at = me.attributes.new("claw_t", "FLOAT", "POINT")
-    as_ = me.attributes.new("claw_s", "FLOAT", "POINT")
-    n = len(rings) * segs
-    for v in me.vertices:
-        if v.index < n:
-            k, i = divmod(v.index, segs)
-            at.data[v.index].value = ts[k]
-            as_.data[v.index].value = math.cos(math.pi * i / 6) if i <= 6 else 0.8 * math.cos(math.pi * (1 - (i - 6) / 6))
-        else:  # centres des bouchons : début puis bout
-            at.data[v.index].value = ts[0] if v.index == n else ts[-1]
-
-
-def _phalanx_paths(h, names):
-    """Cette méthode permet d'échantillonner des phalanges posées (9 points de la tête à la queue de chaque os)."""
+def _phalanx_paths(h, names, reach=1.0):
+    """Cette méthode permet d'échantillonner des phalanges posées (9 points de la tête de chaque os à la part `reach`
+    de sa longueur : la phalange distale s'arrête au bout de son os, avant la queue de l'os du rig)."""
     pts = []
     for name in names:
         head, tail = h.joint_world(name), h.joint_world(name, "tail")
-        pts += [head.lerp(tail, m / 8) for m in range(9)]
+        pts += [head.lerp(tail, reach * m / 8) for m in range(9)]
     return pts
 
 
-def build_hands():
-    """Cette méthode permet de construire les deux avant-bras et leurs mains, chair et griffes, dans la pièce `Hands`
-    (skinnée sur les os du corps) ; renvoie (objet, os du corps des bras (nom, tête, queue, parent))."""
-    parts = []
-    bones = []
-    CLAWS.clear()
-    CLAW_REPORT.clear()
-    GRIP_PATHS.clear()
-    JOINTS.clear()
-    FRAMES.clear()
-    FLIPPED.clear()
-    flesh = material("Flesh", FLESH_RGB, 0.0, 0.7)
-    for side in (1, -1):
-        p = _side_prefix(side)
-        claws = {}
+def joint_gaps(h, posed):
+    """Cette méthode permet de mesurer, dans la pose, l'interstice de chaque articulation d'un doigt : distance signée
+    (négative : l'os entre dans son voisin) entre les sommets de la base d'un os et la surface de l'os qui le précède ;
+    renvoie {articulation: distance} (stud)."""
+    sk = h.skeleton
+    trees = {}
+
+    def tree(name):
+        """Cette méthode permet de construire l'arbre de recherche d'un os posé."""
+        if name not in trees:
+            lo, hi = sk.ranges[name]
+            idx = {i: k for k, i in enumerate(range(lo, hi))}
+            faces = [[idx[i] for i in f] for f in sk.faces if lo <= f[0] < hi]
+            trees[name] = BVHTree.FromPolygons(posed[lo:hi], faces)
+        return trees[name]
+
+    out = {}
+    for d in handlib.DIGITS:
+        chain = ([f"{d}0"] if d != "Thumb" else []) + [f"{d}{k}" for k in (1, 2, 3)]
+        for par, child in zip(chain, chain[1:]):
+            lo, hi = sk.ranges[child]
+            best = 1.0
+            for i in range(lo, hi):
+                if sk.bone_t[i] > 0.15:
+                    continue
+                hit = tree(par).find_nearest(posed[i])
+                if hit[0] is None:
+                    continue
+                dist = (posed[i] - hit[0]).length
+                if (posed[i] - hit[0]).dot(hit[1]) < 0:
+                    dist = -dist
+                best = min(best, dist)
+            out[f"{par}-{child}"] = round(best, 4)
+    return out
+
+
+# poses successives de la main pour placer son poignet (point fixe : la rotation de la main dépend du poignet), et
+# écart restant entre le poignet posé et sa place visée, par côté (stud, écrit dans les mesures)
+WRIST_PASSES = 3
+WRIST_REPORT = {}
+
+
+def pose_hand(side, el, wr0):
+    """Cette méthode permet de construire et poser la main d'un côté (la droite serre le manche, la gauche détendue)
+    lorsque son poignet est le vrai centre de rotation du scan (#115, itération 5) : le poignet de la posture `wr0`
+    était celui de l'itération 4, le poignet du scan est à `skeleton.wrist_shift()` de lui dans le repère de la main ;
+    poser, déplacer le poignet d'autant dans la rotation trouvée, reposer (WRIST_PASSES fois) ; renvoie (main,
+    poignet, rotation de la main, rotations des doigts)."""
+    shift = skeleton.wrist_shift()
+    shift.x *= side
+    # coupe de l'avant-bras près du même point du monde qu'à l'itération 4 (dans la manche)
+    cut_point = wr0 + (el - wr0).normalized() * skeleton.FOREARM_KEEP
+    wr = wr0
+    for k in range(WRIST_PASSES + 1):
+        if k and side > 0:
+            wr = wr0 + rot @ shift
+        elif side < 0:
+            # main gauche (détendue, rien à serrer) : le poignet avance le long de l'avant-bras, qui reste où il était
+            # (le long de la main, cassée de 15° au poignet, il relevait l'avant-bras gauche de 0,01 à 0,02 stud et son
+            # dessus entrait dans le champ du viewmodel pendant la traction, mesuré)
+            wr = wr0 + (wr0 - el).normalized() * shift.y
         h = handlib.Hand(side)
-        h.reshape(posture.FOREARM)
-        sh, el, wr = posture.arm_chain(side)
+        h.reshape((wr - el).length, (cut_point - wr).dot((el - wr).normalized()))
         if side > 0:
             rot, local = handlib.grip_pose(h, grip(), wr, el - wr)
         else:
             rot = left_rotation(wr, el)
             local = handlib.relaxed_pose(h, wr, rot, el - wr)
-        h.fk(wr, rot, el - wr, local)
-        ob, verts = hand_mesh(h, f"Hands{'R' if side > 0 else 'L'}", p)
-        FLIPPED[p + "reshape"] = h.reshape_flips
+    WRIST_REPORT[_side_prefix(side)[:-1]] = round((wr0 + rot @ shift - wr).length, 4)  # gauche : écart voulu
+    h.fk(wr, rot, el - wr, local)
+    return h, wr, rot, local
+
+
+def build_hands():
+    """Cette méthode permet de construire les deux avant-bras et leurs mains, os à nu (phalanges distales comprises),
+    dans la pièce `Hands` (skinnée sur les os du corps, chaque os à 100 % sur l'os du rig qui le porte) ; renvoie
+    (objet, os du corps des bras (nom, tête, queue, parent))."""
+    parts = []
+    bones = []
+    TIP_REPORT.clear()
+    GRIP_PATHS.clear()
+    FLIPPED.clear()
+    JOINT_GAPS.clear()
+    HAND_TRIS.clear()
+    ivory = material("Bone", BONE_RGB, 0.0, 0.6)
+    for side in (1, -1):
+        p = _side_prefix(side)
+        sh, el, wr0 = posture.arm_chain(side)
+        h, wr, rot, local = pose_hand(side, el, wr0)
+        if os.environ.get("DTH_HAND_REF"):  # planches : la référence anatomique posée comme la main
+            sfx = "R" if side > 0 else "L"
+            debug_bones(h, f"DebugRef{sfx}", reference_hand(side, wr, rot, el - wr, local, h.forearm_len, h.forearm_cut), (0.86, 0.82, 0.7))
+        verts = h.posed()
+        ob, verts = hand_mesh(h, f"Hands{'R' if side > 0 else 'L'}", p, verts)
         FLIPPED[p + "pose"] = h.flipped_faces(verts)
+        JOINT_GAPS[p[:-1]] = joint_gaps(h, verts)
+        HAND_TRIS[p[:-1]] = sum(len(f) - 2 for f in h.faces)
         organic.set_zone(ob, 0)
-        ob.data.materials.append(flesh)
+        set_point_attr(ob, "bone_t", h.skeleton.bone_t)
+        ob.data.materials.append(ivory)
         parts.append(ob)
-        bvh = BVHTree.FromPolygons(verts, h.faces)
         bones += [(p + "UpperArm", sh, el, "Spine"), (p + "Forearm", el, wr, p + "UpperArm"),
                   (p + "Hand", wr, h.joint_world("Hand", "tail"), p + "Forearm")]
         for d in handlib.DIGITS:
@@ -209,125 +281,56 @@ def build_hands():
                 parent = p + ("Hand" if k == 1 else f"{d}{k - 1}")
                 bones.append((p + name, h.joint_world(name), h.joint_world(name, "tail"), parent))
             if side > 0:
-                names = [f"{d}{k}" for k in (1, 2, 3)]
-                for k, name in enumerate(names):
+                for k, name in enumerate(f"{d}{k}" for k in (1, 2, 3)):
                     # coussinets de la base et du milieu des doigts longs sur le cuir ; bout du doigt et pouce : ni
                     # contact exigé, ni enfoncement
-                    touch = d != "Thumb" and k < 2
                     if d == "Thumb" and k == 0:
                         continue
-                    GRIP_PATHS.append((p + name, _phalanx_paths(h, [name]), touch))
-            # griffe : ongle corné qui couvre le bout du doigt et le prolonge ; elle suit la dernière phalange
-            rings, tip, fd, up, info = handlib.claw_rings(h, bvh, d)
-            cb = Builder(f"Claw{p}{d}")
-            cb.grid(rings, cap_start=True, cap_end=True)
-            claw = cb.finish(flesh)
-            # rigide : poids 1 sur la phalange distale, aucun fondu (l'ongle ne plie jamais)
-            claw.vertex_groups.new(name=f"{p}{d}3").add(list(range(len(claw.data.vertices))), 1.0, "REPLACE")
-            organic.set_zone(claw, 1)
-            claw_creases(claw, len(rings))
-            claw_coords(claw, rings, info["t"])
-            CLAW_REPORT[p + d] = {"free": round(info["free"], 3), "width": round(info["width"], 4),
-                                  "height": round(info["height"], 4),
-                                  "distal": round((h.joint_world(f"{d}3", "tail") - h.joint_world(f"{d}3")).length, 3)}
-            claws[d] = (claw, tip, fd, up, info)
-            parts.append(claw)
-        # pose de cuisson : main ouverte (doigts dans le prolongement de la base MakeHuman), même poignet ; la
-        # cuisson y est faite (occlusion sans ombre entre des doigts serrés), puis appliquée à la pose du modèle
-        posed_q = {n: q.copy() for n, q in h.pose_q.items()}
-        posed_h = {n: v.copy() for n, v in h.pose_h.items()}
+                    reach = h.skeleton.tips[d]["end"] / h.bones[name].length if k == 2 else 1.0
+                    GRIP_PATHS.append((p + name, _phalanx_paths(h, [name], reach), d != "Thumb" and k < 2))
+            info = {k: v for k, v in h.skeleton.tips[d].items() if k != "end"}
+            TIP_REPORT[p + d] = info
+            if side > 0:  # main sur le manche : la houppe se pose sur le cuir sans y entrer (checks.py)
+                info["grip_gap"] = round(min(grip().gap(verts[i]) for i in h.skeleton.tip_ids(d)), 4)
+        # pose de cuisson : main ouverte (doigts dans le prolongement), même poignet ; la cuisson y est faite
+        # (occlusion sans ombre entre des doigts serrés), puis appliquée à la pose du modèle
         h.fk(wr, rot, el - wr, {})
-        open_verts = h.posed()
-        set_bake_co(ob, open_verts)
-        bvh_open = BVHTree.FromPolygons(open_verts, h.faces)
-        for d, (claw, tip, fd, up, info) in claws.items():
-            name = f"{d}3"
-            delta = h.pose_q[name] @ posed_q[name].transposed()
-
-            def move(v, name=name, delta=delta):
-                """Cette méthode permet de porter un point de l'ongle de la pose du modèle à la pose de cuisson."""
-                return h.pose_h[name] + delta @ (v - posed_h[name])
-
-            set_bake_co(claw, [move(v.co) for v in claw.data.vertices])
-            CLAWS.append((move(tip), delta @ fd, delta @ up, info["free"], info["width"]))
-        for d in handlib.DIGITS:
-            for k in (1, 2, 3):
-                name = f"{d}{k}"
-                head = h.joint_world(name)
-                fd = (h.joint_world(name, "tail") - head).normalized()
-                z = h.pose_q[name] @ Vector((0, 0, 1))
-                dorsal = (z - fd * z.dot(fd)).normalized()
-                JOINTS.append((head, fd, dorsal, handlib.surface_dist(bvh_open, head, dorsal, 0.03)))
-        FRAMES[side] = (wr.copy(), rot.copy(), [h.joint_world(f"{d}1") for d in FINGERS], bvh_open)
+        set_bake_co(ob, h.posed())
         h.fk(wr, rot, el - wr, local)
+        BUILT[side] = (h, wr, rot, el - wr)
     hands = organic.merge_objects("Hands", parts)
-    # une seule matière (une MeshPart Roblox = une matière) : les griffes se distinguent par l'attribut de face
-    # « zone » (1), lu par la matière détaillée à la cuisson
     mesh.atlas_uv(hands)
     return hands, bones
 
 
-def detail_strokes():
-    """Cette méthode permet de donner les traits de sculpt de la version détaillée des mains (cuisson) : plis de la
-    peau sur chaque jointure, tendons extenseurs du dos de la main, veines sèches, plis du poignet, stries des
-    griffes ; profondeur > 0 creuse, < 0 relève."""
-    rnd = random.Random(109)
-    strokes = []
-    trees = [f[3] for f in FRAMES.values()]
+def detailed_hands():
+    """Cette méthode permet de construire la version détaillée de la pièce `Hands` pour la cuisson (#115, itération
+    5) : les os du scan en pleine résolution (allongés comme la version jouable), dans la pose de cuisson (main
+    ouverte), avec leur coordonnée le long de l'os ; None si les mains n'ont pas été construites."""
+    import bpy
 
-    def on_skin(pts):
-        """Cette méthode permet de poser les points d'un trait sur la peau la plus proche (sinon le trait, loin de la
-        surface, ne creuse rien) ; un point tous les 0,01 stud, pour que le trait suive la courbure de la peau."""
-        dense = [pts[0]]
-        for a, b in zip(pts, pts[1:]):
-            n = max(1, int((b - a).length / 0.01))
-            dense += [a.lerp(b, k / n) for k in range(1, n + 1)]
-        out = []
-        for q in dense:
-            hits = [t.find_nearest(q) for t in trees]
-            out.append(min((hit for hit in hits if hit[0] is not None), key=lambda hit: hit[3])[0])
-        return out
-
-    for p, fd, dorsal, r in JOINTS:
-        # rides profondes sur le dessus de chaque jointure : cinq plis serrés, irréguliers, les plus creux au milieu
-        across = fd.cross(dorsal).normalized()
-        for k, off in enumerate((-0.02, -0.011, -0.003, 0.006, 0.015)):
-            c = p + fd * (off + rnd.uniform(-0.002, 0.002)) + dorsal * r * 0.95
-            half = r * (0.85 if k in (1, 2, 3) else 0.6)
-            tilt = fd * rnd.uniform(-0.004, 0.004)
-            pts = [c - across * half - tilt + dorsal * (-0.3 * r), c, c + across * half + tilt + dorsal * (-0.3 * r)]
-            strokes.append((on_skin(pts), 0.0045, 0.0065 if k in (1, 2, 3) else 0.004))
-    for side, (wr, rot, mcps, _bvh) in FRAMES.items():
-        z = rot @ Vector((0, 0, 1))
-        y = rot @ Vector((0, 1, 0))
-        x = rot @ Vector((1, 0, 0))
-        carpus = wr + y * 0.06
-        for m in mcps:
-            # tendon extenseur : de la jointure de base au poignet, en relief sur le dos (les traits suivent la
-            # surface de loin : la profondeur est le long de la normale)
-            a = m - (m - carpus).normalized() * 0.03
-            pts = [a.lerp(carpus, s) + z * 0.035 for s in (0.0, 0.35, 0.7, 1.0)]
-            strokes.append((on_skin(pts), 0.011, -0.006))
-        for _ in range(3):  # veines sèches qui serpentent sur le dos de la main et le poignet
-            start = wr + y * rnd.uniform(0.12, 0.26) + x * rnd.uniform(-0.08, 0.08) + z * 0.04
-            pts = [start]
-            for _k in range(5):
-                pts.append(pts[-1] - y * 0.06 + x * rnd.uniform(-0.025, 0.025))
-            strokes.append((on_skin(pts), 0.006, -0.0018))
-        for k in range(3):  # plis de la peau flasque en travers du poignet, sur le dos puis côté paume
-            c = wr + y * (0.01 - 0.018 * k) + z * 0.05
-            strokes.append((on_skin([c - x * 0.06, c + z * 0.004, c + x * 0.06]), 0.006, 0.004))
-            c = wr + y * (0.03 - 0.016 * k) - z * 0.05
-            strokes.append((on_skin([c - x * 0.055, c - z * 0.004, c + x * 0.055]), 0.007, 0.0045))
-    for tip, direction, up, length, width in CLAWS:  # stries de la corne le long de la griffe, du milieu au bout
-        d = direction.normalized()
-        u = (up - d * up.dot(d)).normalized()
-        lat = d.cross(u)
-        for sgn in (-0.6, -0.2, 0.25, 0.65):
-            a = tip - d * 0.05 + u * 0.004 + lat * sgn * width * 0.5
-            b = tip + d * length * 0.8 - u * (handlib.CLAW_CURL * length * 0.6) + lat * sgn * width * 0.4
-            strokes.append(([a, a.lerp(b, 0.5), b], 0.0025, 0.0012))
-    return strokes
+    if not BUILT:
+        return None
+    verts, faces, bone_t = [], [], []
+    for side in (1, -1):
+        h, wr, rot, fdir = BUILT[side]
+        sk = skeleton.Skeleton(side, h.forearm_len, h.spectre, detailed=True, cut=h.forearm_cut)
+        h.fk(wr, rot, fdir, {})
+        base = len(verts)
+        verts += [h.world_point(p, w) for p, w in zip(sk.verts, sk.weights)]
+        faces += [[i + base for i in f] for f in sk.faces]
+        bone_t += sk.bone_t
+    me = bpy.data.meshes.new("Hands_hi")
+    me.from_pydata(verts, [], faces)
+    me.update()
+    for p in me.polygons:
+        p.use_smooth = True
+    hi = mesh.link(bpy.data.objects.new("Hands_hi", me))
+    set_point_attr(hi, "bone_t", bone_t)
+    low = next((o for o in bpy.data.objects if o.type == "MESH" and o.data.name == "Hands"), None)
+    if low is not None:
+        hi.matrix_world = low.matrix_world.copy()
+    return hi
 
 
 # ---------------------------------------------------------------- torse

@@ -82,17 +82,17 @@
       }
     },
     "Hands": {
-      "group": "Arm", "maxTris": 12000, "skinned": true, "material": "SmoothPlastic", "color": [92, 88, 80],
+      "group": "Arm", "maxTris": 12000, "skinned": true, "material": "SmoothPlastic", "color": [196, 182, 148],
       "castShadow": true,
       "bake": {
-        "size": 1024, "shader": "flesh", "seed": 85,
-        "subdiv": 2, "noise": [14.0, 0.004], "fine": [0.03, 0.0025], "cage": [0.006, 0.015],
-        "spikesMax": 2.0, "_spikes": "bords de la tuile et bout ébréché des ongles gardés vifs, racine de l ongle sous la peau (#109) : grandes corrections de normales voulues (vérifiées au rendu texturé), pas des taches"
+        "size": 1024, "shader": "bone", "seed": 85,
+        "subdiv": 2, "noise": [26.0, 0.0012], "fine": [0.02, 0.0006], "cage": [0.003, 0.008],
+        "spikesMax": 2.0, "_spikes": "#115, itération 5 : os scannés BodyParts3D, version détaillée = scan pleine résolution, 1,9 % (petits reliefs du scan que la décimation ne garde pas) ; itération 3 : os à nu, petits et serrés (interstices de 0,003 stud aux articulations) ; rayons de cuisson courts pour ne pas toucher l os voisin ; itération 4 : plus de griffe, 0,9 % (dômes des houppes et des têtes articulaires, os fins : grandes corrections de normales voulues, vérifiées au rendu texturé)"
       },
       "surface": {
-        "ColorMap": "rbxassetid://91721249357455",
-        "NormalMap": "rbxassetid://88057963391747",
-        "RoughnessMap": "rbxassetid://77554203196369"
+        "ColorMap": "rbxassetid://126206783278405",
+        "NormalMap": "rbxassetid://130801912504863",
+        "RoughnessMap": "rbxassetid://139791404682838"
       }
     },
     "Torso": {

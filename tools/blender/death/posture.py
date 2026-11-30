@@ -4,7 +4,7 @@ anatomie, manches, faux, os du rig).
 Unités : 1 unité Blender = 1 stud ; origine = HumanoidRootPart ; sol à GROUND ; avant vers +Y ; droite du personnage
 vers +X. Silhouette voulue (#81) : très grande et étirée (sommet du crâne vers 3,6, soit 7,3 studs au-dessus du sol,
 sous les portes de 8), dos voûté, tête étroite penchée en avant, épaules osseuses, bras longs et maigres ; la main
-droite serre la faux, la gauche se tend en avant, griffes ouvertes.
+droite serre la faux, la gauche se tend en avant, doigts ouverts.
 """
 
 import math

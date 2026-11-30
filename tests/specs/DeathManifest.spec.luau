@@ -374,15 +374,20 @@ return function(T, Loader)
 
 		T.it("les doigts pressent le cuir de la poignée (contact mesuré sur les maillages réels)", function()
 			-- #109, itération 2 : la base et le milieu des doigts longs appuient (l'auriculaire, court, par le milieu ;
-			-- sa base peut rester à 0,03 stud), les bouts de doigts dépassent en crochet ; rien ne s'enfonce de plus
-			-- de 0,01 stud
+			-- sa base peut rester à 0,03 stud ; l'annulaire, sur l'arche transverse des métacarpiens scannés, à 0,015 stud,
+			-- #115 itération 5 ; le milieu du majeur, à 0,02 stud, pour que son bout rentre sur le cuir, itération 6), les
+			-- bouts de doigts se posent sur le cuir (#115) ; rien ne s'enfonce de plus de 0,01 stud
 			local checks = measured.checks
 			T.expect(checks and checks.grip_samples and checks.grip_samples > 0, "contact non mesuré")
 			for _, finger in { "Index", "Middle", "Ring", "Pinky" } do
 				for k = 1, 2 do
 					local bone = "R_" .. finger .. k
 					local gap = checks.grip_contact[bone]
-					local tolerance = if bone == "R_Pinky1" then 0.03 else 0.005
+					local tolerance = if bone == "R_Pinky1"
+						then 0.03
+						elseif bone == "R_Ring1" then 0.015
+						elseif bone == "R_Middle2" then 0.02
+						else 0.005
 					T.expect(gap ~= nil, bone .. " : contact non mesuré")
 					T.expect(gap <= tolerance, string.format("%s décollé : %.4f stud", bone, gap))
 				end
@@ -391,6 +396,68 @@ return function(T, Loader)
 			end
 			T.expect(checks.grip_sink_max <= 0.01, string.format("doigt enfoncé : %.4f stud", checks.grip_sink_max))
 		end)
+
+		T.it("le pouce se referme par-dessus l'index ou le majeur, jamais entre deux doigts (#115)", function()
+			-- mesuré sur les os par hand.thumb_crossing : chaque point du pouce proche d'un doigt est du côté dos de
+			-- ce doigt (cosinus >= -0,3) et plus loin de l'axe du manche ; la phalange distale touche le dos de
+			-- l'index ou du majeur
+			local crossing = measured.checks.grip_pose.thumb_crossing
+			T.expect(crossing ~= nil, "croisement du pouce non mesuré")
+			local onTop = false
+			for _, c in crossing do
+				T.expect(c.over and c.dorsal >= -0.3, string.format("pouce sous %s (dos %.2f)", c.finger, c.dorsal))
+				local finger = string.sub(c.finger, 1, -2)
+				if (finger == "Index" or finger == "Middle") and c.dorsal > 0 then
+					onTop = true
+				end
+			end
+			T.expect(onTop, "le pouce ne se pose pas sur le dos de l'index ou du majeur")
+			-- itération 6 : le pouce fait le tour du manche en biais sur les doigts, jamais couché le long du manche
+			local shaftAngle = measured.checks.grip_pose.thumb_shaft_angle
+			T.expect(
+				shaftAngle ~= nil and shaftAngle >= 30,
+				string.format("pouce couché le long du manche : %s degrés", tostring(shaftAngle))
+			)
+		end)
+
+		T.it("phalanges distales anatomiques, sans griffe, hors du cuir du manche (#115, itération 4)", function()
+			-- la phalange distale finit en houppe arrondie : d'un bout de l'os à l'autre, elle garde le rapport
+			-- distale / moyenne de la référence anatomique (à 2 % près), plus courte que la phalange moyenne, houppe
+			-- plus large que le fût ; aucune houppe de la main qui serre n'entre dans le cuir de plus de 0,005 stud
+			local tips = measured.checks.tips
+			T.expect(tips ~= nil, "phalanges distales non mesurées")
+			local count = 0
+			for name, c in tips do
+				count += 1
+				T.expect(
+					math.abs(c.ratio - c.ref_ratio) <= 0.02 * c.ref_ratio,
+					string.format("%s : rapport distale / moyenne %.3f (référence %.3f)", name, c.ratio, c.ref_ratio)
+				)
+				T.expect(c.length < c.middle, string.format("%s : distale plus longue que la moyenne", name))
+				T.expect(c.tuft > c.waist, string.format("%s : houppe pas plus large que le fût", name))
+				if string.sub(name, 1, 2) == "R_" then
+					T.expect(c.grip_gap ~= nil, name .. " : écart au cuir non mesuré")
+					T.expect(c.grip_gap >= -0.005, string.format("%s dans le cuir : %.4f stud", name, c.grip_gap or 0))
+					-- itération 6 : les cinq bouts de doigts rentrent dans le poing, aucun ne file hors du manche
+					T.expect(c.grip_gap <= 0.03, string.format("%s hors du poing : %.4f stud", name, c.grip_gap or 0))
+				end
+			end
+			T.expect(count == 10, string.format("%d phalanges distales mesurées (10 attendues)", count))
+		end)
+
+		T.it(
+			"os des mains à nu : aucun os n'entre dans son voisin aux articulations des doigts (#115, itération 3)",
+			function()
+				-- interstice signé, dans la pose du modèle, entre la base de chaque os d'un doigt et l'os qui le précède
+				local gaps = measured.checks.hands_joint_gaps
+				T.expect(gaps and gaps.R and gaps.L, "interstices des articulations non mesurés")
+				for side, joints in gaps do
+					for joint, gap in joints do
+						T.expect(gap >= -0.001, string.format("%s %s : os entré de %.4f stud", side, joint, -gap))
+					end
+				end
+			end
+		)
 
 		T.it("chaque pièce cuite a toutes ses images dans sa SurfaceAppearance", function()
 			for name, part in manifest.parts do

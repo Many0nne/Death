@@ -13,8 +13,11 @@ from . import anatomy, hand, posture, scythe
 # longs appuient (#109, itération 2 : angles nets aux jointures, le bout du doigt dépasse en crochet sans toucher)
 GRIP_TOLERANCE = 0.005
 # exceptions mesurées (stud) : l'auriculaire, court et bas dans la paume, appuie par le milieu, sa base reste au-dessus
-# du cuir quand il fait le tour du manche
-GRIP_TOLERANCE_BY_BONE = {"R_Pinky1": 0.03}
+# du cuir quand il fait le tour du manche ; l'annulaire (#115, itération 5 : os scannés) suit l'arche transverse des
+# métacarpiens, sa jointure reste plus loin du cuir que celles de l'index et du majeur (hand.GRIP_REPORT["knuckles"]) :
+# sa base touche à 0,0115 stud près sans dépasser 220° d'enroulement ; le milieu du majeur (#115, itération 6) se
+# décolle un peu pour que son bout rentre sur le cuir (un doigt un peu décollé se voit moins qu'un doigt qui dépasse)
+GRIP_TOLERANCE_BY_BONE = {"R_Pinky1": 0.03, "R_Ring1": 0.015, "R_Middle2": 0.02}
 # profondeur sous le cuir où commence la recherche de la peau d'un doigt (un doigt peut l'enfoncer jusque-là)
 GRIP_SINK_SEARCH = 0.03
 # enfoncement maximal toléré d'une phalange dans le cuir (stud), contact exigé ou non
@@ -25,6 +28,53 @@ DOOR_CLEARANCE = 7.9
 TRAIL_LIMIT = 2.7
 # Roblox lit au plus 4 os par sommet
 MAX_INFLUENCES = 4
+# pouce sur le manche (#115) : près d'un doigt, il en est du côté dos (cosinus minimal entre l'écart pouce -> doigt et
+# le dos du doigt) et plus loin de l'axe du manche (par-dessus), jamais dessous ni entre deux doigts
+THUMB_DORSAL_MIN = -0.3
+# angle minimal (degrés) entre la phalange distale du pouce et l'axe du manche (#115, itération 6) : le pouce fait le
+# tour du manche en biais sur les doigts, il ne se couche pas le long du manche à angle droit des doigts
+THUMB_SHAFT_MIN = 30.0
+# enfoncement toléré d'un os dans son voisin à une articulation d'un doigt, dans la pose (stud, #115 : os à nu)
+JOINT_SINK_MAX = 0.001
+# enfoncement toléré de la houppe d'un doigt de la main qui serre dans le cuir (stud, #115, itération 4 : plus de
+# griffe, le bout du doigt peut se poser sur le cuir ; os à nu, rien ne cède)
+TIP_SINK_MAX = 0.005
+# écart maximal de chaque houppe de la main qui serre au cuir (stud, #115, itération 6) : les cinq bouts de doigts
+# rentrent dans le poing, aucun ne file hors du manche (le majeur sortait à 0,103 stud)
+TIP_REST_MAX = 0.03
+
+
+def thumb_errors(grip_report):
+    """Cette méthode permet de vérifier que le pouce se referme par-dessus l'index ou le majeur : sa phalange distale
+    est du côté dos de l'un d'eux, et aucun point du pouce proche d'un doigt n'est sous ce doigt ou entre deux doigts
+    (mesures de hand.thumb_crossing, sur les os) ; renvoie les erreurs."""
+    crossing = grip_report.get("thumb_crossing")
+    if crossing is None:
+        return ["prise : mesure du pouce absente (hand.thumb_crossing)"]
+    errors = []
+    under = [c for c in crossing if not c["over"] or c["dorsal"] < THUMB_DORSAL_MIN]
+    if under:
+        errors.append(f"pouce sous un doigt ou entre deux doigts : {under}")
+    on_top = [c for c in crossing if c["finger"][:-1] in ("Index", "Middle") and c["dorsal"] > 0 and c["over"]]
+    if not on_top:
+        errors.append("pouce qui ne se referme pas par-dessus l'index ou le majeur (côté dos)")
+    if grip_report.get("thumb_shaft_angle", 0.0) < THUMB_SHAFT_MIN:
+        errors.append(f"pouce couché le long du manche : {grip_report.get('thumb_shaft_angle')}° de son axe "
+                      f"(au moins {THUMB_SHAFT_MIN}°)")
+    return errors
+
+
+def tip_errors(tip_report):
+    """Cette méthode permet de vérifier que chaque bout de doigt de la main qui serre se pose sur le cuir du manche,
+    sans y entrer ni s'en écarter de plus de TIP_REST_MAX (écart minimal des sommets de la houppe au cuir, mesuré par
+    anatomy.build_hands) ; renvoie les erreurs."""
+    gaps = {k: c["grip_gap"] for k, c in tip_report.items() if "grip_gap" in c}
+    inside = {k: g for k, g in gaps.items() if g < -TIP_SINK_MAX}
+    out = {k: g for k, g in gaps.items() if g > TIP_REST_MAX}
+    errors = [f"bout(s) de doigt dans le cuir du manche : {inside}"] if inside else []
+    if out:
+        errors.append(f"bout(s) de doigt hors du poing (> {TIP_REST_MAX} stud du cuir) : {out}")
+    return errors
 
 
 def grip_contact():
@@ -138,10 +188,19 @@ def run():
         wrap = hand.GRIP_REPORT.get(d, {}).get("wrap", 0.0)
         if wrap > hand.GRIP_WRAP_MAX:
             errors.append(f"{d} enroulé de {wrap}° autour du manche (> {hand.GRIP_WRAP_MAX}°)")
-    report["claws"] = dict(anatomy.CLAW_REPORT)
+    errors += thumb_errors(hand.GRIP_REPORT)
+    report["tips"] = dict(anatomy.TIP_REPORT)
+    errors += tip_errors(anatomy.TIP_REPORT)
+    report["hands_joint_gaps"] = dict(anatomy.JOINT_GAPS)
+    report["hands_tris"] = dict(anatomy.HAND_TRIS)
+    report["hands_wrist_residual"] = dict(anatomy.WRIST_REPORT)
+    for side, gaps in anatomy.JOINT_GAPS.items():
+        sunk = {j: g for j, g in gaps.items() if g < -JOINT_SINK_MAX}
+        if sunk:
+            errors.append(f"os de la main {side} entrés dans leur voisin à l'articulation : {sunk}")
     report["hands_flipped"] = dict(anatomy.FLIPPED)
     if any(anatomy.FLIPPED.values()):
-        errors.append(f"faces des mains retournées par l'adaptation ou la pose : {anatomy.FLIPPED}")
+        errors.append(f"faces des mains retournées par la pose : {anatomy.FLIPPED}")
     for name in ("Hands", "Sleeves", "Tatters", "Cloak"):
         r, e = skin_report(name)
         report[f"skin_{name}"] = r
