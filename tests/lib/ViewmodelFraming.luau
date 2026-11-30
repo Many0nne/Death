@@ -272,19 +272,21 @@ function Framing.reap(issues)
 		(0.45 - Framing.bladeFacing(armed)) * 4,
 		string.format("lame armée de chant (%.2f)", Framing.bladeFacing(armed))
 	)
-	-- au bas du geste, la lame dressée passe devant le centre, de face
+	-- pendant la descente, la lame balaie le centre de l'écran (un de ses points y passe), de face
 	local closest, face = math.huge, 0
 	for i = 0, 20 do
-		local view = at(0.65 + 0.25 * i / 20)
-		local f = fraction(view.marks.bladeCenter)
-		if f then
-			local d = ((f - Vector2.new(0.5, 0.5)) * Framing.VIEWPORT / Framing.VIEWPORT.Y).Magnitude
-			if d < closest then
-				closest, face = d, Framing.bladeFacing(view)
+		local view = at(0.55 + 0.3 * i / 20)
+		for _, c in view.sets["lame"] do
+			local f = if -c.Z >= Framing.NEAR_PLANE then fraction(c) else nil
+			if f then
+				local d = ((f - Vector2.new(0.5, 0.5)) * Framing.VIEWPORT / Framing.VIEWPORT.Y).Magnitude
+				if d < closest then
+					closest, face = d, Framing.bladeFacing(view)
+				end
 			end
 		end
 	end
-	bad((closest - 0.2) * 3, string.format("la lame ne passe pas devant le centre (%.2f)", closest))
+	bad((closest - 0.06) * 3, string.format("la lame ne passe pas devant le centre (%.2f)", closest))
 	bad((0.4 - face) * 4, string.format("lame de chant devant le centre (%.2f)", face))
 	for i = 6, 40 do
 		local slip = Framing.leftSlip(at(i / 40))

@@ -424,15 +424,20 @@ SCYTHE = {
     "rest": ((1.2, -0.5, -1.95), (0.12, 1.0, 0.3), (-0.3, 0.0, 1.0)),
     # fauchage : la main gauche vient sur le manche (Reap0), la faux bascule vers la gauche en se levant (Reap1) et
     # s'arme (Reap2 : manche penché à gauche, lame qui barre le haut de l'écran, de face), s'abat devant le regard
-    # (Reap3 : douille en bas, lame dressée de face devant le centre), puis remonte (Reap4). Calées par recherche sur
+    # (Reap3 : la lame tourne autour de la douille, en haut au centre, et balaie l'écran du haut droit vers le bas, de face), puis remonte
+    # (Reap4). Une lame longue de 2,75 studs tenue à deux mains ne peut pas finir au centre, douille visible et mains à
+    # portée (recherche) : c'est son balayage qui passe devant le centre. Calées par recherche sur
     # la pointe, la douille, le centre et l'orientation de la lame, mains à portée (tests/lib/ViewmodelFraming.luau)
     "Reap0": ((0.8, -0.55, -1.7), (0.0, 1.0, 0.2), (0.2, 0.3, 1.0)),
     "Reap1": ((0.45, -0.6, -1.5), (-0.45, 1.0, 0.0), (0.55, 0.5, 0.45)),
     "Reap2": ((0.16, -0.69, -1.39), (-0.88, 1.0, -0.32), (0.767, 0.601, -0.224)),
-    "Reap3": ((0.6, -0.7, -1.55), (-1.0, -0.7, -0.8), (0.25, 1.0, 0.0)),
+    # milieu du coup : la lame descend devant le centre, de face (fondue directement, elle passait sur la liste des
+    # mortels en haut à gauche)
+    "Reap2b": ((0.6, -0.8, -1.65), (-0.45, 1.0, -0.1), (0.1, -1.0, -0.2)),
+    "Reap3": ((0.8, -0.9, -1.75), (-0.35, 1.0, -0.15), (-0.85, -0.4, -0.35)),
     # remontée : clé intermédiaire, la main gauche reste sur le manche (fondue directement, elle s'en écartait de
     # 0,36 stud)
-    "Reap3b": ((0.68, -0.65, -1.78), (-0.5, 0.7, -0.6), (-0.02, 0.6, 0.55)),
+    "Reap3b": ((0.7, -0.65, -1.65), (-0.2, 1.0, 0.2), (-0.5, 0.0, 0.85)),
     "Reap4": ((0.8, -0.6, -1.8), (0.2, 1.0, 0.25), (-0.2, 0.2, 1.0)),
     # traction : deux mains sur le manche, manche penché à gauche, lame crochetée au-dessus du centre, pointe vers le
     # bas à droite ; de la prise (PullFrom) à l'âme sortie (PullTo), saccade (PullTug) : la faux revient vers soi

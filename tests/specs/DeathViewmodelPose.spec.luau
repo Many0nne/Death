@@ -84,6 +84,7 @@ return function(T, Loader)
 					"Reap0",
 					"Reap1",
 					"Reap2",
+					"Reap2b",
 					"Reap3",
 					"Reap3b",
 					"Reap4",

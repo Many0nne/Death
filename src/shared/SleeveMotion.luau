@@ -26,6 +26,8 @@ SleeveMotion.PARAMS = table.freeze({
 	maxAngle = math.rad(55), -- rotation maximale de chaque os depuis sa pose de repos
 	step = 1 / 120, -- pas d'intégration (secondes)
 	maxDt = 0.1, -- au-delà (image figée, onglet en arrière-plan), le temps écoulé est tronqué
+	snap = 1.5, -- studs : au-delà d'un tel saut de la manche en une image (téléport, réapparition, corps resté caché),
+	-- la chaîne repart de sa place de repos au lieu de balancer (constaté dans Studio : bot téléporté, pan bloqué à 55°)
 })
 local PARAMS = SleeveMotion.PARAMS
 
@@ -79,11 +81,17 @@ end
 function SleeveMotion.step(chain: Chain, dt: number, frame: CFrame, t: number)
 	local targets = { frame * chain.rest[1], frame * chain.rest[2] }
 	local pivot = frame * chain.head
-	if chain.points == nil or chain.targets == nil or chain.pivot == nil then
+	if
+		chain.points == nil
+		or chain.targets == nil
+		or chain.pivot == nil
+		or ((chain.pivot :: Vector3) - pivot).Magnitude > PARAMS.snap
+	then
 		chain.points = { targets[1], targets[2] }
 		chain.targets = targets
 		chain.pivot = pivot
 		chain.velocities = { Vector3.zero, Vector3.zero }
+		chain.q1, chain.q2 = CFrame.identity, CFrame.identity
 		return
 	end
 	local points = chain.points :: { Vector3 }

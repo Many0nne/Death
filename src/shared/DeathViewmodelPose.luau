@@ -78,13 +78,14 @@ DeathViewmodelPose.REACH = table.freeze({
 })
 
 -- Fauchage : avancée (0 à 1 sur REAP_TIME) de chaque pose clé ; la main gauche monte sur le manche (Reap0), la faux
--- se lève et s'arme (Reap1, Reap2 : lame en haut, de face), s'abat devant le regard (Reap3), puis remonte (Reap3b,
--- Reap4)
+-- se lève et s'arme (Reap1, Reap2 : lame en haut, de face), s'abat devant le regard (Reap2b : la lame descend devant
+-- le centre, de face ; Reap3), puis remonte (Reap3b, Reap4)
 DeathViewmodelPose.REAP_KEYS = table.freeze({
 	{ at = 0, pose = "Rest" },
 	{ at = 0.15, pose = "Reap0" },
 	{ at = 0.3, pose = "Reap1" },
 	{ at = 0.55, pose = "Reap2" },
+	{ at = 0.68, pose = "Reap2b" },
 	{ at = 0.8, pose = "Reap3" },
 	{ at = 0.9, pose = "Reap3b" },
 	{ at = 1, pose = "Reap4" },

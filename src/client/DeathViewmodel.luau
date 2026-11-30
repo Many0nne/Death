@@ -33,10 +33,12 @@ local ViewmodelMotion = require(Shared:WaitForChild("ViewmodelMotion"))
 local State = DeathViewmodelPose.State
 
 -- Pièces du modèle de la Mort gardées : maillages skinnés des bras (à la racine du modèle, #101), faux, racine et
--- pièces du rig R15 qui portent les os du corps (invisibles) ; le reste (voile, robe, lanières, torse, jambes, tête)
--- est retiré du clone
+-- pièces du rig R15 qui portent les os du corps (invisibles), avec LowerTorso : sans lui, l'articulation Waist ne relie
+-- plus le haut du rig à la racine et les maillages restent rigides (constaté dans Studio) ; le reste (voile, robe,
+-- lanières, torse, jambes, tête) est retiré du clone
 local KEEP = {
 	HumanoidRootPart = true,
+	LowerTorso = true,
 	UpperTorso = true,
 	LeftUpperArm = true,
 	LeftLowerArm = true,
@@ -48,8 +50,11 @@ local KEEP = {
 	Sleeves = true,
 	Scythe = true,
 }
--- Pièces dessinées (voilées dans l'ombre) : maillages des bras ; la faux s'y ajoute
+-- Pièces dessinées (voilées dans l'ombre) : maillages des bras ; la faux s'y ajoute. La manche reste opaque : à demi
+-- transparente, elle laissait voir les os de l'avant-bras qu'elle couvre (constaté dans Studio), et sans voile noir :
+-- voilée, elle n'était plus qu'une forme noire plate, sans le modelé du tissu (constaté dans Studio)
 local DRAWN = { "Hands", "Sleeves" }
+local OPAQUE = { Sleeves = true }
 local SCYTHE_NAME = "Scythe"
 -- Attribut du modèle du viewmodel qui porte l'état affiché (Shared.DeathViewmodelPose.State)
 local STATE_ATTRIBUTE = "State"
@@ -74,7 +79,7 @@ type Mount = {
 	frames: { CFrame },
 	bones: { BoneState },
 	drawn: { [BasePart]: number },
-	highlight: Highlight,
+	highlights: { Highlight },
 	chains: { [string]: any },
 	shown: boolean,
 	look: number?,
@@ -181,15 +186,22 @@ local function build(): Mount?
 			drawn[part] = part.Transparency
 		end
 	end
-	local highlight = Instance.new("Highlight")
-	highlight.Name = "ViewmodelVeil"
-	highlight.FillColor = Color3.new(0, 0, 0)
-	highlight.OutlineTransparency = 1
-	highlight.FillTransparency = 1
-	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
-	highlight.Enabled = false
-	highlight.Adornee = model
-	highlight.Parent = model
+	-- voile noir des os et de la faux (pas de la manche)
+	local highlights = {}
+	for _, target in { hands, scythe } do
+		if target then
+			local highlight = Instance.new("Highlight")
+			highlight.Name = "ViewmodelVeil"
+			highlight.FillColor = Color3.new(0, 0, 0)
+			highlight.OutlineTransparency = 1
+			highlight.FillTransparency = 1
+			highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+			highlight.Enabled = false
+			highlight.Adornee = target
+			highlight.Parent = model
+			table.insert(highlights, highlight)
+		end
+	end
 	local chains = {}
 	for k, s in DeathViewmodelPose.SLEEVES do
 		local first, second = DeathViewmodelPose.BONE[s.first], DeathViewmodelPose.BONE[s.second]
@@ -211,7 +223,7 @@ local function build(): Mount?
 		frames = frames,
 		bones = bones,
 		drawn = drawn,
-		highlight = highlight,
+		highlights = highlights,
 		chains = chains,
 		shown = false,
 		look = nil,
@@ -265,10 +277,12 @@ local function setLook(mount: Mount, transparency: number, fill: number)
 	end
 	mount.look = key
 	for part, base in mount.drawn do
-		part.Transparency = base + (1 - base) * transparency
+		part.Transparency = if OPAQUE[part.Name] then base else base + (1 - base) * transparency
 	end
-	mount.highlight.Enabled = fill < 1
-	mount.highlight.FillTransparency = fill
+	for _, highlight in mount.highlights do
+		highlight.Enabled = fill < 1
+		highlight.FillTransparency = fill
+	end
 end
 
 -- Cette méthode permet de trouver la position de l'objet d'une invite lorsque la main se tend vers lui (pièce,
