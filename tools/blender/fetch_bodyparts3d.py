@@ -1,13 +1,12 @@
-"""Télécharge la référence anatomique des os de la main de la Mort (#115) : les 29 os de la main et de l'avant-bras
-droits de BodyParts3D (Life Science Integrated Database Center, licence CC BY-SA 2.1 Japon), d'après le miroir
-https://github.com/Kevin-Mattheus-Moerman/BodyParts3D (commit figé).
+"""Télécharge les os bruts de la main et de l'avant-bras droits de BodyParts3D (Life Science Integrated Database
+Center, licence CC BY-SA 2.1 Japon), d'après le miroir https://github.com/Kevin-Mattheus-Moerman/BodyParts3D (commit
+figé) : 29 os (l'humérus, FMA23130, s'ajoute à la main pour tools/blender/prepare_scan_bras.py).
 
 Sans Blender : python -I tools/blender/fetch_bodyparts3d.py [<dossier>]   (défaut : tools/blender/.ref/bodyparts3d)
 
-La référence sert de **référence de forme et de proportions** : tools/blender/measure_bone_ref.py en tire la table de
-proportions tools/blender/death/bone_profiles.json (longueurs et sections de chaque os, placées sur les articulations
-de la base MakeHuman), et render_hands.py la pose comme la main pour les planches de comparaison. Aucun maillage de
-BodyParts3D n'est livré dans le jeu (licence à partage à l'identique) : le dossier téléchargé est ignoré par git.
+Ces STL sont la source de `docs/reference/bras/scan/bras-scan.glb` (#119, tools/blender/prepare_scan_bras.py), dont
+les os sont livrés dans la pièce `Hands` de la Mort depuis #115 (itération 5), sous CC BY-SA 2.1 JP avec attribution
+(CREDITS.md). Le dossier téléchargé est ignoré par git.
 """
 
 import os
@@ -18,7 +17,7 @@ COMMIT = "2c83c698788cff57f6317bddcf712e7acfbea7d8"
 RAW = f"https://raw.githubusercontent.com/Kevin-Mattheus-Moerman/BodyParts3D/{COMMIT}/assets/BodyParts3D_data"
 HEADERS = {"User-Agent": "dth-asset-fetch/1.0"}
 DEFAULT = os.path.join("tools", "blender", ".ref", "bodyparts3d")
-# identifiant FMA -> os (main droite) ; repris par measure_bone_ref.py
+# identifiant FMA -> os (main droite)
 PARTS = {
     "FMA23464": "right radius", "FMA23467": "right ulna",
     "FMA24435": "right scaphoid", "FMA24437": "right lunate", "FMA24439": "right triquetral",

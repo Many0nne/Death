@@ -1,8 +1,9 @@
 # Bras squelettique de référence : sources, mesures et rendus (#119)
 
 Référence anatomique **neutre** (adulte réel, pas de stylisation « Mort ») du bras droit, de l'humérus au bout des
-doigts, pour juger les bras et mains de la Mort (#110, #115, #111). Ce n'est pas un asset du jeu : rien ne part dans
-Studio. **Depuis l'itération 3, ce sont les vrais os scannés de BodyParts3D, articulés** (la géométrie écrite en code des
+doigts, pour juger les bras et mains de la Mort (#110, #115, #111). La page elle-même ne part pas dans Studio, mais
+**ses os scannés sont, depuis #115 (itération 5), ceux de la pièce `Hands` de la Mort** (allongés en spectre, décimés,
+`tools/blender/death/skeleton.py`). **Depuis l'itération 3, ce sont les vrais os scannés de BodyParts3D, articulés** (la géométrie écrite en code des
 itérations 1 et 2 a été retirée ; elle reste dans l'historique de la PR #120).
 
 | Fichier | Rôle |
@@ -19,8 +20,9 @@ Repère : X vers la gauche du sujet (médial pour ce bras droit), Y vers le haut
 les `.glb` (axes glTF). Les os restent à leur place dans le corps scanné.
 
 **Licence** : les os sont dérivés de BodyParts3D (© 2008 Life Science Integrated Database Center, DBCLS), sous **CC
-BY-SA 2.1 JP** (partage à l'identique). Ils servent de référence de forme seulement : **ne jamais les copier dans un
-asset du jeu**. Détails : `scan/README.md` et `scan/LICENSE`.
+BY-SA 2.1 JP** (partage à l'identique). Ils sont utilisés dans la pièce `Hands` sous CC BY-SA 2.1 JP, avec
+attribution (`CREDITS.md` à la racine du dépôt) ; les os dérivés livrés restent sous cette licence. Détails :
+`scan/README.md` et `scan/LICENSE`.
 
 ## Os scannés
 

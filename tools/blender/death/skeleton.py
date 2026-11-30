@@ -1,482 +1,598 @@
 """Os de la main et de l'avant-bras de la Mort (#115) : un squelette nu, livré tel quel dans la pièce `Hands`.
 
-Itération 3 (décision de l'utilisateur) : plus de peau ni de chair, les mains et les avant-bras sont des os à nu.
-Chaque os est un maillage fermé, à nous (aucun maillage de la référence n'est repris) :
-- os longs (métacarpiens, phalanges, métacarpien du pouce) : section balayée le long de l'os, d'après la table de
-  proportions `bone_profiles.json` (mesurée sur la référence anatomique BodyParts3D par
-  tools/blender/measure_bone_ref.py : sections de chaque os long à 11 stations) ; fût en D (dos rond, face palmaire
-  aplatie), tête articulaire en dôme centré sur l'articulation du rig, base en cuvette peu profonde posée juste
-  au-delà de la tête du parent (interstice JOINT_GAP : l'os tourne autour de l'articulation sans entrer dans son
-  voisin) ;
-- phalange distale anatomique (#115, itération 4 : la griffe de l'itération 3 est retirée) : fût court puis houppe
-  (tubérosité) arrondie et un peu élargie, d'après la table ; longueur au rapport distale / moyenne de la référence ;
-- carpe : huit petits os distincts (ellipsoïdes de la référence passés par l'affine ajustée) ;
-- radius et cubitus avec leurs styloïdes, de leur bout au poignet jusqu'à la manche.
-Chaque os est pondéré à 100 % sur l'os du rig qui le porte (déformation rigide par segment).
+Itération 5 (décision de l'utilisateur) : les **vrais os scannés** BodyParts3D (CC BY-SA 2.1 JP, attribution dans
+CREDITS.md), préparés et articulés par #119 (`docs/reference/bras/scan/bras-scan.glb`, repères articulaires dans ses
+extras, écartements articulaires dans le bloc `reglages` de `docs/reference/bras-squelette.html`). Pas de griffe : bouts
+de doigts tels que le scan (houppe).
 
-Unités : stud, repère canonique de hand.py (poignet à l'origine, Y vers les doigts, Z côté dos ; X côté auriculaire
-pour la main droite, miroir pour la gauche).
+Étapes, toutes par script :
+1. os du scan (mm) écartés de leur parent comme dans la page de référence (aucun os dans son voisin) ;
+2. repère canonique de la main (poignet à l'origine, Y vers la jointure du majeur, Z côté dos, X côté auriculaire pour
+   la main droite) : rotation donnée par les repères du scan (centre de la tête du capitatum, normale palmaire), échelle
+   et place ajustées sur les articulations de la paume de l'itération 4 (ITER4_JOINTS : même taille de main) ;
+3. proportions de spectre : chaque phalange (et le métacarpien du pouce) est allongée le long de son axe jusqu'à la
+   longueur de l'itération 4 (ITER4_LEN), jamais raccourcie ; seul le fût s'allonge (bouts articulaires gardés tels
+   quels, donc les écartements articulaires aussi) ; la phalange distale garde le rapport distale / moyenne du scan ;
+4. radius et cubitus : extrémité du poignet à l'échelle de la main, fût étiré jusqu'au coude, coupés dans la manche ;
+5. décimation par os (budget TRIS, ce qui se voit en vue à la première personne d'abord), la version pleine résolution
+   sert de version détaillée à la cuisson (normales et couleur).
+Chaque os est pondéré à 100 % sur l'os du rig qui le porte (déformation rigide par segment) ; la main gauche est le
+miroir de la droite. L'humérus reste dans la manche : il n'est pas livré.
+
+Unités : stud, repère canonique de hand.py.
 """
 
+import functools
 import json
 import math
 import os
-import random
+import re
+import struct
 
 import numpy as np
 from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PROFILES = os.path.join(HERE, "bone_profiles.json")
+ROOT = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+SCAN = os.path.join(ROOT, "docs", "reference", "bras", "scan", "bras-scan.glb")
+PAGE = os.path.join(ROOT, "docs", "reference", "bras-squelette.html")
 
 FINGERS = ("Index", "Middle", "Ring", "Pinky")
 DIGITS = ("Thumb",) + FINGERS
-# métacarpien MakeHuman (metacarpal<k>) de chaque doigt long
-MH_METACARPAL = {"Index": 1, "Middle": 2, "Ring": 3, "Pinky": 4}
-# os du carpe (référence), tous portés par l'os de la main du rig
-CARPALS = ("Scaphoid", "Lunate", "Triquetral", "Pisiform", "Trapezium", "Trapezoid", "Capitate", "Hamate")
+# rayon du scan (1 : pouce ... 5 : auriculaire)
+RAY = {"Thumb": 1, "Index": 2, "Middle": 3, "Ring": 4, "Pinky": 5}
+# os du carpe : nom de la pièce -> nœud du scan ; tous portés par l'os de la main du rig (carpe rigide, comme la page)
+CARPALS = {"Scaphoid": "scaphoid", "Lunate": "lunate", "Triquetral": "triquetrum", "Pisiform": "pisiform",
+           "Trapezium": "trapezium", "Trapezoid": "trapezoid", "Capitate": "capitate", "Hamate": "hamate"}
 
-# épaisseur des os par rapport à la référence mise à l'échelle de la paume : la Mort est plus grêle qu'un humain
-BONE_GIRTH = 0.95
-# os du carpe : taille gardée (1 : la référence ; ils se touchent sans se fondre, interstices lisibles)
-CARPAL_PAD = 1.0
-# avant-bras : radius et cubitus à l'échelle de la paume sur les 60 premiers millimètres (poignet), puis étirés
-# jusqu'au coude ; un peu plus grêles que les os de la main
+# itération 4 (articulations MakeHuman allongées, mesurées sur la version de la PR #116 avant celle-ci) : longueur
+# d'articulation à articulation de chaque os de doigt (stud) et place des articulations de la paume dans le repère
+# canonique ; la main de l'itération 5 garde sa taille et ses longueurs
+ITER4_LEN = {"Thumb1": 0.1257, "Thumb2": 0.2114, "Index1": 0.1773, "Index2": 0.1736, "Middle1": 0.2243,
+             "Middle2": 0.1916, "Ring1": 0.1972, "Ring2": 0.1811, "Pinky1": 0.159, "Pinky2": 0.1138}
+ITER4_JOINTS = {"Thumb1": (-0.082, 0.138, -0.057), "Index1": (-0.092, 0.402, 0.003), "Middle1": (0.0, 0.4, 0.0),
+                "Ring1": (0.071, 0.373, 0.008), "Pinky1": (0.138, 0.337, 0.003)}
+# coupe de l'avant-bras de l'itération 4 (point du repère canonique, dans la manche) : la coupe reste au même endroit ;
+# dans le modèle, la coupe est donnée en stud depuis le poignet de la posture (anatomy.pose_hand), le long de
+# l'avant-bras : 0,7246 à l'itération 4 ; 0,64 ici, soit la même longueur visible qu'avant depuis le nouveau poignet
+# (0,085 plus loin). Au-delà de 0,64, le dessus du radius et du cubitus scannés, plus épais, entrait dans le champ du
+# viewmodel pendant la traction (main gauche du clone droit : fuite 0,002 à 0,67, aucune à 0,64, mesuré sur
+# tests/lib/DeathHandPoints.luau)
+ITER4_FOREARM_CUT = (-0.033, -0.702, -0.177)
+FOREARM_KEEP = 0.64
+
+# fût allongé (proportions de spectre) : part de l'étendue de l'os gardée rigide à la base et au bout (surfaces
+# articulaires, houppe), et part de la zone allongée sur laquelle l'allongement monte et descend en douceur
+STRETCH_BASE = 0.2
+STRETCH_HEAD = 0.25
+STRETCH_HEAD_DISTAL = 0.35
+STRETCH_SOFT = 0.3
+# avant-bras : extrémité du poignet gardée à l'échelle de la main (mm du scan), le reste étiré jusqu'au coude
 FOREARM_NEAR_MM = 60.0
-FOREARM_GIRTH = 0.8
 
-# maillage : sommets autour d'un os long, du radius et du cubitus, d'un os du carpe ; anneaux du fût
-SEGS = 8
-FOREARM_SEGS = 10
-CARPAL_SEGS, CARPAL_ROWS = 8, 5
-BODY_RINGS = 9
-FOREARM_RINGS = 18
-# interstice entre deux os d'un doigt (stud) et profondeur de la cuvette de la base (part de son demi-axe dorsal)
-JOINT_GAP = 0.003
-BASE_DOME = 0.35
-# départ des métacarpiens au-delà de leur articulation MakeHuman (stud) : un jour entre eux et le carpe
-METACARPAL_GAP = 0.004
-# fût en D : face palmaire aplatie (part du demi-axe dorsal gardée côté paume, au milieu de l'os)
-PALMAR_FLAT = 0.72
-# os du carpe un peu bosselés (écart relatif au rayon, graine fixe) : des cailloux lisses se lisaient comme des perles
-CARPAL_LUMPS = 0.08
-
-# phalange distale (#115, itération 4 : plus de griffe) : fût, puis houppe arrondie d'après la table ; d'un bout de l'os
-# à l'autre, elle garde le rapport distale / moyenne de la référence (même allongement que la phalange moyenne)
+# triangles par os d'une main (budget de la pièce `Hands` : 12 000 pour les deux) : phalanges et métacarpiens d'abord
+# (vue à la première personne, gros plans), carpe ensuite (petit, en partie caché par la manche et le dos de la main)
+TRIS = {"pp": 230, "mp": 200, "dp": 170, "mc": 260, "mc1": 240, "Radius": 580, "Ulna": 500, "carpal": 70,
+        "Pisiform": 48}
+# arête plus courte que cette longueur après la décimation (stud) : effondrée (triangle dégénéré)
+DEGENERATE = 2e-4
 
 
-def load_profiles():
-    """Cette méthode permet de lire la table de proportions mesurée sur la référence anatomique."""
-    with open(PROFILES, encoding="utf-8") as f:
-        return json.load(f)
+# ---------------------------------------------------------------- lecture du scan et de la page de référence
+@functools.lru_cache(maxsize=1)
+def read_glb(path=SCAN):
+    """Cette méthode permet de lire les os du scan (sommets en mm, triangles) et ses repères articulaires (extras de la
+    scène) dans le `.glb` de #119."""
+    with open(path, "rb") as f:
+        data = f.read()
+    n_json = struct.unpack("<I", data[12:16])[0]
+    doc = json.loads(data[20:20 + n_json])
+    off = 20 + n_json
+    n_bin = struct.unpack("<I", data[off:off + 4])[0]
+    blob = data[off + 8:off + 8 + n_bin]
+
+    def accessor(i):
+        """Cette méthode permet de lire un accesseur glTF (positions ou indices) en tableau numpy."""
+        acc = doc["accessors"][i]
+        view = doc["bufferViews"][acc["bufferView"]]
+        start = view.get("byteOffset", 0) + acc.get("byteOffset", 0)
+        dtype = {5126: np.float32, 5125: np.uint32, 5123: np.uint16}[acc["componentType"]]
+        width = {"VEC3": 3, "SCALAR": 1}[acc["type"]]
+        arr = np.frombuffer(blob, dtype=dtype, count=acc["count"] * width, offset=start)
+        return arr.reshape(-1, width) if width > 1 else arr
+
+    bones = {}
+    for node in doc["nodes"]:
+        prim = doc["meshes"][node["mesh"]]["primitives"][0]
+        pos = accessor(prim["attributes"]["POSITION"]).astype(np.float64) * 1000.0
+        idx = accessor(prim["indices"]).astype(np.int64).reshape(-1, 3)
+        bones[node["name"]] = _weld_np(pos, idx)
+    marks = json.loads(doc["scenes"][doc.get("scene", 0)]["extras"]["bras"])
+    return bones, marks
 
 
-def _ortho(ax, ref):
-    """Cette méthode permet de donner la direction `ref` rendue perpendiculaire à `ax` (normée)."""
-    v = ref - ax * ref.dot(ax)
-    return v.normalized()
+def _weld_np(pos, idx):
+    """Cette méthode permet de fusionner les sommets doublés par l'export (normales séparées) d'un os du scan."""
+    key = np.round(pos, 5)
+    _u, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    tris = inv.reshape(-1)[idx]
+    keep = (tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])
+    return pos[first], tris[keep]
 
 
-def _interp(stations, t):
-    """Cette méthode permet d'interpoler une section (décalages et demi-largeurs) à la position t d'un os."""
-    if t <= stations[0][0]:
-        return stations[0][1:]
-    for a, b in zip(stations, stations[1:]):
-        if t <= b[0]:
-            k = (t - a[0]) / (b[0] - a[0])
-            return [x + (y - x) * k for x, y in zip(a[1:], b[1:])]
-    return stations[-1][1:]
+def page_offsets(path=PAGE):
+    """Cette méthode permet de lire les écartements articulaires de la page de référence (bloc `reglages`, mm par os,
+    calculés par tools/bras-squelette/fit-joints.mjs)."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    block = re.search(r"const OFFSETS = (\{.*?\});", text, re.S).group(1)
+    return json.loads(re.sub(r",\s*\}", "}", block))
 
 
-def _smooth(e0, e1, x):
-    """Cette méthode permet de donner un passage doux de 0 à 1 entre e0 et e1."""
-    t = min(1.0, max(0.0, (x - e0) / (e1 - e0)))
+# parent de chaque os pour le cumul des écartements (comme la page : « hand » porte le carpe et les métacarpiens)
+OFFSET_PARENT = {"ulna": "humerus", "radius": "ulna", "hand": "radius", "mc1": "hand", "pp1": "mc1", "dp1": "pp1"}
+OFFSET_PARENT.update({c: "hand" for c in CARPALS.values()})
+for _n in (2, 3, 4, 5):
+    OFFSET_PARENT.update({f"mc{_n}": "hand", f"pp{_n}": f"mc{_n}", f"mp{_n}": f"pp{_n}", f"dp{_n}": f"mp{_n}"})
+
+
+def offset_of(offsets, node):
+    """Cette méthode permet de donner l'écartement cumulé d'un os du scan (le sien et ceux de ses parents, mm)."""
+    o = np.zeros(3)
+    k = node
+    while k:
+        if k in offsets:
+            o = o + np.array(offsets[k])
+        k = OFFSET_PARENT.get(k)
+    return o
+
+
+def _nodes(d):
+    """Cette méthode permet de donner les nœuds du scan d'un doigt, du métacarpien à la phalange distale."""
+    n = RAY[d]
+    return [f"mc{n}", f"pp{n}", f"dp{n}"] if d == "Thumb" else [f"mc{n}", f"pp{n}", f"mp{n}", f"dp{n}"]
+
+
+def _smooth(x):
+    """Cette méthode permet de donner un passage doux de 0 à 1 lorsque x va de 0 à 1."""
+    t = min(1.0, max(0.0, x))
     return t * t * (3 - 2 * t)
 
 
-def section(c, lat, dor, rl, rd, segs, flat=1.0):
-    """Cette méthode permet de dessiner une section d'os autour de `c` : ellipse de demi-axes `rl` (côté) et `rd`
-    (dos), face palmaire aplatie par `flat` ; sommets dans le sens direct autour de l'axe lat x dor."""
-    ring = []
-    for i in range(segs):
-        th = 2 * math.pi * i / segs
-        x, y = math.cos(th), math.sin(th)
-        ry = rd if y >= 0 else rd * flat
-        ring.append(c + lat * (rl * x) + dor * (ry * y))
-    return ring
+def shaft_ramp(s, s_min, s_max, head_part):
+    """Cette méthode permet de donner, pour des positions `s` le long d'un os, la part (0 à 1) de son allongement
+    appliquée : 0 sur la base gardée rigide, 1 sur le bout gardé rigide, montée douce sur le fût (dérivée en plateau
+    aux bords adoucis) ; le fût s'allonge, les surfaces articulaires ne changent pas."""
+    ext = s_max - s_min
+    return ramp_between(s, s_min + STRETCH_BASE * ext, s_max - head_part * ext)
 
 
+def ramp_between(s, a0, a1):
+    """Cette méthode permet de donner la part d'allongement (0 avant a0, 1 après a1) aux positions `s`, montée douce
+    entre les deux (dérivée en plateau aux bords adoucis : le fût s'allonge à peu près uniformément)."""
+    soft = STRETCH_SOFT * (a1 - a0)
+    grid = np.linspace(a0, a1, 257)
+    w = np.array([_smooth((g - a0) / soft) * _smooth((a1 - g) / soft) for g in grid])
+    acc = np.concatenate([[0.0], np.cumsum((w[1:] + w[:-1]) / 2 * np.diff(grid))])
+    acc /= acc[-1]
+    return np.interp(s, grid, acc)
+
+
+# ---------------------------------------------------------------- bras canonique (main droite)
 class Piece:
-    """Un os maillé : anneaux du fût (sommets), bouchons, os du rig qui le porte, coordonnée le long de l'os par
-    anneau (0 base, 1 bout)."""
+    """Un os du scan dans le repère canonique : sommets (stud), triangles, os du rig qui le porte, coordonnée le long de
+    l'os par sommet (0 base, 1 bout : bouts articulaires salis par la texture)."""
 
-    def __init__(self, name, bone, rings, ts, start=None, end=None):
-        """Cette méthode permet de décrire un os maillé lorsqu'on construit le squelette."""
-        self.name, self.bone, self.rings, self.ts = name, bone, rings, ts
-        self.start, self.end = start, end  # sommets des bouchons (None : centre de l'anneau extrême)
+    def __init__(self, name, node, bone, verts, tris):
+        """Cette méthode permet de décrire un os du scan lorsqu'on construit le bras canonique."""
+        self.name, self.node, self.bone = name, node, bone
+        self.verts, self.tris = verts, tris
+        self.axis = None  # axe de l'os (os longs) ; None : carpe
+        self.head = None  # articulation de base sur l'axe (os longs)
+        self.bone_t = None
+        self.scan_len = 0.0  # étendue le long de l'axe dans le scan (stud, avant allongement)
+
+
+class ScanArm:
+    """Bras droit canonique tiré du scan : os (pièces), articulations du rig (tête et queue de chaque os), mesures ;
+    `spectre` False : le scan seulement mis à l'échelle (référence des planches, même pose)."""
+
+    def __init__(self, forearm_len, spectre=True, cut=None):
+        """Cette méthode permet de construire le bras canonique (écartements, repère, allongement de spectre, coupe de
+        l'avant-bras à `cut` stud du poignet, ou au point de l'itération 4) lorsqu'on prépare les mains de la Mort."""
+        bones, marks = read_glb()
+        offsets = page_offsets()
+        self.spectre = spectre
+        self.marks = marks
+        fingers = marks["fingers"]
+
+        def at(p, node):
+            """Cette méthode permet de donner un repère du scan porté par l'os `node` (écartements compris, mm)."""
+            return np.array(p) + offset_of(offsets, node)
+
+        wrist = at(marks["wrist"]["p"], "hand")
+        joints_mm = {"wrist": wrist, "elbow": np.array(marks["elbow"]["p"])}
+        joints_mm["Thumb1"] = at(fingers["1"]["cmc"], "hand")
+        joints_mm["Thumb2"] = at(fingers["1"]["pivots"][0], "mc1")
+        joints_mm["Thumb3"] = at(fingers["1"]["pivots"][1], "pp1")
+        for d in FINGERS:
+            f = fingers[str(RAY[d])]
+            n = RAY[d]
+            joints_mm[f"{d}1"] = at(f["pivots"][0], f"mc{n}")
+            joints_mm[f"{d}2"] = at(f["pivots"][1], f"pp{n}")
+            joints_mm[f"{d}3"] = at(f["pivots"][2], f"mp{n}")
+        # repère : Y vers la jointure du majeur, Z côté dos (opposé à la normale palmaire du scan), X côté auriculaire
+        y = joints_mm["Middle1"] - wrist
+        y /= np.linalg.norm(y)
+        z = -np.array(marks["palm"], dtype=float)
+        z -= y * z.dot(y)
+        z /= np.linalg.norm(z)
+        x = np.cross(y, z)
+        if x.dot(joints_mm["Pinky1"] - joints_mm["Index1"]) < 0:
+            raise RuntimeError("repère de la main du scan : X n'est pas du côté de l'auriculaire")
+        rot = np.array([x, y, z])
+        # échelle et place : moindres carrés sur les articulations de la paume de l'itération 4 (q * s + t = cible)
+        names = list(ITER4_JOINTS)
+        q = np.array([rot @ (joints_mm[n] - wrist) for n in names])
+        tgt = np.array([ITER4_JOINTS[n] for n in names])
+        qc, tc = q - q.mean(0), tgt - tgt.mean(0)
+        self.scale = float((qc * tc).sum() / (qc * qc).sum())  # stud par mm
+        trans = tgt.mean(0) - self.scale * q.mean(0)
+        self.fit_error = float(np.linalg.norm(q * self.scale + trans - tgt, axis=1).max())
+        # le poignet du scan (centre de la tête du capitatum) devient l'origine : la coupe de l'avant-bras de
+        # l'itération 4 est ramenée dans ce repère
+        self.wrist_shift = Vector(tuple(trans))
+        cut_point = Vector(ITER4_FOREARM_CUT) - self.wrist_shift
+        s = self.scale
+
+        def canon(p):
+            """Cette méthode permet de passer un point du scan (mm) dans le repère canonique (stud, poignet à 0)."""
+            return (np.asarray(p) - wrist) @ rot.T * s
+
+        self._canon = canon
+        self.joints = {k: Vector(tuple(canon(v))) for k, v in joints_mm.items()}
+        self.dirs = {}
+        for d in DIGITS:
+            f = fingers[str(RAY[d])]
+            self.dirs[d] = [Vector(tuple(rot @ np.array(v))).normalized() for v in f["dirs"]]
+        # axes de flexion du pouce mesurés sur le scan (comme la page de référence) : la normale palmaire rendue
+        # perpendiculaire à l'os ; le pouce, tourné d'un quart de tour, plie dans le plan de la paume vers l'auriculaire
+        palm = Vector(tuple(rot @ np.array(marks["palm"], dtype=float))).normalized()
+        self.thumb_axes = {}
+        for name, k in (("Thumb2", 1), ("Thumb3", 2)):
+            dv = self.dirs["Thumb"][k]
+            self.thumb_axes[name] = (palm - dv * palm.dot(dv)).normalized()
+        self.pieces = {}
+        for name, node in CARPALS.items():
+            self._piece(name, node, "Hand", bones, offsets)
+        for d in FINGERS:
+            self._piece(f"{d}0", f"mc{RAY[d]}", "Hand", bones, offsets)
+        for d in DIGITS:
+            for k, node in enumerate(_nodes(d)[1:] if d != "Thumb" else _nodes(d), start=1):
+                self._piece(f"{d}{k}", node, f"{d}{k}", bones, offsets)
+        for name, node in (("Radius", "radius"), ("Ulna", "ulna")):
+            self._piece(name, node, "Forearm", bones, offsets)
+        self._long_axes()
+        self.lengths = {}  # os -> (longueur du scan à l'échelle, longueur de la Mort) d'articulation à articulation
+        self._stretch_digits()
+        self._forearm(forearm_len, cut_point, cut)
+
+    # ------------------------------------------------------------ pièces
+    def _piece(self, name, node, bone, bones, offsets):
+        """Cette méthode permet de passer un os du scan (écarté de son parent) dans le repère canonique."""
+        v, t = bones[node]
+        verts = self._canon(v + offset_of(offsets, node))
+        self.pieces[name] = Piece(name, node, bone, verts, t.copy())
+
+    def _long_axes(self):
+        """Cette méthode permet de donner à chaque os long son articulation de base et son axe (vers l'articulation de
+        l'os suivant ; pour la phalange distale, la direction mesurée sur le scan ; pour un métacarpien, de son
+        extrémité proximale à la tête)."""
+        j = self.joints
+        for d in DIGITS:
+            ks = (1, 2, 3)
+            for k in ks:
+                pc = self.pieces[f"{d}{k}"]
+                pc.head = j[f"{d}{k}"].copy()
+                if k < 3:
+                    pc.axis = (j[f"{d}{k + 1}"] - pc.head).normalized()
+                else:
+                    pc.axis = self.dirs[d][-1]
+            if d != "Thumb":
+                pc = self.pieces[f"{d}0"]
+                pc.axis = self.dirs[d][0]
+                s = (pc.verts - np.array(j[f"{d}1"])) @ np.array(pc.axis)
+                pc.head = j[f"{d}1"] + pc.axis * float(s.min())
+        for pc in self.pieces.values():
+            if pc.axis is not None:
+                s = (pc.verts - np.array(pc.head)) @ np.array(pc.axis)
+                pc.scan_len = float(s.max() - s.min())
+
+    def _extent(self, pc):
+        """Cette méthode permet de donner l'étendue (début, bout) d'un os long le long de son axe, depuis sa base."""
+        s = (pc.verts - np.array(pc.head)) @ np.array(pc.axis)
+        return float(s.min()), float(s.max())
+
+    def _stretch(self, pc, extra, head_part):
+        """Cette méthode permet d'allonger le fût d'un os long de `extra` (stud) le long de son axe, base fixe, bout
+        déplacé d'autant (bouts articulaires rigides)."""
+        ax = np.array(pc.axis)
+        s = (pc.verts - np.array(pc.head)) @ ax
+        if extra > 1e-9:
+            pc.verts = pc.verts + np.outer(shaft_ramp(s, s.min(), s.max(), head_part) * extra, ax)
+
+    def _stretch_digits(self):
+        """Cette méthode permet d'allonger les phalanges jusqu'aux longueurs de l'itération 4 (jamais raccourcies), la
+        phalange distale au rapport distale / moyenne du scan ; chaque allongement déplace la suite du doigt."""
+        j = self.joints
+        self.tips = {}
+        for d in DIGITS:
+            shift = Vector()
+            mid_ext = None
+            scan_mid = None
+            for k in (1, 2, 3):
+                name = f"{d}{k}"
+                pc = self.pieces[name]
+                pc.verts = pc.verts + np.array(shift)
+                pc.head = pc.head + shift
+                j[name] = pc.head.copy()
+                lo, hi = self._extent(pc)
+                if k < 3:
+                    nxt = j[f"{d}{k + 1}"] + shift
+                    length = (nxt - pc.head).length
+                    want = ITER4_LEN.get(name, length) if self.spectre else length
+                    extra = max(0.0, want - length)
+                    self.lengths[name] = (round(length, 4), round(length + extra, 4))
+                    self._stretch(pc, extra, STRETCH_HEAD)
+                    shift = shift + pc.axis * extra
+                    if k == 2 or d == "Thumb":
+                        scan_mid, mid_ext = hi - lo, hi - lo + extra
+                else:
+                    # phalange distale : même rapport distale / moyenne (d'un bout à l'autre de l'os) que le scan
+                    ext = hi - lo
+                    extra = mid_ext * ext / scan_mid - ext
+                    self.lengths[name] = (round(ext, 4), round(ext + extra, 4))
+                    self._stretch(pc, extra, STRETCH_HEAD_DISTAL)
+                    self.tips[d] = {"ref_ratio": round(ext / scan_mid, 3)}
+        # pouce : Thumb1 est son métacarpien, Thumb2 sa phalange proximale (la « moyenne » du rapport), Thumb3 la distale
+        for d in FINGERS:
+            pc = self.pieces[f"{d}0"]
+            self.lengths[f"{d}0"] = (round((j[f"{d}1"] - pc.head).length, 4),) * 2
+
+    def _forearm(self, forearm_len, cut_point, cut=None):
+        """Cette méthode permet de placer le radius et le cubitus : extrémité du poignet à l'échelle de la main, fût
+        étiré pour que le coude tombe à `forearm_len`, puis coupés là où la manche les cache (coupe de l'itération 4)."""
+        j = self.joints
+        # axe de l'avant-bras : du poignet au milieu des fûts du radius et du cubitus (de 30 à 70 % de la longueur), pas
+        # vers la trochlée de l'humérus : les deux os restent centrés sur l'avant-bras de la posture (vers le coude, ils
+        # passaient jusqu'à 0,08 stud au-dessus de ceux de l'itération 4 et entraient dans le champ du viewmodel, mesuré)
+        ax0 = (j["elbow"] - j["wrist"]).normalized()
+        elbow = (j["elbow"] - j["wrist"]).length
+        both = np.vstack([self.pieces["Radius"].verts, self.pieces["Ulna"].verts])
+        s0 = both @ np.array(ax0)
+        mid = both[(s0 > 0.3 * elbow) & (s0 < 0.7 * elbow)].mean(0)
+        ax = Vector(tuple(mid)).normalized()
+        self.forearm_axis = ax
+        self.forearm_tilt = math.degrees(ax.angle(ax0))
+        elbow = (j["elbow"] - j["wrist"]).dot(ax)
+        near = FOREARM_NEAR_MM * self.scale
+        extra = (forearm_len - elbow) if self.spectre else 0.0
+        self.forearm_cut = float(cut_point.dot(ax)) if cut is None else cut
+        for name in ("Radius", "Ulna"):
+            pc = self.pieces[name]
+            pc.axis, pc.head = ax, j["wrist"].copy()
+            s = pc.verts @ np.array(ax)
+            if extra > 0:
+                pc.verts = pc.verts + np.outer(ramp_between(s, near, elbow) * extra, np.array(ax))
+            pc.scan_len = float(s.max() - s.min())
+        self.lengths["Forearm"] = (round(elbow, 4), round(elbow + extra, 4))
+
+    # ------------------------------------------------------------ coordonnée le long de l'os
+    def bone_t(self, pc, verts):
+        """Cette méthode permet de donner, pour les sommets d'une pièce, la coordonnée le long de l'os (0 base, 1 bout ;
+        carpe 0,5 ; radius et cubitus 0 au poignet, 0,5 dès le fût)."""
+        if pc.axis is None:
+            return np.full(len(verts), 0.5)
+        s = (verts - np.array(pc.head)) @ np.array(pc.axis)
+        if pc.bone == "Forearm":
+            return np.clip((s - s.min()) / (2 * FOREARM_NEAR_MM * self.scale), 0.0, 0.5)
+        return np.clip((s - s.min()) / max(s.max() - s.min(), 1e-9), 0.0, 1.0)
+
+
+# ---------------------------------------------------------------- maillage (bpy) : coupe, décimation
+def _bpy_mesh(name, verts, tris):
+    """Cette méthode permet de créer un objet Blender temporaire d'un os (pour la coupe et la décimation)."""
+    import bpy
+
+    me = bpy.data.meshes.new(name)
+    me.from_pydata([tuple(v) for v in verts], [], [tuple(int(i) for i in t) for t in tris])
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def _read_mesh(ob, evaluated=True):
+    """Cette méthode permet de relire les sommets et triangles d'un objet (modificateurs appliqués), puis de le
+    supprimer."""
+    import bpy
+
+    deps = bpy.context.evaluated_depsgraph_get()
+    src = ob.evaluated_get(deps) if evaluated else ob
+    me = src.to_mesh()
+    me.calc_loop_triangles()
+    verts = np.array([tuple(v.co) for v in me.vertices])
+    tris = np.array([tuple(t.vertices) for t in me.loop_triangles], dtype=np.int64)
+    src.to_mesh_clear()
+    data = ob.data
+    bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.data.meshes.remove(data)
+    return verts, tris
+
+
+def cut_forearm(verts, tris, axis, dist):
+    """Cette méthode permet de couper un os de l'avant-bras au plan perpendiculaire à l'avant-bras à `dist` du
+    poignet (stud) et de boucher la coupe (dans la manche)."""
+    import bmesh
+
+    ob = _bpy_mesh("cut", verts, tris)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    geom = bm.verts[:] + bm.edges[:] + bm.faces[:]
+    res = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=tuple(Vector(axis) * dist), plane_no=tuple(axis),
+                                 clear_outer=True)
+    cut_edges = [e for e in res["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
+    if cut_edges:
+        bmesh.ops.holes_fill(bm, edges=cut_edges, sides=0)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.to_mesh(ob.data)
+    bm.free()
+    return _read_mesh(ob, evaluated=False)
+
+
+def decimate(verts, tris, target):
+    """Cette méthode permet de réduire un os à environ `target` triangles (effondrement d'arêtes, forme gardée)."""
+    if len(tris) <= target:
+        return verts, tris
+    ob = _bpy_mesh("dec", verts, tris)
+    mod = ob.modifiers.new("Decimate", "DECIMATE")
+    mod.decimate_type = "COLLAPSE"
+    mod.ratio = target / len(tris)
+    mod.use_collapse_triangulate = True
+    verts, tris = _read_mesh(ob)
+    return clean(verts, tris)
+
+
+def clean(verts, tris, dist=DEGENERATE):
+    """Cette méthode permet de retirer les triangles dégénérés (aiguilles laissées par la décimation, dont la normale
+    ne veut rien dire) en effondrant leurs arêtes trop courtes ou en les dissolvant."""
+    import bmesh
+
+    ob = _bpy_mesh("clean", verts, tris)
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.dissolve_degenerate(bm, dist=dist, edges=bm.edges[:])
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    bm.to_mesh(ob.data)
+    bm.free()
+    return _read_mesh(ob, evaluated=False)
+
+
+def tris_budget(name):
+    """Cette méthode permet de donner le budget de triangles d'un os d'une main (TRIS)."""
+    if name in CARPALS:
+        return TRIS.get(name, TRIS["carpal"])
+    if name in ("Radius", "Ulna"):
+        return TRIS[name]
+    d, k = name[:-1], int(name[-1])
+    if k == 0:
+        return TRIS["mc"]
+    if d == "Thumb":
+        return (TRIS["mc1"], TRIS["pp"], TRIS["dp"])[k - 1]
+    return (TRIS["pp"], TRIS["mp"], TRIS["dp"])[k - 1]
+
+
+# bras canoniques déjà construits (clé : longueur d'avant-bras, spectre) : pièces pleine résolution et jouables
+_CACHE = {}
+
+
+def build_arm(forearm_len, spectre=True, cut=None):
+    """Cette méthode permet de construire (une fois) le bras canonique droit : pièces pleine résolution (version
+    détaillée de la cuisson) et décimées (version jouable), avant-bras coupé dans la manche."""
+    key = (round(forearm_len, 6), spectre, None if cut is None else round(cut, 6))
+    if key in _CACHE:
+        return _CACHE[key]
+    arm = ScanArm(forearm_len, spectre, cut)
+    full, low = {}, {}
+    for name, pc in arm.pieces.items():
+        v, t = pc.verts, pc.tris
+        if pc.bone == "Forearm":
+            v, t = cut_forearm(v, t, arm.forearm_axis, arm.forearm_cut)
+        full[name] = (v, t)
+        low[name] = decimate(v, t, tris_budget(name))
+    _CACHE[key] = (arm, full, low)
+    return _CACHE[key]
+
+
+def wrist_shift():
+    """Cette méthode permet de donner la place du poignet du scan (centre de la tête du capitatum) dans le repère
+    canonique de l'itération 4 (main droite, stud) : environ 0,085 stud vers les jointures ; le poignet du rig s'y
+    place pour que la main reste où elle était."""
+    return ScanArm(1.0, False).wrist_shift.copy()
+
+
+ORDER = tuple(CARPALS) + tuple(f"{d}0" for d in FINGERS) + tuple(f"{d}{k}" for d in DIGITS for k in (1, 2, 3)) + (
+    "Radius", "Ulna")
 
 
 class Skeleton:
-    """Os d'une main canonique, maillés : pièces (une par os), puis maillage réuni (sommets, faces, poids)."""
+    """Os d'une main canonique (côté `side`), maillés : maillage réuni (sommets, faces, poids, coordonnée le long de
+    l'os), pages de sommets par os, mesures des phalanges distales."""
 
-    def __init__(self, hand, forearm_end):
-        """Cette méthode permet de construire les os d'une main canonique (après l'allongement des os de hand.py)
-        lorsqu'on livre la main en squelette nu ; `forearm_end` : longueur de l'avant-bras gardée (stud)."""
-        self.hand = hand
-        self.side = hand.side
-        self.prof = load_profiles()
-        self.scale = 0.4 / self.prof["palm_mm"]  # stud par mm (paume de hand.PALM_LEN)
-        self.affine = self._fit_affine()
-        self.wrist_centre = self._map([0.0, 0.0, 0.0])
-        self.forearm_end = forearm_end
-        self.pieces = []
-        self.head_cap = {}  # os -> rayon du dôme de sa tête (au-delà de l'articulation de son enfant)
-        # os long -> (début, bout) de l'os le long de son articulation de base (stud) : sa longueur d'un bout à l'autre
-        self.extent = {}
-        self.tips = {}  # doigt -> mesures de la phalange distale
-        for d in FINGERS:
-            self._metacarpal(d)
-        for d in DIGITS:
-            for k in (1, 2, 3):
-                self._phalanx(d, k)
-        self._carpus()
-        self._forearm()
-        self._weld()
-
-    # ------------------------------------------------------------ placement
-    def _fit_affine(self):
-        """Cette méthode permet d'ajuster la transformation affine qui envoie la main de référence (mm) sur la main
-        MakeHuman canonique : poignet, bases et têtes des métacarpiens (moindres carrés)."""
-        j = self.hand.j
-        src, dst = [[0.0, 0.0, 0.0]], [[0.0, 0.0, 0.0]]
-        for d in FINGERS:
-            m = MH_METACARPAL[d]
-            ref = self.prof["long"][f"{d}0"]
-            src += [ref["base"], ref["head"]]
-            dst += [list(j(f"metacarpal{m}.head")), list(j(f"metacarpal{m}.tail"))]
-        ref = self.prof["long"]["Thumb1"]
-        src += [ref["base"], ref["head"]]
-        dst += [list(j("finger1-1.head")), list(j("finger1-1.tail"))]
-        a = np.hstack([np.array(src), np.ones((len(src), 1))])
-        m, *_ = np.linalg.lstsq(a, np.array(dst), rcond=None)
-        self.fit_error = float(np.abs(a @ m - np.array(dst)).max())
-        return m  # 4 x 3 : [x y z 1] @ m
-
-    def _map(self, p):
-        """Cette méthode permet de passer un point de la référence (mm) dans la main canonique (affine ajustée)."""
-        return Vector(tuple(np.array(list(p) + [1.0]) @ self.affine))
-
-    def _lin(self, v):
-        """Cette méthode permet de passer une direction de la référence (mm) dans la main canonique."""
-        return Vector(tuple(np.array(list(v)) @ self.affine[:3]))
-
-    # ------------------------------------------------------------ os longs
-    def _long(self, name, bone, head, pivot, ref, parent_cap, start_gap=None):
-        """Cette méthode permet de mailler un os long de `head` (son articulation de base) à `pivot` (articulation de
-        son enfant) : fût d'après les sections de la table, base en cuvette au-delà du dôme du parent, tête en dôme
-        centré sur `pivot` ; renvoie (pièce, repère de l'os, section au bout) pour une griffe éventuelle."""
-        ax = (pivot - head).normalized()
-        length = (pivot - head).length
-        dor = _ortho(ax, Vector((0, 0, 1)))
-        lat = ax.cross(dor)
-        pin = lat * self.side  # côté auriculaire (décalage cx de la table)
-        s = self.scale * BONE_GIRTH
-        st = ref["stations"]
-        _cx, _cz, _hw, hd0 = _interp(st, 0.0)
-        a0 = start_gap if start_gap is not None else parent_cap + JOINT_GAP + BASE_DOME * hd0 * s
-        rings, ts, secs = [], [], []
-        for i in range(BODY_RINGS):
-            u = i / (BODY_RINGS - 1)
-            t = 0.03 + 0.94 * u
-            cx, cz, hw, hd = _interp(st, t)
-            a = a0 + (length - a0) * u
-            c = head + ax * a + pin * (cx * s) + dor * (cz * s)
-            # face palmaire aplatie au milieu du fût, ronde aux bouts (surfaces articulaires)
-            flat = 1 - (1 - PALMAR_FLAT) * _smooth(0.1, 0.35, u) * _smooth(0.92, 0.7, u)
-            secs.append((c, hw * s, hd * s, flat, a))
-            rings.append(section(c, lat, dor, hw * s, hd * s, SEGS, flat))
-            ts.append(u)
-        return rings, ts, secs, (ax, dor, lat, length)
-
-    def _caps(self, rings, ts, secs, frame, base=True, head=True):
-        """Cette méthode permet d'ajouter les dômes des bouts d'un os long : cuvette basse à la base, tête articulaire
-        en demi-sphère centrée sur l'articulation de l'enfant ; renvoie le rayon du dôme de la tête."""
-        ax, dor, lat, length = frame
-        cap = 0.0
-        if head:
-            c, rl, rd, _flat, _a = secs[-1]
-            cap = rd
-            for phi in (math.radians(35), math.radians(65)):
-                rings.append(section(c + ax * (cap * math.sin(phi)), lat, dor, rl * math.cos(phi), rd * math.cos(phi),
-                                     SEGS))
-                ts.append(1.0)
-            end = c + ax * cap
-        else:
-            end = None
-        if base:
-            c, rl, rd, _flat, _a = secs[0]
-            depth = BASE_DOME * rd
-            rings.insert(0, section(c - ax * (depth * 0.7), lat, dor, rl * 0.72, rd * 0.72, SEGS))
-            ts.insert(0, 0.0)
-            start = c - ax * depth
-        else:
-            start = None
-        return cap, start, end
-
-    def _metacarpal(self, d):
-        """Cette méthode permet de mailler le métacarpien d'un doigt long (porté par l'os de la main), de sa base
-        sur le carpe à l'articulation de la phalange de base."""
-        m = MH_METACARPAL[d]
-        head = self.hand.j(f"metacarpal{m}.head")
-        pivot = self.hand.bones[f"{d}1"].head
-        ref = self.prof["long"][f"{d}0"]
-        rings, ts, secs, frame = self._long(f"{d}0", "Hand", head, pivot, ref, 0.0, start_gap=METACARPAL_GAP)
-        cap, start, end = self._caps(rings, ts, secs, frame)
-        self.head_cap[f"{d}0"] = cap
-        self.pieces.append(Piece(f"{d}0", "Hand", rings, ts, start=start, end=end))
-
-    def _phalanx(self, d, k):
-        """Cette méthode permet de mailler une phalange (ou le métacarpien du pouce, `Thumb1`) ; la phalange distale
-        finit en houppe arrondie, à la longueur que lui donne le rapport distale / moyenne de la référence."""
-        b = self.hand.bones[f"{d}{k}"]
-        ref = self.prof["long"][f"{d}{k}"]
-        if d == "Thumb" and k == 1:
-            parent_cap, gap = 0.0, METACARPAL_GAP
-        else:
-            parent_cap = self.head_cap[f"{d}{k - 1}" if k > 1 else f"{d}0"]
-            gap = None
-        tail = b.tail if k < 3 else self._distal_pivot(d, b, ref, parent_cap)
-        rings, ts, secs, frame = self._long(f"{d}{k}", f"{d}{k}", b.head, tail, ref, parent_cap, gap)
-        cap, start, end = self._caps(rings, ts, secs, frame)
-        self.head_cap[f"{d}{k}"] = cap
-        self.extent[f"{d}{k}"] = ((start - b.head).dot(b.axis), (end - b.head).dot(b.axis))
-        self.pieces.append(Piece(f"{d}{k}", f"{d}{k}", rings, ts, start=start, end=end))
-        if k == 3:
-            lo, hi = self.extent[f"{d}3"]
-            mid = self.extent[f"{d}2"]
-            ratio = self.prof["long"][f"{d}3"]["len"] / self.prof["long"][f"{d}2"]["len"]
-            self.tips[d] = {"length": round(hi - lo, 4), "middle": round(mid[1] - mid[0], 4),
-                            "ratio": round((hi - lo) / (mid[1] - mid[0]), 3), "ref_ratio": round(ratio, 3),
-                            "tuft": round(2 * max(s[1] for s in secs[len(secs) // 2:]), 4),
-                            "waist": round(2 * min(s[1] for s in secs), 4), "end": round(hi, 4)}
-
-    def _distal_pivot(self, d, b, ref, parent_cap):
-        """Cette méthode permet de placer le bout du fût de la phalange distale (centre du dôme de la houppe) lorsque
-        l'os, d'un bout à l'autre, doit garder le rapport distale / moyenne de la référence (#115, itération 4)."""
-        mid = self.extent[f"{d}2"]
-        want = (mid[1] - mid[0]) * ref["len"] / self.prof["long"][f"{d}2"]["len"]
-        start = parent_cap + JOINT_GAP  # fond de la cuvette de la base (_long, puis _caps)
-        cap = _interp(ref["stations"], 0.97)[3] * self.scale * BONE_GIRTH  # rayon du dôme du bout (_caps)
-        return b.head + b.axis * (start + want - cap)
-
-    # ------------------------------------------------------------ carpe et avant-bras
-    def _carpus(self):
-        """Cette méthode permet de mailler les huit os du carpe (ellipsoïdes de la référence passés par l'affine),
-        un peu bosselés (graine fixe)."""
-        for name in CARPALS:
-            c = self.prof["carpals"][name]
-            vecs = [self._lin([a * c["r"][i] * BONE_GIRTH * CARPAL_PAD for a in c["axes"][i]]) for i in range(3)]
-            a0 = vecs[0].normalized()
-            a1 = _ortho(a0, vecs[1])
-            a2 = a0.cross(a1)
-            radii = (vecs[0].length, vecs[1].length, abs(vecs[2].dot(a2)) or vecs[2].length)
-            centre = self._map(c["c"])
-            rnd = random.Random(f"{self.side}{name}")
-            rings, ts = [], []
-            for j in range(1, CARPAL_ROWS + 1):
-                ph = math.pi * j / (CARPAL_ROWS + 1)
-                ring = []
-                for i in range(CARPAL_SEGS):
-                    th = 2 * math.pi * i / CARPAL_SEGS
-                    k = 1 + CARPAL_LUMPS * (rnd.random() - 0.5) * 2
-                    ring.append(centre + (a0 * (radii[0] * math.cos(ph)) + a1 * (radii[1] * math.sin(ph) * math.cos(th))
-                                          + a2 * (radii[2] * math.sin(ph) * math.sin(th))) * k)
-                rings.append(ring)
-                ts.append(0.5)
-            # les anneaux vont du côté +a0 au côté -a0 : bouchons dans le même ordre
-            self.pieces.append(Piece(name, "Hand", rings, ts, start=centre + a0 * radii[0],
-                                     end=centre - a0 * radii[0]))
-
-    def _forearm(self):
-        """Cette méthode permet de mailler le radius et le cubitus le long de l'avant-bras : extrémités du poignet à
-        l'échelle de la paume (styloïdes comprises), diaphyses étirées vers le coude, coupées où la manche les cache."""
-        fore = self.hand.bones["Forearm"]
-        ax = fore.axis  # poignet -> coude
-        origin = self.wrist_centre
-        fa = self.prof["forearm"]
-        fax = Vector(fa["axis"])
-        z = Vector((0, 0, 1))
-        dor_ref = _ortho(fax, z)
-        pin_ref = dor_ref.cross(fax)
-        near = FOREARM_NEAR_MM * self.scale
-        lat_dir = _ortho(ax, self._lin(pin_ref))
-        dor_dir = ax.cross(lat_dir).normalized()
-        if dor_dir.dot(z) < 0:
-            dor_dir = -dor_dir
-        lat = dor_dir.cross(ax).normalized()
-        for name in ("Radius", "Ulna"):
-            st = fa[name]
-            ref_len = fa[name + "_len"]
-            stretch = (fore.length - near) / max((ref_len - FOREARM_NEAR_MM) * self.scale, 1e-6)
-
-            def along(dmm, stretch=stretch):
-                """Cette méthode permet de donner la distance au poignet (stud) d'une station de la référence (mm)."""
-                return dmm * self.scale if dmm <= FOREARM_NEAR_MM else near + (dmm - FOREARM_NEAR_MM) * self.scale * stretch
-
-            def unalong(dist, stretch=stretch):
-                """Cette méthode permet de retrouver la station de la référence (mm) à une distance au poignet."""
-                return dist / self.scale if dist <= near else FOREARM_NEAR_MM + (dist - near) / (self.scale * stretch)
-
-            dmm0, dmm1 = st[0][0], min(st[-1][0], unalong(self.forearm_end))
-            rings, ts = [], []
-            for i in range(FOREARM_RINGS):
-                dmm = dmm0 + (dmm1 - dmm0) * (i / (FOREARM_RINGS - 1)) ** 1.8  # plus serré au poignet (styloïdes)
-                k = 0
-                while k < len(st) - 2 and st[k + 1][0] < dmm:
-                    k += 1
-                a, b = st[k], st[k + 1]
-                u = min(1.0, max(0.0, (dmm - a[0]) / (b[0] - a[0])))
-                cx, cz, hw, hd = [x + (y - x) * u for x, y in zip(a[1:], b[1:])]
-                off = self._lin(pin_ref * cx + dor_ref * cz)
-                off -= ax * off.dot(ax)
-                rl = hw * self._lin(pin_ref).length * FOREARM_GIRTH
-                rd = hd * self._lin(dor_ref).length * FOREARM_GIRTH
-                c = origin + ax * along(dmm) + off
-                rings.append(section(c, lat, dor_dir, rl, rd, FOREARM_SEGS))
-                ts.append(i / (FOREARM_RINGS - 1))
-            first = sum(rings[0], Vector()) / FOREARM_SEGS
-            last = sum(rings[-1], Vector()) / FOREARM_SEGS
-            self.pieces.append(Piece(name, "Forearm", rings, ts, start=first - ax * 0.002, end=last + ax * 0.004))
-
-    # ------------------------------------------------------------ maillage réuni
-    def _weld(self):
-        """Cette méthode permet de réunir les pièces en un maillage (sommets, faces orientées vers l'extérieur, poids
-        à 100 % sur l'os du rig de chaque pièce, coordonnée le long de l'os par sommet)."""
+    def __init__(self, side, forearm_len, spectre=True, detailed=False, cut=None):
+        """Cette méthode permet de réunir les os de la main de ce côté (la gauche en miroir) lorsqu'on livre la main en
+        squelette nu ; `detailed` : la version pleine résolution (cuisson)."""
+        arm, full, low = build_arm(forearm_len, spectre, cut)
+        self.arm, self.side = arm, side
+        src = full if detailed else low
+        mirror = np.array([side, 1.0, 1.0])
         verts, faces, weights, bone_t, owner = [], [], [], [], []
         self.ranges = {}
-        for pc in self.pieces:
+        for name in ORDER:
+            pc = arm.pieces[name]
+            v, t = src[name]
             base = len(verts)
-            n = len(pc.rings[0])
-            pf = []
-            for ring, t in zip(pc.rings, pc.ts):
-                verts += ring
-                bone_t += [t] * n
-            rows = len(pc.rings)
-            for j in range(rows - 1):
-                for i in range(n):
-                    a, b = base + j * n + i, base + j * n + (i + 1) % n
-                    pf.append([a, b, b + n, a + n])
-            for end, j, t in ((pc.start, 0, pc.ts[0]), (pc.end, rows - 1, pc.ts[-1])):
-                c = end if end is not None else sum(pc.rings[j], Vector()) / n
-                ci = len(verts)
-                verts.append(c)
-                bone_t.append(t)
-                for i in range(n):
-                    a, b = base + j * n + i, base + j * n + (i + 1) % n
-                    pf.append([a, b, ci] if j else [b, a, ci])
-            # faces vers l'extérieur : volume signé positif
-            vol = sum(verts[f[0]].dot(verts[f[1]].cross(verts[f[2]])) for f in _tris(pf))
-            if vol < 0:
-                pf = [list(reversed(f)) for f in pf]
-            faces += pf
-            count = len(verts) - base
-            weights += [{pc.bone: 1.0}] * count
-            owner += [pc.name] * count
-            self.ranges[pc.name] = (base, len(verts))
+            bt = arm.bone_t(pc, v)
+            vm = v * mirror
+            verts += [Vector(tuple(p)) for p in vm]
+            tri = t + base
+            faces += [list(f) for f in (tri if side > 0 else tri[:, ::-1])]
+            weights += [{pc.bone: 1.0}] * len(v)
+            bone_t += [float(x) for x in bt]
+            owner += [name] * len(v)
+            self.ranges[name] = (base, len(verts))
         self.verts, self.faces, self.weights = verts, faces, weights
         self.bone_t, self.owner = bone_t, owner
+        self.tips = self._tips(full)
+        self.extent = {}
+        for d in DIGITS:
+            for k in (1, 2, 3):
+                pc = arm.pieces[f"{d}{k}"]
+                s = (src[f"{d}{k}"][0] - np.array(pc.head)) @ np.array(pc.axis)
+                self.extent[f"{d}{k}"] = (float(s.min()), float(s.max()))
+
+    def _tips(self, src):
+        """Cette méthode permet de mesurer chaque phalange distale : longueur d'un bout à l'autre, celle de la phalange
+        moyenne (proximale pour le pouce), rapport et rapport du scan, largeur de la houppe et du fût, bout le long de
+        l'os depuis l'articulation."""
+        out = {}
+        for d in DIGITS:
+            pc = self.arm.pieces[f"{d}3"]
+            mid = self.arm.pieces[f"{d}2"]
+            ax, head = np.array(pc.axis), np.array(pc.head)
+            v = src[f"{d}3"][0]
+            s = (v - head) @ ax
+            lo, hi = s.min(), s.max()
+            sm = (src[f"{d}2"][0] - np.array(mid.head)) @ np.array(mid.axis)
+            perp = (v - head) - np.outer(s, ax)
+            widths = []
+            for b in range(10):
+                sel = (s >= lo + (hi - lo) * b / 10) & (s <= lo + (hi - lo) * (b + 1) / 10)
+                if sel.any():
+                    c = perp[sel].mean(0)
+                    widths.append(2 * float(np.linalg.norm(perp[sel] - c, axis=1).max()))
+                else:
+                    widths.append(0.0)
+            info = dict(self.arm.tips[d])
+            info.update({"length": round(float(hi - lo), 4), "middle": round(float(sm.max() - sm.min()), 4),
+                         "tuft": round(max(widths[7:]), 4), "waist": round(min(widths[3:6]), 4),
+                         "end": round(float(hi), 4)})
+            info["ratio"] = round(info["length"] / info["middle"], 3)
+            out[d] = info
+        return out
 
     def tip_ids(self, d):
         """Cette méthode permet de lister les sommets de la houppe d'un doigt (dernier quart de sa phalange distale)
         lorsqu'on contrôle le bout du doigt sur le manche."""
         lo, hi = self.ranges[f"{d}3"]
         return [i for i in range(lo, hi) if self.bone_t[i] >= 0.75]
-
-
-def _tris(faces):
-    """Cette méthode permet de découper des faces en triangles (éventail) lorsqu'on calcule un volume signé."""
-    for f in faces:
-        for k in range(1, len(f) - 1):
-            yield (f[0], f[k], f[k + 1])
-
-
-def reference_mesh(skel, hand, folder):
-    """Cette méthode permet de poser les os de la référence BodyParts3D comme la main de la Mort (chaque os passé sur
-    l'os de la Mort qui lui correspond : longueur de la Mort, épaisseur à l'échelle, puis la pose de son os du rig)
-    lorsqu'on rend une planche de comparaison ; renvoie (sommets, faces). Jamais exporté (licence à partage à
-    l'identique)."""
-    import measure_bone_ref as mref
-
-
-    parts = mref.load_parts(folder)
-    wrist, rot, _palm, _ends = mref.frame(parts)
-    prof = skel.prof
-    s_r = skel.scale * BONE_GIRTH
-    z = np.array([0.0, 0.0, 1.0])
-    verts, faces, owner = [], [], []
-
-    def emit(tris, fn, bone):
-        """Cette méthode permet d'ajouter les triangles d'un os, passés par `fn` puis posés par l'os du rig `bone`."""
-        base = len(verts)
-        flat = tris.reshape(-1, 3)
-        for v in flat:
-            verts.append(tuple(hand.world_point(fn(v), {bone: 1.0})))
-            owner.append(bone)
-        faces.extend([[base + 3 * i, base + 3 * i + 1, base + 3 * i + 2] for i in range(len(tris))])
-
-    for name, tris in parts.items():
-        tris = mref.to_canon(wrist, rot, tris.reshape(-1, 3)).reshape(-1, 3, 3)
-        if name in prof["long"]:
-            ref = prof["long"][name]
-            b0, h0 = np.array(ref["base"]), np.array(ref["head"])
-            ax0 = (h0 - b0) / np.linalg.norm(h0 - b0)
-            dor0 = z - ax0 * z.dot(ax0)
-            dor0 /= np.linalg.norm(dor0)
-            pin0 = np.cross(ax0, dor0)
-            d, k = name[:-1], int(name[-1])
-            if k == 0:
-                m = MH_METACARPAL[d]
-                head, tail = hand.j(f"metacarpal{m}.head"), hand.j(f"metacarpal{m}.tail")
-                bone, length = "Hand", (tail - head).length
-            else:
-                b = hand.bones[name]
-                head, tail, bone = b.head, b.tail, name
-                # phalange distale : la longueur de celle de la Mort (rapport distale / moyenne de la référence)
-                length = skel.tips[d]["length"] if k == 3 else b.length
-            ax = (tail - head).normalized()
-            dor = _ortho(ax, Vector((0, 0, 1)))
-            pin = ax.cross(dor) * skel.side
-            k_ax = length / ref["len"]
-
-            def fn(v, b0=b0, ax0=ax0, dor0=dor0, pin0=pin0, head=head, ax=ax, dor=dor, pin=pin, k_ax=k_ax):
-                """Cette méthode permet de passer un point d'un os long de la référence sur l'os de la Mort."""
-                q = v - b0
-                return head + pin * (q.dot(pin0) * s_r) + ax * (q.dot(ax0) * k_ax) + dor * (q.dot(dor0) * s_r)
-
-            emit(tris, fn, bone)
-        elif name in prof["carpals"]:
-            c = np.array(prof["carpals"][name]["c"])
-            mc = skel._map(c)
-
-            def fn(v, c=c, mc=mc):
-                """Cette méthode permet de passer un point d'un os du carpe sur la main de la Mort."""
-                return mc + (skel._map(v) - mc) * BONE_GIRTH
-
-            emit(tris, fn, "Hand")
-        else:
-            fore = hand.bones["Forearm"]
-            fax = np.array(prof["forearm"]["axis"])
-            near = FOREARM_NEAR_MM * skel.scale
-            ref_len = prof["forearm"][name + "_len"]
-            stretch = (fore.length - near) / max((ref_len - FOREARM_NEAR_MM) * skel.scale, 1e-6)
-
-            def fn(v, fax=fax, stretch=stretch, near=near, fore=fore):
-                """Cette méthode permet de passer un point du radius ou du cubitus sur l'avant-bras de la Mort."""
-                dmm = float(v.dot(fax))
-                dd = dmm * skel.scale if dmm <= FOREARM_NEAR_MM else near + (dmm - FOREARM_NEAR_MM) * skel.scale * stretch
-                off = skel._lin(v - fax * dmm) * FOREARM_GIRTH
-                off -= fore.axis * off.dot(fore.axis)
-                return skel.wrist_centre + fore.axis * dd + off
-
-            emit(tris, fn, "Forearm")
-    return verts, faces, owner

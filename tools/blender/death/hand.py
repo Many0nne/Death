@@ -1,72 +1,45 @@
-"""Avant-bras et mains de la Mort (#109, #115) : os du rig tirés d'une vraie main modélisée (articulations du maillage
-de base hm08 de MakeHuman, CC0, extrait par tools/blender/fetch_makehuman.py dans assets/meshes/makehuman/hm08_arm_r.obj),
-puis, depuis #115 (itération 3), un squelette nu maillé sur ces os (death/skeleton.py).
+"""Avant-bras et mains de la Mort (#109, #115) : depuis #115 (itération 5), les vrais os scannés BodyParts3D articulés
+par #119 (death/skeleton.py), allongés en spectre, livrés à nu dans la pièce `Hands`.
 
 Étapes, toutes par script (rejouables) :
-1. repère canonique de la main (origine au poignet, Y vers la jointure du majeur, Z côté dos, X côté auriculaire pour
-   la droite), mise à l'échelle (paume de PALM_LEN stud) ; la main gauche est le miroir de la droite ;
-2. proportions de spectre : avant-bras allongé (FOREARM), doigts très allongés (STRETCH) ;
-3. os à nu (death/skeleton.py) : métacarpiens, phalanges (la distale finie en houppe), carpe, radius et cubitus,
-   chacun pondéré à 100 % sur l'os du rig qui le porte ;
-4. pose par os : la droite serre le manche (doigts enroulés par un solveur de contact, pouce refermé par-dessus
-   l'index), la gauche détendue, doigts mi-pliés.
+1. os du rig tirés des repères articulaires du scan (centre de la tête du capitatum au poignet, centres des têtes aux
+   jointures, selle trapézo-métacarpienne), dans le repère canonique de la main (origine au poignet, Y vers la jointure
+   du majeur, Z côté dos, X côté auriculaire pour la droite) ; la main gauche est le miroir de la droite ;
+2. proportions de spectre : avant-bras allongé (FOREARM), phalanges allongées aux longueurs de l'itération 4
+   (death/skeleton.py) ;
+3. os à nu : chaque os du scan pondéré à 100 % sur l'os du rig qui le porte (carpe et métacarpiens des doigts longs
+   sur l'os de la main, radius et cubitus sur l'avant-bras) ;
+4. pose par os : la droite serre le manche (doigts enroulés par un solveur de contact, pouce refermé par-dessus les
+   doigts), la gauche détendue, doigts mi-pliés.
 
 Unités : stud. Les os gardent les noms du rig (`R_Forearm`, `R_Hand`, `R_Index1`... `R_Thumb3`), têtes aux vraies
 articulations de la forme posée.
 """
 
 import math
-import os
 
 from mathutils import Matrix, Vector
 
 from . import skeleton
 
-ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
-BASE = os.path.join(ROOT, "assets", "meshes", "makehuman", "hm08_arm_r.obj")
-
 FINGERS = ("Index", "Middle", "Ring", "Pinky")
 DIGITS = ("Thumb",) + FINGERS
-# doigt MakeHuman (finger<n>-<k>) -> nom du rig
-MH_DIGIT = {"Thumb": 1, "Index": 2, "Middle": 3, "Ring": 4, "Pinky": 5}
-# métacarpien MakeHuman de chaque doigt long (le pouce a le sien : Thumb1)
-MH_METACARPAL = {"Index": 1, "Middle": 2, "Ring": 3, "Pinky": 4}
 
-# poignet -> jointure du majeur (studs) : une paume d'humain de 7,2 studs (environ 4 studs par mètre), un peu longue
-PALM_LEN = 0.4
-# paume et doigts un peu resserrés en largeur (main maigre)
-PALM_NARROW = 0.9
-# allongement de chaque phalange (base, milieu, bout) : doigts de spectre nettement plus longs que la paume
-STRETCH = {"Thumb": (1.2, 1.45, 1.6), "Index": (1.7, 1.85, 1.95), "Middle": (1.7, 1.85, 1.95),
-           "Ring": (1.7, 1.85, 1.95), "Pinky": (1.8, 1.95, 2.0)}
-def load_base(path=BASE):
-    """Cette méthode permet de lire l'extrait MakeHuman (sommets, faces, articulations) dans ses unités d'origine."""
-    verts, faces, joints = [], [], {}
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            if line.startswith("# joint "):
-                _h, _j, name, x, y, z = line.split()
-                joints[name] = Vector((float(x), float(y), float(z)))
-            elif line.startswith("v "):
-                verts.append(Vector(tuple(float(x) for x in line.split()[1:4])))
-            elif line.startswith("f "):
-                faces.append([int(t) - 1 for t in line.split()[1:]])
-    if len(verts) < 1000 or "wrist.head" not in joints:
-        raise RuntimeError(f"base des mains illisible ({path}) : lancer python -I tools/blender/fetch_makehuman.py "
-                           "(ou git lfs pull)")
-    return verts, faces, joints
+# poignet -> jointure du majeur (stud) dans la pose de prise : longueur de la paume vue par le placement sur le manche
+# (#115, itération 5 : poignet au centre de la tête du capitatum du scan, plus près des jointures que l'ancien poignet
+# MakeHuman ; la main garde la taille de l'itération 4)
+PALM_LEN = 0.31
 
 
 class Bone:
-    """Os de la main canonique : tête, queue, parent, segments du squelette MakeHuman qu'il porte (poids)."""
+    """Os de la main canonique : tête, queue, parent."""
 
-    def __init__(self, name, head, tail, parent, segs):
+    def __init__(self, name, head, tail, parent):
         """Cette méthode permet de créer un os lorsqu'on décrit la main canonique."""
         self.name = name
         self.head = head
         self.tail = tail
         self.parent = parent
-        self.segs = segs
 
     @property
     def length(self):
@@ -96,86 +69,43 @@ def point_segment(p, a, b):
 
 
 class Hand:
-    """Avant-bras et main d'un côté (+1 droite, -1 gauche) : maillage canonique, os, poids, puis forme posée."""
+    """Avant-bras et main d'un côté (+1 droite, -1 gauche) : os du rig, maillage des os du scan, poids, puis forme
+    posée ; `spectre` False : le scan seulement mis à l'échelle (référence des planches)."""
 
-    def __init__(self, side):
-        """Cette méthode permet de charger la base, de la passer dans le repère canonique et de la mettre à l'échelle
-        lorsqu'on construit une main (la gauche est le miroir de la droite)."""
+    def __init__(self, side, spectre=True):
+        """Cette méthode permet de préparer une main de ce côté (la gauche est le miroir de la droite) ; ses os et son
+        maillage viennent de reshape."""
         self.side = side
-        verts, faces, joints = load_base()
-        o = joints["wrist.head"]
-        y = (joints["metacarpal2.tail"] - o).normalized()
-        lat = joints["metacarpal1.tail"] - joints["metacarpal4.tail"]  # auriculaire -> index
-        lat = (lat - y * lat.dot(y)).normalized()
-        z = y.cross(lat).normalized()  # dos de la main droite
-        x = y.cross(z)  # côté auriculaire (repère direct)
-        rot = Matrix((x, y, z))  # lignes : monde MakeHuman -> canonique
-        scale = PALM_LEN / (joints["metacarpal2.tail"] - o).length
-
-        def canon(p):
-            """Cette méthode permet de passer un point MakeHuman dans le repère canonique de la main de ce côté."""
-            c = rot @ (p - o) * scale
-            c.x *= PALM_NARROW * side
-            return c
-
-        self.verts = [canon(p) for p in verts]
-        # miroir : l'ordre des sommets des faces s'inverse pour garder les normales vers l'extérieur
-        self.faces = faces if side > 0 else [list(reversed(f)) for f in faces]
-        self.joints = {k: canon(p) for k, p in joints.items()}
-        self.bones = self._bones()
+        self.spectre = spectre
+        self.bones = {}
         self.pose_q = {}
         self.pose_h = {}
 
-    def j(self, name):
-        """Cette méthode permet de donner une articulation canonique (tête ou queue d'un os MakeHuman)."""
-        return self.joints[name]
+    def _mirror(self, v):
+        """Cette méthode permet de passer un point canonique de la main droite du côté de cette main."""
+        return Vector((v.x * self.side, v.y, v.z))
 
-    def _bones(self):
-        """Cette méthode permet de décrire les os de la main canonique (noms du rig sans préfixe)."""
-        j = self.j
-        bones = {
-            "Forearm": Bone("Forearm", j("wrist.head"), j("lowerarm01.head"), None,
-                            [(j("lowerarm01.head"), j("lowerarm02.head")), (j("lowerarm02.head"), j("wrist.head"))]),
-            "Hand": Bone("Hand", j("wrist.head"), j("metacarpal2.tail"), "Forearm",
-                         [(j("wrist.head"), j("wrist.tail"))]
-                         + [(j(f"metacarpal{k}.head"), j(f"metacarpal{k}.tail")) for k in range(1, 5)]),
-        }
-        for d in DIGITS:
-            n = MH_DIGIT[d]
-            for k in (1, 2, 3):
-                h, t = j(f"finger{n}-{k}.head"), j(f"finger{n}-{k}.tail")
-                bones[f"{d}{k}"] = Bone(f"{d}{k}", h, t, "Hand" if k == 1 else f"{d}{k - 1}", [(h, t)])
-        return bones
-
-    # ------------------------------------------------------------ proportions et os
-    def reshape(self, forearm_len):
-        """Cette méthode permet d'allonger l'avant-bras (jusqu'à `forearm_len`) et les doigts (têtes des os déplacées,
-        queues allongées), puis de construire le squelette nu de la main (death/skeleton.py) : il devient le maillage
-        de la main (sommets, faces, poids)."""
-        bones = self.bones
-        fore = bones["Forearm"]
-        s_fore = forearm_len / fore.length
-        # longueur d'avant-bras gardée : celle de l'extrait MakeHuman allongé (le reste est dans la manche du modèle)
-        forearm_end = max((p - fore.head).dot(fore.axis) for p in self.verts) * s_fore
-        new_head = {}
+    def reshape(self, forearm_len, cut=None):
+        """Cette méthode permet de construire les os du rig sur les repères articulaires du scan (avant-bras de
+        `forearm_len`, phalanges allongées en spectre) et le squelette nu de la main (death/skeleton.py) : il devient
+        le maillage de la main (sommets, faces, poids)."""
+        self.forearm_len, self.forearm_cut = forearm_len, cut
+        self.skeleton = skeleton.Skeleton(self.side, forearm_len, self.spectre, cut=cut)
+        arm = self.skeleton.arm
+        j = {k: self._mirror(v) for k, v in arm.joints.items()}
+        fore = self._mirror(arm.forearm_axis)
+        bones = {"Forearm": Bone("Forearm", j["wrist"], j["wrist"] + fore * forearm_len, None),
+                 "Hand": Bone("Hand", j["wrist"], j["Middle1"], "Forearm")}
         for d in DIGITS:
             for k in (1, 2, 3):
-                b = bones[f"{d}{k}"]
-                if k == 1:
-                    new_head[b.name] = b.head.copy()
-                else:
-                    parent = bones[b.parent]
-                    new_head[b.name] = new_head[b.parent] + (b.head - parent.head) * STRETCH[d][k - 2]
-        for name, b in bones.items():
-            if name == "Forearm":
-                b.tail = b.head + (b.tail - b.head) * s_fore
-                b.segs = [(b.tail, b.head)]
-            elif name != "Hand":
-                d, k = name[:-1], int(name[-1])
-                b.tail = new_head[name] + (b.tail - b.head) * STRETCH[d][k - 1]
-                b.head = new_head[name]
-                b.segs = [(b.head, b.tail)]
-        self.skeleton = skeleton.Skeleton(self, forearm_end)
+                head = j[f"{d}{k}"]
+                if k < 3:
+                    tail = j[f"{d}{k + 1}"]
+                else:  # phalange distale : queue au bout du doigt (bout de la houppe le long de son axe)
+                    tail = head + self._mirror(arm.pieces[f"{d}3"].axis) * self.skeleton.tips[d]["end"]
+                bones[f"{d}{k}"] = Bone(f"{d}{k}", head, tail, "Hand" if k == 1 else f"{d}{k - 1}")
+        self.bones = bones
+        self.thumb_axes = {k: self._mirror(v) for k, v in arm.thumb_axes.items()}
         self.verts = list(self.skeleton.verts)
         self.faces = self.skeleton.faces
         self.weights = self.skeleton.weights
@@ -255,7 +185,7 @@ GRIP_TARGET = 0.0015
 GRIP_ROLL = 0.0
 # jour entre la paume et le cuir, près des jointures (stud) : collée, la base des doigts ne plie que de 10° avant
 # d'appuyer (mesuré) ; un peu écartée, elle plie franchement et les coussinets prennent le manche
-GRIP_PALM_GAP = 0.035
+GRIP_PALM_GAP = 0.025
 # pente de la paume le long du manche (composante de la direction poignet -> jointures, < 0 : vers le pommeau) : elle
 # suit un peu l'avant-bras, qui descend vers la prise (poignet moins cassé)
 GRIP_RISE = -0.2
@@ -308,6 +238,8 @@ def grip_frame(grip, wrist, alpha):
     (radians) depuis la direction poignet -> axe ; le dos de la main regarde hors du manche."""
     inward = -grip.radial(wrist)
     tangent = grip.ax.cross(inward)
+    # des deux sens, celui dont le dos regarde le plus hors du manche (#115, itération 5 : à alpha = 0, les deux sens
+    # donnent la même main et le test strict ne tenait qu'aux arrondis)
     best = None
     for sgn in (1.0, -1.0):
         yp = inward * math.cos(alpha) + tangent * math.sin(alpha) * sgn
@@ -315,10 +247,11 @@ def grip_frame(grip, wrist, alpha):
         x = -grip.ax
         x = (x - y * x.dot(y)).normalized()
         knuckle = wrist + y * PALM_LEN
-        if grip.radial(knuckle).dot(x.cross(y)) > 0:
+        score = grip.radial(knuckle).dot(x.cross(y))
+        if best is None or score > best[0]:
             x = rotation(y, math.radians(GRIP_ROLL)) @ x  # roulis : le côté de l'auriculaire s'écarte du manche
-            best = Matrix((x, y, x.cross(y))).transposed()
-    return best
+            best = (score, Matrix((x, y, x.cross(y))).transposed())
+    return best[1]
 
 
 def place_on_grip(hand, grip, wrist, forearm_dir):
@@ -361,10 +294,12 @@ GRIP_TIP_REST = 0.03
 GRIP_TIP_WEIGHT_OUT = 1.0
 # enfoncement d'une phalange dans le cuir au-delà duquel la flexion est pénalisée (stud, négatif) et poids par stud
 GRIP_SINK_SOFT = -0.004
-GRIP_SINK_COST = 8.0
+GRIP_SINK_COST = 40.0
 # poids du contact du bout du doigt face à celui de la base et du milieu (il se pose, il n'appuie pas ; #115,
 # itération 4 : 0,1, sinon le contact de la houppe passait devant celui du milieu du majeur)
 GRIP_TIP_WEIGHT = 0.1
+# part du fût (coordonnée le long de l'os) où se mesure le coussinet d'une phalange
+GRIP_PAD_SPAN = (0.25, 0.75)
 # jeu toléré sur le coussinet de la base et du milieu avant une pénalité forte (stud)
 GRIP_PAD_SLACK = 0.0005
 # poids par stud de ce jeu (#115, itération 3 : 2 avant ; le bout du doigt tiré vers le cuir décollait la phalange de
@@ -398,14 +333,22 @@ THUMB_STARTS = 6
 THUMB_CMC_MAX = 55.0
 # extension maximale des phalanges du pouce vers le dos (degrés, négatif)
 THUMB_HYPEREXT = -10.0
+# flexion maximale de la phalange distale du pouce (degrés, plage des curseurs de la page de référence #119, autour de
+# l'axe mesuré sur le scan)
+THUMB_IP_MAX = 80.0
 
 
 def flex_axis(hand, name):
     """Cette méthode permet de donner l'axe de flexion d'une phalange posée (son axe latéral, orienté pour qu'un angle
-    positif plie le doigt vers la paume)."""
+    positif plie le doigt vers la paume) ; pour les phalanges du pouce, l'axe mesuré sur le scan (#115, itération 5),
+    orienté pour qu'un angle positif plie le pouce vers l'auriculaire."""
     q = hand.pose_q[name]
     b = hand.bones[name]
     fd = q @ b.axis
+    if name in getattr(hand, "thumb_axes", {}):
+        ax = (q @ hand.thumb_axes[name]).normalized()
+        ulnar = q @ Vector((hand.side, 0.0, 0.0))
+        return ax if (rotation(ax, 0.3) @ fd).dot(ulnar) > fd.dot(ulnar) else -ax
     zw = q @ Vector((0, 0, 1))
     # perpendiculaire à la phalange, dans le plan de la main (un doigt écarté plie dans son propre plan)
     xw = fd.cross(zw).normalized()
@@ -457,6 +400,10 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None):
 
     base = rotation(zw, bisect(slope, -1.2, 1.2)) if slope(-1.2) * slope(1.2) < 0 else Matrix.Identity(3)
     ids = [hand.owned({n}) for n in names]
+    bt = hand.skeleton.bone_t
+    # coussinet : le fût de la phalange (#115, itération 5 : os scannés, la base et la tête débordent du fût côté paume ;
+    # le contrôle checks.grip_contact mesure le fût)
+    pads = [[i for i in ids_k if GRIP_PAD_SPAN[0] <= bt[i] <= GRIP_PAD_SPAN[1]] for ids_k in ids]
     tuft = hand.skeleton.tip_ids(d)
     wrap_max = GRIP_WRAP_BY_FINGER.get(d, GRIP_WRAP_MAX)
 
@@ -479,7 +426,8 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None):
         enroulement au-delà de la limite du doigt pénalisés."""
         mcp, pip, dip = a
         apply(mcp, pip, dip)
-        g1, g2, g3 = (min_gap(hand, grip, i) for i in ids)
+        g1, g2, g3 = (min_gap(hand, grip, i) for i in pads)
+        s1, s2, s3 = (min_gap(hand, grip, i) for i in ids)
         pts = [hand.joint_world(names[0]), hand.joint_world(names[1]), hand.joint_world(names[2]),
                hand.joint_world(names[2], "tail")]
         c = abs(g1 - GRIP_TARGET) + abs(g2 - GRIP_TARGET) + GRIP_TIP_WEIGHT * abs(g3 - GRIP_TARGET)
@@ -488,7 +436,7 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None):
         c += 3 * max(0.0, -g3 - 0.002)
         c += GRIP_TIP_WEIGHT_OUT * max(0.0, min_gap(hand, grip, tuft) - GRIP_TIP_REST)
         # os à nu (#115, itération 3) : rien ne cède, une phalange qui entre dans le cuir se lit tout de suite
-        c += GRIP_SINK_COST * sum(max(0.0, GRIP_SINK_SOFT - g) for g in (g1, g2, g3))
+        c += GRIP_SINK_COST * sum(max(0.0, GRIP_SINK_SOFT - g) for g in (s1, s2, s3))
         c += GRIP_ANGLE_COST * (outside(mcp, *bounds[0]) + outside(pip, *bounds[1]) + outside(dip, *GRIP_DIP_RANGE))
         c += GRIP_DIP_HARD * max(0.0, dip - GRIP_DIP_RANGE[1])
         # jointures du milieu et du bout jamais renversées vers le dos (#115, itération 3 : sans peau, le solveur
@@ -522,7 +470,7 @@ def curl_finger(hand, grip, wrist, rot, forearm_dir, local, d, bounds=None):
             best = (c, a)
     a = best[1]
     apply(*a)
-    g1, g2 = (min_gap(hand, grip, i) for i in ids[:2])
+    g1, g2 = (min_gap(hand, grip, i) for i in pads[:2])
     ok = all(-GRIP_SINK_OK <= g - GRIP_TARGET <= GRIP_CONTACT_TOL for g in (g1, g2))
     GRIP_REPORT.setdefault("tips", {})[d] = {"gaps": [round(g1, 4), round(g2, 4), round(min_gap(hand, grip, ids[2]), 4)],
                                               "tuft_gap": round(min_gap(hand, grip, tuft), 4)}
@@ -635,6 +583,7 @@ def rest_thumb(hand, grip, wrist, rot, forearm_dir, local):
             local["Thumb1"].to_quaternion()).angle)
         # phalanges du pouce jamais renversées vers le dos (la peau s'y replie : faces retournées, constaté à -57°)
         c += 0.002 * (max(0.0, THUMB_HYPEREXT - p[3]) + max(0.0, THUMB_HYPEREXT - p[4]))
+        c += 0.01 * max(0.0, p[4] - THUMB_IP_MAX)
         return c + 0.002 * max(0.0, cmc - THUMB_CMC_MAX)
 
     # grille large, puis descente de coordonnées depuis les meilleurs départs : la cible est derrière le crochet des
@@ -691,6 +640,8 @@ def grip_pose(hand, grip, wrist, forearm_dir):
         pts = [hand.joint_world(f"{d}1"), hand.joint_world(f"{d}2"), hand.joint_world(f"{d}3"),
                hand.joint_world(f"{d}3", "tail")]
         GRIP_REPORT[d]["wrap"] = round(wrap_angle(grip, pts), 1)
+    # écart de chaque jointure (centre de la tête du métacarpien) au cuir : l'arche transverse de la paume
+    GRIP_REPORT["knuckles"] = {d: round(grip.gap(hand.joint_world(f"{d}1")), 4) for d in FINGERS}
     return rot, local
 
 

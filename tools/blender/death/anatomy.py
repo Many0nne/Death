@@ -2,10 +2,9 @@
 faux, la gauche détendue, doigts mi-pliés), torse aux côtes saillantes.
 
 Les mains et la faux sont ce que voit le plus le joueur Mort (première personne, #74) : elles ont le plus de détail.
-Depuis #115 (itération 3), les avant-bras et les mains sont des os à nu (death/skeleton.py, sur les articulations
-d'une vraie main MakeHuman CC0, death/hand.py) : carpe en petits os distincts, métacarpiens, phalanges de spectre très
-longues, phalange distale anatomique (houppe arrondie, itération 4 : plus de griffe), radius et cubitus avec leurs
-styloïdes ; ivoire vieilli.
+Depuis #115 (itération 3), les avant-bras et les mains sont des os à nu ; depuis l'itération 5, ce sont les vrais os
+scannés BodyParts3D (CC BY-SA 2.1 JP, CREDITS.md) articulés par #119 (death/skeleton.py, death/hand.py) : carpe,
+métacarpiens, phalanges allongées en spectre, houppe au bout des doigts, radius et cubitus ; ivoire vieilli.
 """
 
 import math
@@ -39,6 +38,9 @@ FLIPPED = {}
 JOINT_GAPS = {}
 # triangles par main
 HAND_TRIS = {}
+# mains construites, par côté : (main, poignet, rotation de la main, direction de l'avant-bras), pour la version
+# détaillée de la cuisson (os pleine résolution dans la pose de cuisson)
+BUILT = {}
 # main gauche : la main se casse un peu au poignet, vers l'avant et le bas, et tourne côté pouce vers le haut (degrés)
 LEFT_BEND = Vector((0.0, 0.25, -0.12))
 LEFT_ROLL = 25
@@ -68,6 +70,15 @@ def left_rotation(wr, el):
             best = (x.z, zr)
     z = best[1]
     return Matrix((y.cross(z), y, z)).transposed()
+
+
+def reference_hand(side, wr, rot, forearm_dir, local, forearm_len, cut=None):
+    """Cette méthode permet de poser le scan seulement mis à l'échelle (sans allongement de spectre) comme la main de
+    la Mort (mêmes rotations des os) lorsqu'on rend une planche de comparaison ; renvoie (sommets, faces, os)."""
+    ref = handlib.Hand(side, spectre=False)
+    ref.reshape(forearm_len, cut)
+    ref.fk(wr, rot, forearm_dir, local)
+    return ref.posed(), ref.faces, [next(iter(w)) for w in ref.weights]
 
 
 def debug_bones(h, name, geometry, rgb):
@@ -197,6 +208,43 @@ def joint_gaps(h, posed):
     return out
 
 
+# poses successives de la main pour placer son poignet (point fixe : la rotation de la main dépend du poignet), et
+# écart restant entre le poignet posé et sa place visée, par côté (stud, écrit dans les mesures)
+WRIST_PASSES = 3
+WRIST_REPORT = {}
+
+
+def pose_hand(side, el, wr0):
+    """Cette méthode permet de construire et poser la main d'un côté (la droite serre le manche, la gauche détendue)
+    lorsque son poignet est le vrai centre de rotation du scan (#115, itération 5) : le poignet de la posture `wr0`
+    était celui de l'itération 4, le poignet du scan est à `skeleton.wrist_shift()` de lui dans le repère de la main ;
+    poser, déplacer le poignet d'autant dans la rotation trouvée, reposer (WRIST_PASSES fois) ; renvoie (main,
+    poignet, rotation de la main, rotations des doigts)."""
+    shift = skeleton.wrist_shift()
+    shift.x *= side
+    # coupe de l'avant-bras près du même point du monde qu'à l'itération 4 (dans la manche)
+    cut_point = wr0 + (el - wr0).normalized() * skeleton.FOREARM_KEEP
+    wr = wr0
+    for k in range(WRIST_PASSES + 1):
+        if k and side > 0:
+            wr = wr0 + rot @ shift
+        elif side < 0:
+            # main gauche (détendue, rien à serrer) : le poignet avance le long de l'avant-bras, qui reste où il était
+            # (le long de la main, cassée de 15° au poignet, il relevait l'avant-bras gauche de 0,01 à 0,02 stud et son
+            # dessus entrait dans le champ du viewmodel pendant la traction, mesuré)
+            wr = wr0 + (wr0 - el).normalized() * shift.y
+        h = handlib.Hand(side)
+        h.reshape((wr - el).length, (cut_point - wr).dot((el - wr).normalized()))
+        if side > 0:
+            rot, local = handlib.grip_pose(h, grip(), wr, el - wr)
+        else:
+            rot = left_rotation(wr, el)
+            local = handlib.relaxed_pose(h, wr, rot, el - wr)
+    WRIST_REPORT[_side_prefix(side)[:-1]] = round((wr0 + rot @ shift - wr).length, 4)  # gauche : écart voulu
+    h.fk(wr, rot, el - wr, local)
+    return h, wr, rot, local
+
+
 def build_hands():
     """Cette méthode permet de construire les deux avant-bras et leurs mains, os à nu (phalanges distales comprises),
     dans la pièce `Hands` (skinnée sur les os du corps, chaque os à 100 % sur l'os du rig qui le porte) ; renvoie
@@ -211,19 +259,11 @@ def build_hands():
     ivory = material("Bone", BONE_RGB, 0.0, 0.6)
     for side in (1, -1):
         p = _side_prefix(side)
-        h = handlib.Hand(side)
-        h.reshape(posture.FOREARM)
-        sh, el, wr = posture.arm_chain(side)
-        if side > 0:
-            rot, local = handlib.grip_pose(h, grip(), wr, el - wr)
-        else:
-            rot = left_rotation(wr, el)
-            local = handlib.relaxed_pose(h, wr, rot, el - wr)
-        h.fk(wr, rot, el - wr, local)
+        sh, el, wr0 = posture.arm_chain(side)
+        h, wr, rot, local = pose_hand(side, el, wr0)
         if os.environ.get("DTH_HAND_REF"):  # planches : la référence anatomique posée comme la main
             sfx = "R" if side > 0 else "L"
-            debug_bones(h, f"DebugRef{sfx}", skeleton.reference_mesh(h.skeleton, h, os.environ["DTH_HAND_REF"]),
-                        (0.86, 0.82, 0.7))
+            debug_bones(h, f"DebugRef{sfx}", reference_hand(side, wr, rot, el - wr, local, h.forearm_len, h.forearm_cut), (0.86, 0.82, 0.7))
         verts = h.posed()
         ob, verts = hand_mesh(h, f"Hands{'R' if side > 0 else 'L'}", p, verts)
         FLIPPED[p + "pose"] = h.flipped_faces(verts)
@@ -257,9 +297,40 @@ def build_hands():
         h.fk(wr, rot, el - wr, {})
         set_bake_co(ob, h.posed())
         h.fk(wr, rot, el - wr, local)
+        BUILT[side] = (h, wr, rot, el - wr)
     hands = organic.merge_objects("Hands", parts)
     mesh.atlas_uv(hands)
     return hands, bones
+
+
+def detailed_hands():
+    """Cette méthode permet de construire la version détaillée de la pièce `Hands` pour la cuisson (#115, itération
+    5) : les os du scan en pleine résolution (allongés comme la version jouable), dans la pose de cuisson (main
+    ouverte), avec leur coordonnée le long de l'os ; None si les mains n'ont pas été construites."""
+    import bpy
+
+    if not BUILT:
+        return None
+    verts, faces, bone_t = [], [], []
+    for side in (1, -1):
+        h, wr, rot, fdir = BUILT[side]
+        sk = skeleton.Skeleton(side, h.forearm_len, h.spectre, detailed=True, cut=h.forearm_cut)
+        h.fk(wr, rot, fdir, {})
+        base = len(verts)
+        verts += [h.world_point(p, w) for p, w in zip(sk.verts, sk.weights)]
+        faces += [[i + base for i in f] for f in sk.faces]
+        bone_t += sk.bone_t
+    me = bpy.data.meshes.new("Hands_hi")
+    me.from_pydata(verts, [], faces)
+    me.update()
+    for p in me.polygons:
+        p.use_smooth = True
+    hi = mesh.link(bpy.data.objects.new("Hands_hi", me))
+    set_point_attr(hi, "bone_t", bone_t)
+    low = next((o for o in bpy.data.objects if o.type == "MESH" and o.data.name == "Hands"), None)
+    if low is not None:
+        hi.matrix_world = low.matrix_world.copy()
+    return hi
 
 
 # ---------------------------------------------------------------- torse

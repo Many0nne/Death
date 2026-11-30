@@ -13,8 +13,10 @@ from . import anatomy, hand, posture, scythe
 # longs appuient (#109, itération 2 : angles nets aux jointures, le bout du doigt dépasse en crochet sans toucher)
 GRIP_TOLERANCE = 0.005
 # exceptions mesurées (stud) : l'auriculaire, court et bas dans la paume, appuie par le milieu, sa base reste au-dessus
-# du cuir quand il fait le tour du manche
-GRIP_TOLERANCE_BY_BONE = {"R_Pinky1": 0.03}
+# du cuir quand il fait le tour du manche ; l'annulaire (#115, itération 5 : os scannés) suit l'arche transverse des
+# métacarpiens, sa jointure reste plus loin du cuir que celles de l'index et du majeur (hand.GRIP_REPORT["knuckles"]) :
+# sa base touche à 0,0115 stud près sans dépasser 220° d'enroulement
+GRIP_TOLERANCE_BY_BONE = {"R_Pinky1": 0.03, "R_Ring1": 0.015}
 # profondeur sous le cuir où commence la recherche de la peau d'un doigt (un doigt peut l'enfoncer jusque-là)
 GRIP_SINK_SEARCH = 0.03
 # enfoncement maximal toléré d'une phalange dans le cuir (stud), contact exigé ou non
@@ -175,6 +177,7 @@ def run():
     errors += tip_errors(anatomy.TIP_REPORT)
     report["hands_joint_gaps"] = dict(anatomy.JOINT_GAPS)
     report["hands_tris"] = dict(anatomy.HAND_TRIS)
+    report["hands_wrist_residual"] = dict(anatomy.WRIST_REPORT)
     for side, gaps in anatomy.JOINT_GAPS.items():
         sunk = {j: g for j, g in gaps.items() if g < -JOINT_SINK_MAX}
         if sunk:

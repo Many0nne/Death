@@ -2,7 +2,7 @@
 valables pour toute version du modèle (avant / après sous les mêmes angles).
 
   blender -b --factory-startup --python tools/blender/render_hands.py -- <dossier> [--script <death_model.py>]
-          [--textured] [--no-drape] [--ref <dossier des STL BodyParts3D>]
+          [--textured] [--no-drape] [--ref]
 
 Vues (main gauche, sauf la prise) :
 - hand_open_palm : main ouverte (doigts dépliés par la pose des os), vue côté paume, doigts vers le haut ;
@@ -19,8 +19,9 @@ Vues (main gauche, sauf la prise) :
 Robe, suaire, lanières et torse sont cachés (ils masqueraient la main) ; manches et faux restent, sauf pour la main
 ouverte (manches cachées : poignet et avant-bras visibles).
 
-`--ref` rend aussi, sous les mêmes caméras, la référence anatomique BodyParts3D posée comme la main (`ref/`), pour les
-planches de comparaison ; jamais exportée. Depuis #115 (itération 3), la pièce des mains est le squelette lui-même.
+`--ref` rend aussi, sous les mêmes caméras, la référence posée comme la main (`ref/`) : les os scannés BodyParts3D de
+#119 seulement mis à l'échelle (sans l'allongement de spectre), mêmes rotations des os ; jamais exportée. Depuis #115
+(itération 5), la pièce des mains est faite de ces mêmes os scannés, allongés en spectre.
 """
 
 import math
@@ -60,8 +61,7 @@ def args():
             opts["script"] = argv[k + 1]
             k += 1
         elif a == "--ref":
-            opts["ref"] = os.path.abspath(argv[k + 1])
-            k += 1
+            opts["ref"] = True
         elif a == "--textured":
             opts["textured"] = True
         elif a == "--no-drape":
@@ -209,7 +209,7 @@ def main():
     """Cette méthode permet de construire le modèle puis de rendre les gros plans des mains."""
     opts = args()
     if opts["ref"]:
-        os.environ["DTH_HAND_REF"] = opts["ref"]
+        os.environ["DTH_HAND_REF"] = "1"
     render_views.build(opts)
     try:  # mesures des mains de la version construite (absentes des anciennes versions)
         import death.anatomy as anatomy
