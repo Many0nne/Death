@@ -84,9 +84,7 @@ return function(T, Loader)
 					"Reap0",
 					"Reap1",
 					"Reap2",
-					"Reap2b",
 					"Reap3",
-					"Reap3b",
 					"Reap4",
 					"PullFrom",
 					"PullTo",
@@ -159,12 +157,12 @@ return function(T, Loader)
 			end
 			expectClean(issues, "repos")
 		end)
-		T.it("fait s'abattre la faux devant le centre au fauchage, la main gauche sur le manche", function()
+		T.it("fauche en diagonale, de haut à droite vers le bas à gauche, main gauche sous la droite", function()
 			local issues = {}
 			F.reap(issues)
 			expectClean(issues, "fauchage")
 		end)
-		T.it("tient le manche à deux mains pendant la lutte, lame crochetée devant, recul visible", function()
+		T.it("tire l'âme de la main gauche seule, paume vers l'avant, par à-coups, faux au repos", function()
 			local issues = {}
 			F.pull(issues)
 			expectClean(issues, "traction")

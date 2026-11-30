@@ -48,9 +48,12 @@ POLE = {1: (0.8, -1.0, 0.2), -1: (-0.6, -1.0, 0.0)}
 # Main gauche libre : le coude part sur le côté, hors du cadre, l'avant-bras entre par le bord gauche vers le centre
 # (vue de côté, la manche ne cache pas la main ; vue de derrière, l'ourlet la cachait : rendus de contrôle)
 POLE_FREE = (-1.0, -0.45, 0.4)
+# repos (retour de l'utilisateur) : coude plus bas ; traction de l'âme : coude bas et dehors, bras tendu vers l'avant
+POLE_REST = (-0.55, -1.0, 0.2)
+POLE_PULL = (-0.6, -1.0, 0.1)
 # Prise de la main gauche sur le manche, au-dessus de la droite (t du manche) et côté d'où vient son poignet (repère
 # du manche posé dans le modèle : vers l'épaule gauche, un peu en arrière)
-LEFT_GRIP_T = scythe.HAND_T + 0.08
+LEFT_GRIP_T = scythe.HAND_T - 0.1
 LEFT_WRIST_DIR = Vector((-1.0, -0.35, 0.0))
 # Pronation (degrés, de part et d'autre de la pose du modèle) : au-delà, le radius croiserait le cubitus plus qu'un bras
 PRONATION_MAX = 85
@@ -138,23 +141,40 @@ def rest_local(rest, side):
     return out
 
 
+def bend_fingers(hand, wrist, rot, forearm_dir, flex, spread):
+    """Cette méthode permet de plier les doigts d'une main lorsqu'une forme du viewmodel est calculée : chaque phalange
+    plie autour de son propre axe latéral, vers sa propre face palmaire (hand.relaxed_pose prenait le dos de la main :
+    au-delà de 90° de flexion cumulée, le test de sens s'inversait et le bout du doigt se relevait vers le dos, retour
+    de l'utilisateur) ; `flex[doigt]` angles base, milieu, bout (degrés), `spread[doigt]` écartement à la base."""
+    local = {}
+    for d in handlib.DIGITS:
+        for k in (1, 2, 3):
+            name = f"{d}{k}"
+            hand.fk(wrist, rot, forearm_dir, local)
+            q = hand.pose_q[name]
+            fd = (hand.joint_world(name, "tail") - hand.joint_world(name)).normalized()
+            zb = q @ Vector((0.0, 0.0, 1.0))
+            xb = (fd.cross(zb)).normalized()
+            angle = math.radians(flex[d][k - 1])
+            r = handlib.rotation(xb, angle)
+            if (r @ fd).dot(zb) > 0:
+                r = handlib.rotation(xb, -angle)
+            if k == 1:
+                r = r @ handlib.rotation(zb, math.radians(spread.get(d, 0.0)) * hand.side)
+            local[name] = r @ local.get(name, Matrix.Identity(3))
+    hand.fk(wrist, rot, forearm_dir, local)
+    return local
+
+
 def relaxed(rest, side, scale=1.0, spread=1.0, flex=None):
-    """Cette méthode permet de donner la forme d'une main détendue (hand.relaxed_pose), flexion multipliée par `scale`
-    (ou imposée par doigt, `flex`), écartement par `spread`."""
-    saved = dict(handlib.RELAX_FLEX), dict(handlib.RELAX_SPREAD)
-    try:
-        for d, v in handlib.RELAX_FLEX.items():
-            handlib.RELAX_FLEX[d] = tuple(a * scale for a in (flex.get(d, v) if flex else v))
-        for d, v in handlib.RELAX_SPREAD.items():
-            handlib.RELAX_SPREAD[d] = v * spread
-        r = rest.hands[side]
-        local = handlib.relaxed_pose(r["hand"], r["wrist"], r["rot"], r["fdir"])
-        return finger_shape(rest, side, local)
-    finally:
-        handlib.RELAX_FLEX.clear()
-        handlib.RELAX_FLEX.update(saved[0])
-        handlib.RELAX_SPREAD.clear()
-        handlib.RELAX_SPREAD.update(saved[1])
+    """Cette méthode permet de donner la forme d'une main détendue (angles de hand.RELAX_FLEX multipliés par `scale`,
+    ou imposés par doigt, `flex` ; écartement de hand.RELAX_SPREAD multiplié par `spread`), pliée phalange par
+    phalange (bend_fingers)."""
+    angles = {d: tuple(a * scale for a in (flex.get(d, v) if flex else v)) for d, v in handlib.RELAX_FLEX.items()}
+    spreads = {d: v * spread for d, v in handlib.RELAX_SPREAD.items()}
+    r = rest.hands[side]
+    local = bend_fingers(r["hand"], r["wrist"], r["rot"], r["fdir"], angles, spreads)
+    return finger_shape(rest, side, local)
 
 
 def model_shape(rest, side):
@@ -175,8 +195,10 @@ def left_grip(rest):
     modèle) avec le solveur de la prise : renvoie (poignet, rotation de la main, forme des doigts)."""
     r = rest.hands[-1]
     h = r["hand"]
-    g = handlib.Grip(scythe.placed_point(LEFT_GRIP_T), scythe.placed_axis(LEFT_GRIP_T),
-                     scythe.shaft_radius(LEFT_GRIP_T) + 0.006)
+    # sous la main droite, sur la poignée de cuir (son rayon), ailleurs sur le bois
+    on_leather = abs(LEFT_GRIP_T - scythe.GRIP_T) <= scythe.GRIP_LEN
+    radius = scythe.GRIP_R if on_leather else scythe.shaft_radius(LEFT_GRIP_T) + 0.006
+    g = handlib.Grip(scythe.placed_point(LEFT_GRIP_T), scythe.placed_axis(LEFT_GRIP_T), radius)
     out = LEFT_WRIST_DIR - g.ax * LEFT_WRIST_DIR.dot(g.ax)
     wrist = g.c + out.normalized() * scythe.WRIST_DIST - g.ax * scythe.WRIST_DROP
     fdir = (out.normalized() + Vector((0, -0.4, -0.5))).normalized()
@@ -336,6 +358,9 @@ class Scythe:
         b = c - head
         self.blade = (b - self.axis * b.dot(self.axis)).normalized()
         tip = max((blade.matrix_world @ v.co for v in blade.data.vertices), key=lambda q: (q - head).length)
+        self.tip = tip.copy()
+        self.blade_center = c.copy()
+        self.blade_points = [blade.matrix_world @ v.co for v in blade.data.vertices][::5]
         # repères de la faux pour les tests de cadrage (repère Roblox de la racine)
         self.marks = {"grip": to_roblox(self.grip), "pommel": to_roblox(scythe.placed_point(0.0)),
                       "head": to_roblox(head), "tip": to_roblox(tip), "bladeCenter": to_roblox(c),
@@ -354,6 +379,18 @@ class Scythe:
 
 
 # ---------------------------------------------------------------- poses
+def on_screen(point, margin=0.02):
+    """Cette méthode permet de savoir si un point (repère Blender de la racine) se projette dans l'écran du joueur."""
+    v = point - EYE
+    depth = v.y
+    if depth <= 0.05:
+        return False
+    half = math.tan(math.radians(FOV) / 2)
+    x = v.x / (depth * half * ASPECT)
+    y = v.z / (depth * half)
+    return abs(x) <= 1 + margin and abs(y) <= 1 + margin
+
+
 def hand_on_scythe(rest, side, s_delta, wrist0, rot0):
     """Cette méthode permet de donner le poignet et la rotation d'une main qui tient la faux déplacée de `s_delta` (la
     main garde sa place sur le manche : la faux ne glisse pas)."""
@@ -366,11 +403,17 @@ def build_poses(rest, sc):
     right_shape = model_shape(rest, 1)
     lw, lrot, lshape = left_grip(rest)
     shapes = {
-        "relaxed": relaxed(rest, -1, 1.1),
-        "curled": relaxed(rest, -1, 1.75, 0.8),
-        "open": relaxed(rest, -1, 0.35, 1.7),
-        "claw": relaxed(rest, -1, 1.0, 1.6, {"Index": (8, 22, 30), "Middle": (8, 24, 32), "Ring": (10, 26, 32),
-                                              "Pinky": (12, 28, 30), "Thumb": (10, 12, 14)}),
+        "relaxed": relaxed(rest, -1, 1.0),
+        "curled": relaxed(rest, -1, 1.6, 0.8),
+        "open": relaxed(rest, -1, 0.25, 1.6),
+        # index pointé : l'index presque tendu, les autres doigts repliés vers la paume, le pouce rentré
+        "point": relaxed(rest, -1, 1.0, 0.6, {"Index": (4, 6, 4), "Middle": (75, 85, 45), "Ring": (80, 85, 45),
+                                              "Pinky": (80, 80, 40), "Thumb": (35, 35, 25)}),
+        # traction de l'âme : doigts écartés et crispés, comme pour saisir à distance ; plus refermés quand l'âme vient
+        "reach_out": relaxed(rest, -1, 1.0, 1.9, {"Index": (10, 25, 25), "Middle": (10, 28, 28), "Ring": (12, 30, 28),
+                                                  "Pinky": (14, 30, 26), "Thumb": (10, 15, 15)}),
+        "grasp": relaxed(rest, -1, 1.0, 1.4, {"Index": (30, 50, 40), "Middle": (32, 55, 42), "Ring": (35, 55, 40),
+                                              "Pinky": (38, 55, 38), "Thumb": (25, 25, 20)}),
     }
 
     def right_on(s_delta):
@@ -381,20 +424,24 @@ def build_poses(rest, sc):
         w, r = hand_on_scythe(rest, -1, s_delta, lw, lrot)
         return pose_arm(rest, -1, w, r, lshape, cam_dir(POLE[-1]))
 
-    def left_free(wrist_cam, fingers_cam, back_cam, shape):
+    def left_free(wrist_cam, fingers_cam, back_cam, shape, pole=POLE_FREE):
         return pose_arm(rest, -1, cam_to_world(wrist_cam), frame_of(cam_dir(fingers_cam), cam_dir(back_cam)),
-                        shapes[shape], cam_dir(POLE_FREE))
+                        shapes[shape], cam_dir(pole))
 
     poses = {}
+    rest_choice = {}
 
-    def add(name, scy, left):
+    def add(name, scy, left, roll_range=None, hide_blade=False):
         best = None
-        rolls = range(-ROLL_MAX, ROLL_MAX + 1, ROLL_STEP) if callable(left) else (0,)
-        for roll in rolls:
+        if roll_range is None:
+            roll_range = range(-ROLL_MAX, ROLL_MAX + 1, ROLL_STEP) if callable(left) else (0,)
+        for roll in roll_range:
             s = sc.delta(*scy, roll=roll)
             right, mr = right_on(s)
             lft, ml = left(s) if callable(left) else left
             cost = mr["wristTurn"] + ml["wristTurn"] + 0.3 * abs(roll) + 500 * (mr["wristError"] + ml["wristError"])
+            if hide_blade:
+                cost += 1000 * sum(1 for q in sc.blade_points if on_screen(s @ q, 0.04))
             if best is None or cost < best[0]:
                 best = (cost, s, right, mr, lft, ml, roll)
         _c, s, right, mr, lft, ml, roll = best
@@ -402,58 +449,55 @@ def build_poses(rest, sc):
         bones = dict(right)
         bones.update(lft)
         poses[name] = (bones, {"right": mr, "left": ml, "scythe": s})
+        return roll
 
     hl = rest.hands[-1]["q"]["Hand"]
     LEFT_HOLD.update({"wrist": lw.copy(), "rotation": (lrot @ hl.inverted()).to_quaternion()})
     rest_scythe = SCYTHE["rest"]
-    rest_left = left_free(*LEFT["rest"], "relaxed")
-    add("Rest", rest_scythe, rest_left)
-    add("RestCurl", rest_scythe, left_free(*LEFT["rest"], "curled"))
-    add("Reach", rest_scythe, left_free(*LEFT["reach"], "claw"))
-    add("Blow", rest_scythe, left_free(*LEFT["blow"], "open"))
+    rest_left = left_free(*LEFT["rest"], "relaxed", POLE_REST)
+    # repos : la faux tourne autour de son manche pour laisser au poignet droit la plus petite torsion, lame hors de
+    # l'écran (au repos, la lame vers l'avant pendait devant le regard : pointe près du centre)
+    roll = add("Rest", rest_scythe, rest_left, range(-90, 91, 10), hide_blade=True)
+    for name, left in (("RestCurl", left_free(*LEFT["rest"], "curled", POLE_REST)),
+                       ("Reach", left_free(*LEFT["reach"], "point")),
+                       ("Blow", left_free(*LEFT["blow"], "open")),
+                       ("PullFrom", left_free(*LEFT["pullFrom"], "reach_out", POLE_PULL)),
+                       ("PullTo", left_free(*LEFT["pullTo"], "grasp", POLE_PULL)),
+                       ("PullTug", left_free(*LEFT["pullTug"], "reach_out", POLE_PULL))):
+        add(name, rest_scythe, left, (roll,))
     for name, scy in SCYTHE.items():
-        if name.startswith(("Reap", "Pull")):
+        if name.startswith("Reap"):
             add(name, scy, left_on)
     return poses
 
 
 # Faux de chaque pose (espace caméra) : point de prise de la main droite, direction du manche vers la lame, direction
-# de la lame. Repos : main droite en bas à droite, manche dressé, penché vers la droite et l'arrière, lame derrière
-# l'épaule (hors du cadre).
+# de la lame. Repos (et main tendue, souffle, traction de l'âme : la main gauche seule bouge) : main droite en bas à
+# droite, manche dressé, penché vers la droite et l'arrière, lame hors de l'écran.
 SCYTHE = {
-    "rest": ((1.2, -0.5, -1.95), (0.12, 1.0, 0.3), (-0.3, 0.0, 1.0)),
-    # fauchage : la main gauche vient sur le manche (Reap0), la faux bascule vers la gauche en se levant (Reap1) et
-    # s'arme (Reap2 : manche penché à gauche, lame qui barre le haut de l'écran, de face), s'abat devant le regard
-    # (Reap3 : la lame tourne autour de la douille, en haut au centre, et balaie l'écran du haut droit vers le bas, de face), puis remonte
-    # (Reap4). Une lame longue de 2,75 studs tenue à deux mains ne peut pas finir au centre, douille visible et mains à
-    # portée (recherche) : c'est son balayage qui passe devant le centre. Calées par recherche sur
-    # la pointe, la douille, le centre et l'orientation de la lame, mains à portée (tests/lib/ViewmodelFraming.luau)
-    "Reap0": ((0.8, -0.55, -1.7), (0.0, 1.0, 0.2), (0.2, 0.3, 1.0)),
-    "Reap1": ((0.45, -0.6, -1.5), (-0.45, 1.0, 0.0), (0.55, 0.5, 0.45)),
-    "Reap2": ((0.16, -0.69, -1.39), (-0.88, 1.0, -0.32), (0.767, 0.601, -0.224)),
-    # milieu du coup : la lame descend devant le centre, de face (fondue directement, elle passait sur la liste des
-    # mortels en haut à gauche)
-    "Reap2b": ((0.6, -0.8, -1.65), (-0.45, 1.0, -0.1), (0.1, -1.0, -0.2)),
-    "Reap3": ((0.8, -0.9, -1.75), (-0.35, 1.0, -0.15), (-0.85, -0.4, -0.35)),
-    # remontée : clé intermédiaire, la main gauche reste sur le manche (fondue directement, elle s'en écartait de
-    # 0,36 stud)
-    "Reap3b": ((0.7, -0.65, -1.65), (-0.2, 1.0, 0.2), (-0.5, 0.0, 0.85)),
-    "Reap4": ((0.8, -0.6, -1.8), (0.2, 1.0, 0.25), (-0.2, 0.2, 1.0)),
-    # traction : deux mains sur le manche, manche penché à gauche, lame crochetée au-dessus du centre, pointe vers le
-    # bas à droite ; de la prise (PullFrom) à l'âme sortie (PullTo), saccade (PullTug) : la faux revient vers soi
-    "PullFrom": ((0.22, -0.82, -1.45), (-0.81, 1.0, -0.18), (0.644, 0.411, -0.645)),
-    "PullTo": ((0.22, -0.85, -1.32), (-0.75, 1.0, 0.0), (0.65, 0.35, -0.6)),
-    "PullTug": ((0.24, -0.88, -1.24), (-0.6, 1.0, 0.12), (0.7, 0.3, -0.55)),
+    "rest": ((1.3, -0.72, -1.95), (0.2, 1.0, 0.7), (1.0, -0.13, -0.09)),
+    # fauchage (retour de l'utilisateur, #111) : main droite au-dessus de la gauche (droitier) ; la main gauche vient
+    # sous la droite (Reap0), la faux s'arme levée en diagonale haute droite (Reap1), s'abat en diagonale vers le bas
+    # à gauche devant le regard (Reap2, lame vers l'avant), finit en bas à gauche (Reap3), puis revient (Reap4)
+    "Reap0": ((0.85, -0.45, -1.7), (0.1, 1.0, 0.2), (0.0, 0.3, -1.0)),
+    "Reap1": ((0.9, 0.0, -1.4), (0.3, 0.8, 0.5), (-0.2, 0.5, -0.8)),
+    "Reap2": ((0.45, -0.3, -1.6), (-0.3, 0.7, -0.6), (-0.3, -0.6, -0.7)),
+    "Reap3": ((0.15, -1.1, -1.5), (-0.65, 0.3, -0.7), (-0.25, -0.95, 0.0)),
+    "Reap4": ((0.9, -0.5, -1.8), (0.1, 1.0, 0.3), (0.0, 0.3, -1.0)),
 }
 # Main gauche libre (espace caméra) : poignet, direction des doigts, dos de la main
 LEFT = {
-    # repos : paume vers le haut, de trois quarts, à demi visible en bas à gauche
-    "rest": ((-1.2, -1.1, -1.45), (0.9, 0.25, -0.4), (0.1, -1.0, 0.3)),
-    # main tendue : poignet sous le centre, main cassée vers le haut (elle sort de la manche), griffes ouvertes vers
-    # l'avant
-    "reach": ((-0.3, -0.55, -1.55), (0.6, 0.15, -0.8), (0.0, 1.0, 0.2)),
+    # repos (retour de l'utilisateur) : coude plus bas, paume tournée vers la caméra, à demi visible en bas à gauche
+    "rest": ((-1.2, -1.05, -1.45), (0.45, 0.85, -0.25), (-0.2, -0.35, -0.9)),
+    # main tendue : l'index pointe l'objet de l'invite, les autres doigts repliés, paume vers le bas
+    "reach": ((-0.3, -0.55, -1.55), (0.45, 0.1, -0.9), (0.0, 1.0, 0.15)),
     # souffle : poussée vers l'avant et le haut, paume vers l'avant, doigts ouverts
-    "blow": ((-0.35, -0.5, -1.55), (0.3, 0.85, -0.45), (0.15, -0.35, 0.9)),
+    "blow": ((-0.35, -0.5, -1.6), (0.25, 0.9, -0.35), (0.1, -0.3, 0.95)),
+    # traction de l'âme (retour de l'utilisateur) : la main seule, paume vers l'avant, doigts crispés, tend la main
+    # vers l'âme (PullFrom) puis la ramène vers soi en la saisissant (PullTo) ; la résistance la tire en avant (PullTug)
+    "pullFrom": ((-0.2, -0.3, -1.9), (0.1, 0.9, -0.4), (0.05, -0.3, 0.95)),
+    "pullTo": ((-0.4, -0.5, -1.35), (0.2, 0.85, -0.45), (0.1, -0.35, 0.93)),
+    "pullTug": ((-0.12, -0.25, -2.0), (0.05, 0.92, -0.38), (0.0, -0.3, 0.95)),
 }
 
 
@@ -550,6 +594,9 @@ def write_module(rest, poses, sc):
         "",
         f"Keys.VIEW = CFrame.new({fmt(to_roblox(-EYE))})",
         "",
+        "-- dos de la main gauche au repos du modèle (axe Z de la main, côté dos ; contrôle de la paume en traction)",
+        f"Keys.LEFT_BACK = Vector3.new({fmt(to_roblox(rest.hands[-1]['q']['Hand'] @ Vector((0.0, 0.0, 1.0))))})",
+        "",
         "-- prise de la main gauche sur la faux à sa place dans le modèle : poignet (tête de L_Hand) et rotation de L_Hand",
         f"Keys.LEFT_HOLD = {{ wrist = Vector3.new({fmt(to_roblox(LEFT_HOLD['wrist']))}), "
         f"rotation = {{ {fmt(q_roblox(LEFT_HOLD['rotation']), 6)} }} }}",
@@ -620,9 +667,18 @@ def render(rest, frames, out_dir, width):
     out_cam.location = (-1.6, -2.4, 4.6)
     look = (Vector((0.1, 1.6, 2.0)) - out_cam.location).normalized()
     out_cam.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()
+    close = bpy.data.objects.new("Close", bpy.data.cameras.new("Close"))
+    close.data.lens = 110
+    scene.collection.objects.link(close)
     for name, f in frames.items():
         scene.frame_set(f)
-        for c, sfx in ((cam, ""), (out_cam, "_out")):
+        # gros plan de la main gauche, vu depuis l'œil (contrôle des doigts)
+        hand = rest.rig.pose.bones["L_Hand"]
+        tip = rest.rig.matrix_world @ rest.rig.pose.bones["L_Middle2"].head
+        hpos = (rest.rig.matrix_world @ hand.head).lerp(tip, 0.6)
+        close.location = EYE
+        close.rotation_euler = (hpos - EYE).normalized().to_track_quat("-Z", "Y").to_euler()
+        for c, sfx in ((cam, ""), (out_cam, "_out"), (close, "_main")):
             scene.camera = c
             scene.render.filepath = os.path.join(out_dir, f"{name}{sfx}.png")
             bpy.ops.render.render(write_still=True)

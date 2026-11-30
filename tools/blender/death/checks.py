@@ -17,8 +17,10 @@ GRIP_TOLERANCE = 0.005
 # du cuir quand il fait le tour du manche ; l'annulaire (#115, itération 5 : os scannés) suit l'arche transverse des
 # métacarpiens, sa jointure reste plus loin du cuir que celles de l'index et du majeur (hand.GRIP_REPORT["knuckles"]) :
 # sa base touche à 0,0115 stud près sans dépasser 220° d'enroulement ; le milieu du majeur (#115, itération 6) se
-# décolle un peu pour que son bout rentre sur le cuir (un doigt un peu décollé se voit moins qu'un doigt qui dépasse)
-GRIP_TOLERANCE_BY_BONE = {"R_Pinky1": 0.03, "R_Ring1": 0.015, "R_Middle2": 0.02}
+# décolle un peu pour que son bout rentre sur le cuir (un doigt un peu décollé se voit moins qu'un doigt qui dépasse) ;
+# la base de l'index (#111) : la faux tournée lame vers l'avant présente un autre relief des lanières sous la main, la
+# base touche à 0,006 stud près pour tous les angles essayés de -80 à -100°
+GRIP_TOLERANCE_BY_BONE = {"R_Pinky1": 0.03, "R_Ring1": 0.015, "R_Middle2": 0.02, "R_Index1": 0.0065}
 # profondeur sous le cuir où commence la recherche de la peau d'un doigt (un doigt peut l'enfoncer jusque-là)
 GRIP_SINK_SEARCH = 0.03
 # enfoncement maximal toléré d'une phalange dans le cuir (stud), contact exigé ou non

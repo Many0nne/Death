@@ -250,8 +250,19 @@ function Framing.tip(view: View): Vector2?
 	return fraction(view.marks.tip)
 end
 
--- Cette méthode permet de vérifier le fauchage : armée, la pointe est en haut et la lame de face ; au bas du geste, la
--- lame passe devant le centre, de face ; la main gauche reste sur le manche.
+-- Cette méthode permet de mesurer où se trouve la main gauche sur le manche, par rapport à la droite, lorsque les deux
+-- tiennent la faux : abscisse le long de l'axe (vers la douille) du centre de la prise gauche moins celle de la prise
+-- droite (négative : la gauche est sous la droite).
+function Framing.leftBelow(view: View): number
+	local a, b = view.marks.grip, view.marks.head
+	local axis = (b - a).Unit
+	local g = (Framing.joint(view, "L_Middle1") + Framing.joint(view, "L_Index1")) / 2
+	return (g - a):Dot(axis)
+end
+
+-- Cette méthode permet de vérifier le fauchage (retour de l'utilisateur) : main gauche sous la droite et sur le
+-- manche ; armée, la faux est levée en haut à droite ; elle s'abat en diagonale vers le bas à gauche, la lame balayant
+-- le centre de l'écran ; elle finit en bas à gauche.
 function Framing.reap(issues)
 	local function bad(amount: number, why: string)
 		if amount > 0 then
@@ -261,41 +272,47 @@ function Framing.reap(issues)
 	local function at(p: number): View
 		return Framing.view(P.State.Reap, { t = 0, moving = 0, progress = p })
 	end
-	local armed = at(0.55)
-	local tip = Framing.tip(armed)
-	if not onScreen(tip) then
-		bad(1, "pointe armée hors du cadre")
+	local armed = at(P.REAP_KEYS[3].at)
+	local _, right = Framing.seen(armed.sets["main droite"])
+	if right == nil then
+		bad(1, "main droite hors du cadre à l'armé")
 	else
-		bad(((tip :: Vector2).Y - 0.35) * 3, string.format("pointe armée trop basse (%.2f)", (tip :: Vector2).Y))
+		bad((0.55 - right.X) * 3, string.format("armé : mains pas à droite (%.2f)", right.X))
 	end
-	bad(
-		(0.45 - Framing.bladeFacing(armed)) * 4,
-		string.format("lame armée de chant (%.2f)", Framing.bladeFacing(armed))
-	)
-	-- pendant la descente, la lame balaie le centre de l'écran (un de ses points y passe), de face
-	local closest, face = math.huge, 0
+	local head = fraction(armed.marks.head)
+	if head and onScreen(head) then
+		bad((head.Y - 0.3) * 3, string.format("armé : douille pas en haut (%.2f)", head.Y))
+	end
+	-- pendant le coup, la lame balaie le centre de l'écran (un de ses points y passe)
+	local closest = math.huge
 	for i = 0, 20 do
-		local view = at(0.55 + 0.3 * i / 20)
+		local view = at(P.REAP_KEYS[3].at + (P.REAP_KEYS[5].at - P.REAP_KEYS[3].at) * i / 20)
 		for _, c in view.sets["lame"] do
 			local f = if -c.Z >= Framing.NEAR_PLANE then fraction(c) else nil
 			if f then
-				local d = ((f - Vector2.new(0.5, 0.5)) * Framing.VIEWPORT / Framing.VIEWPORT.Y).Magnitude
-				if d < closest then
-					closest, face = d, Framing.bladeFacing(view)
-				end
+				closest =
+					math.min(closest, ((f - Vector2.new(0.5, 0.5)) * Framing.VIEWPORT / Framing.VIEWPORT.Y).Magnitude)
 			end
 		end
 	end
-	bad((closest - 0.06) * 3, string.format("la lame ne passe pas devant le centre (%.2f)", closest))
-	bad((0.4 - face) * 4, string.format("lame de chant devant le centre (%.2f)", face))
+	bad((closest - 0.1) * 3, string.format("la lame ne passe pas devant le centre (%.2f)", closest))
+	-- en bas à gauche à la fin du coup : la douille plus bas et plus à gauche qu'à l'armé
+	local low = at(P.REAP_KEYS[5].at)
+	local h0, h1 = armed.marks.head, low.marks.head
+	bad((h1.Y - h0.Y + 0.5) * 2, "fin du coup : la douille ne descend pas")
+	bad((h1.X - h0.X + 0.5) * 2, "fin du coup : la douille ne va pas à gauche")
 	for i = 6, 40 do
-		local slip = Framing.leftSlip(at(i / 40))
-		bad((slip - 0.25) * 5, string.format("main gauche à %.2f stud du manche (avancée %.2f)", slip, i / 40))
+		local p = i / 40
+		local view = at(p)
+		local slip = Framing.leftSlip(view)
+		bad((slip - 0.25) * 5, string.format("main gauche à %.2f stud du manche (avancée %.2f)", slip, p))
+		bad(Framing.leftBelow(view) * 5, string.format("main gauche au-dessus de la droite (avancée %.2f)", p))
 	end
 end
 
--- Cette méthode permet de vérifier la lutte pour l'âme : deux mains sur le manche dans la moitié basse, la gauche
--- au-dessus de la droite, lame de face et visible, recul visible.
+-- Cette méthode permet de vérifier la lutte pour l'âme (retour de l'utilisateur) : la main gauche seule, paume vers
+-- l'avant, dans le bas du champ, tire l'âme : elle revient vers soi à mesure que l'âme sort, et bouge par à-coups ; la
+-- faux reste au repos (lame cachée).
 function Framing.pull(issues)
 	local function bad(amount: number, why: string)
 		if amount > 0 then
@@ -307,31 +324,32 @@ function Framing.pull(issues)
 			local tag = string.format("part %.1f, recul %.2f", v, t)
 			local view = Framing.view(P.State.Pull, { t = t, moving = 0, pull = v })
 			local _, left = Framing.seen(view.sets["main gauche"])
-			local _, right = Framing.seen(view.sets["main droite"])
-			if left == nil or right == nil then
-				bad(1, tag .. " : une main hors du cadre")
+			if left == nil then
+				bad(1, tag .. " : main gauche hors du cadre")
 			else
-				bad((0.4 - left.Y) * 3, string.format("%s : main gauche trop haut (%.2f)", tag, left.Y))
-				bad((left.Y - right.Y + 0.03) * 3, tag .. " : main gauche pas au-dessus de la droite")
+				bad(math.max(0.2 - left.X, left.X - 0.62) * 3, string.format("%s : main gauche à x %.2f", tag, left.X))
+				bad(math.max(0.3 - left.Y, left.Y - 0.85) * 3, string.format("%s : main gauche à y %.2f", tag, left.Y))
 			end
-			bad(
-				(0.4 - Framing.bladeFacing(view)) * 4,
-				string.format("%s : lame de chant (%.2f)", tag, Framing.bladeFacing(view))
-			)
-			if not onScreen(Framing.tip(view)) then
-				bad(1, tag .. " : pointe hors du cadre")
-			end
-			local slip = Framing.leftSlip(view)
-			bad((slip - 0.25) * 5, string.format("%s : main gauche à %.2f stud du manche", tag, slip))
+			-- paume vers l'avant : le dos de la main regarde la caméra
+			local hand = view.deltas.L_Hand
+			local back = (P.VIEW * hand):VectorToWorldSpace(P.KEYS_BACK)
+			bad((0.3 - back.Z) * 2, string.format("%s : paume pas vers l'avant (%.2f)", tag, back.Z))
+			local blade = Framing.seen(view.sets["lame"])
+			bad(blade * 10, string.format("%s : lame visible (%.0f %%)", tag, blade * 100))
 		end
 	end
-	local a = Framing.view(P.State.Pull, { t = 0, moving = 0, pull = 0.5 })
-	local b = Framing.view(P.State.Pull, { t = P.PULL.period / 2, moving = 0, pull = 0.5 })
-	local ta, tb = Framing.tip(a), Framing.tip(b)
-	if ta and tb then
-		local d = ((tb - ta) * Framing.VIEWPORT / Framing.VIEWPORT.Y).Magnitude
-		bad((0.04 - d) * 10, string.format("recul de %.3f d'écran", d))
-	end
+	local a = Framing.view(P.State.Pull, { t = 0, moving = 0, pull = 0 })
+	local b = Framing.view(P.State.Pull, { t = 0, moving = 0, pull = 1 })
+	local ca, cb = Framing.joint(a, "L_Hand"), Framing.joint(b, "L_Hand")
+	bad(
+		(0.25 - (ca - cb).Magnitude) * 4,
+		string.format("la main ne revient pas vers soi (%.2f stud)", (ca - cb).Magnitude)
+	)
+	bad((cb.Z - ca.Z - 0.0) < 0.15 and 0.5 or 0, "la main ne se rapproche pas de la caméra")
+	local c = Framing.view(P.State.Pull, { t = P.PULL.period / 2, moving = 0, pull = 0.5 })
+	local m = Framing.view(P.State.Pull, { t = 0, moving = 0, pull = 0.5 })
+	local d = (Framing.joint(c, "L_Hand") - Framing.joint(m, "L_Hand")).Magnitude
+	bad((0.08 - d) * 10, string.format("à-coup de %.3f stud", d))
 end
 
 -- Poses à contrôler pour les règles communes : chaque état, échantillonné sur son avancée

@@ -42,6 +42,8 @@ DeathViewmodelPose.ASPECT = 1611 / 759
 DeathViewmodelPose.BONES = Keys.BONES
 DeathViewmodelPose.VIEW = Keys.VIEW
 DeathViewmodelPose.KEYS = Keys.KEYS
+-- dos de la main gauche au repos du modèle (repère de la racine)
+DeathViewmodelPose.KEYS_BACK = Keys.LEFT_BACK
 local BY_NAME = {}
 for _, b in Keys.BONES do
 	BY_NAME[b.name] = b
@@ -77,23 +79,29 @@ DeathViewmodelPose.REACH = table.freeze({
 	tremble = 0.004, -- radians
 })
 
--- Fauchage : avancée (0 à 1 sur REAP_TIME) de chaque pose clé ; la main gauche monte sur le manche (Reap0), la faux
--- se lève et s'arme (Reap1, Reap2 : lame en haut, de face), s'abat devant le regard (Reap2b : la lame descend devant
--- le centre, de face ; Reap3), puis remonte (Reap3b, Reap4)
+-- Fauchage (retour de l'utilisateur) : avancée (0 à 1 sur REAP_TIME) de chaque pose clé ; la main gauche vient sur
+-- le manche sous la droite (Reap0, la Mort est droitière), la faux s'arme levée en diagonale haute droite (Reap1),
+-- s'abat en diagonale vers le bas à gauche devant le regard, lame vers l'avant (Reap2, en 0,4 s), finit en bas à
+-- gauche (Reap3), puis revient (Reap4)
 DeathViewmodelPose.REAP_KEYS = table.freeze({
 	{ at = 0, pose = "Rest" },
 	{ at = 0.15, pose = "Reap0" },
-	{ at = 0.3, pose = "Reap1" },
-	{ at = 0.55, pose = "Reap2" },
-	{ at = 0.68, pose = "Reap2b" },
-	{ at = 0.8, pose = "Reap3" },
-	{ at = 0.9, pose = "Reap3b" },
+	{ at = 0.5, pose = "Reap1" },
+	{ at = 0.6, pose = "Reap2" },
+	{ at = 0.72, pose = "Reap3" },
 	{ at = 1, pose = "Reap4" },
 })
 
--- Lutte pour l'âme : de PullFrom (prise) à PullTo (âme sortie) selon la part de l'âme sortie, et saccades lentes vers
--- PullTug (cycle de `period` secondes, part `amount`)
-DeathViewmodelPose.PULL = table.freeze({ period = 1, amount = 1, tremble = math.rad(0.5) })
+-- Lutte pour l'âme (retour de l'utilisateur) : la main gauche seule, paume vers l'avant, tire l'âme à distance ; la
+-- faux reste au repos dans la main droite. De PullFrom (main tendue vers l'âme) à PullTo (ramenée vers soi, doigts
+-- refermés) selon la part de l'âme sortie ; la résistance la tire vers PullTug par à-coups irréguliers (cycle de
+-- `period` secondes, part `amount`) et la main tremble (bras `tremble`, main `handTremble`, radians)
+DeathViewmodelPose.PULL = table.freeze({
+	period = 1,
+	amount = 0.8,
+	tremble = math.rad(1.1),
+	handTremble = math.rad(2.5),
+})
 
 -- Flottement : le décalage de Shared.ViewmodelMotion.float, vu à `reach` studs de l'épaule, devient une rotation de
 -- l'épaule (les deux bras ne montent pas ensemble)
@@ -388,16 +396,19 @@ function DeathViewmodelPose.pose(state: string, info: Info): Pose
 			cached("PullTo"),
 			ViewmodelMotion.ease(math.clamp(info.pull or 0, 0, 1))
 		)
-		pose = DeathViewmodelPose.blend(held, cached("PullTug"), pl.amount * DeathViewmodelPose.tug(info.t) * 0.999)
+		-- à-coups de la résistance : la saccade lente, rendue irrégulière par une seconde onde
+		local jerk = DeathViewmodelPose.tug(info.t) * (0.75 + 0.25 * math.sin(info.t * 2.7 + 1))
+		pose = DeathViewmodelPose.blend(held, cached("PullTug"), pl.amount * jerk)
+		-- l'effort fait trembler le bras, et plus encore la main
 		local shake = CFrame.Angles(
 			math.sin(info.t * 57) * pl.tremble,
 			math.sin(info.t * 83 + 2) * pl.tremble,
 			math.sin(info.t * 61 + 4) * pl.tremble
 		)
-		turnArm(pose, "R", shake)
 		turnArm(pose, "L", shake)
-		together = true
-		hold = 1
+		local hand =
+			CFrame.Angles(math.sin(info.t * 71 + 1) * pl.handTremble, 0, math.sin(info.t * 97 + 3) * pl.handTremble)
+		pose.L_Hand = (pose.L_Hand or CFrame.identity) * hand
 	else
 		local f = DeathViewmodelPose.FINGERS
 		local w = f.amount * (0.5 - 0.5 * math.cos(2 * math.pi * info.t / f.period))

@@ -429,9 +429,18 @@ def build_shroud():
 SLC, SLR = 28, 24
 
 
+# #111, retour de l'utilisateur : la manche s'arrête au poignet, on voit le début de la main (elle couvrait la prise,
+# « comme s'il agrippait la faux avec la cape ») : l'axe s'arrête SLEEVE_SHORT stud avant le poignet, l'ourlet ne le
+# dépasse plus que de CUFF_TOP (dessus) à CUFF_TOP + CUFF_LOW (dessous, où le tissu pend)
+SLEEVE_SHORT = 0.16
+CUFF_TOP = 0.0
+CUFF_LOW = 0.16
+
+
 def sleeve_frame(side):
     """Cette méthode permet de donner l'axe de la manche (points de l'épaule au poignet) et le rayon de chaque point."""
     sh, el, wr = posture.arm_chain(side)
+    wr = wr - (wr - el).normalized() * SLEEVE_SHORT
     pts = []
     for k in range(SLR):
         s = k / (SLR - 1)
@@ -471,7 +480,7 @@ def sleeve_start(side):
         q = p + d * r
         if s > 0.8:  # lambeaux du poignet : plus longs sur le dessous (là où le tissu pend)
             low = max(0.0, -d.z)
-            q += t * (0.1 + 0.28 * low) * (s - 0.8) / 0.2 * (1 + 0.5 * math.sin(5 * a + ph))
+            q += t * (CUFF_TOP + CUFF_LOW * low) * (s - 0.8) / 0.2 * (1 + 0.5 * math.sin(5 * a + ph))
         return q
 
     return fn
