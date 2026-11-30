@@ -268,7 +268,10 @@ function Framing.reap(issues)
 	else
 		bad(((tip :: Vector2).Y - 0.35) * 3, string.format("pointe armée trop basse (%.2f)", (tip :: Vector2).Y))
 	end
-	bad((0.45 - Framing.bladeFacing(armed)) * 4, string.format("lame armée de chant (%.2f)", Framing.bladeFacing(armed)))
+	bad(
+		(0.45 - Framing.bladeFacing(armed)) * 4,
+		string.format("lame armée de chant (%.2f)", Framing.bladeFacing(armed))
+	)
 	-- au bas du geste, la lame dressée passe devant le centre, de face
 	local closest, face = math.huge, 0
 	for i = 0, 20 do
@@ -309,7 +312,10 @@ function Framing.pull(issues)
 				bad((0.4 - left.Y) * 3, string.format("%s : main gauche trop haut (%.2f)", tag, left.Y))
 				bad((left.Y - right.Y + 0.03) * 3, tag .. " : main gauche pas au-dessus de la droite")
 			end
-			bad((0.4 - Framing.bladeFacing(view)) * 4, string.format("%s : lame de chant (%.2f)", tag, Framing.bladeFacing(view)))
+			bad(
+				(0.4 - Framing.bladeFacing(view)) * 4,
+				string.format("%s : lame de chant (%.2f)", tag, Framing.bladeFacing(view))
+			)
 			if not onScreen(Framing.tip(view)) then
 				bad(1, tag .. " : pointe hors du cadre")
 			end
@@ -348,7 +354,10 @@ function Framing.samples(): { { label: string, state: string, info: any } }
 			state = P.State.Blow,
 			info = { t = 0, moving = 0, blowAge = k * P.BLOW_TIME },
 		})
-		table.insert(out, { label = "fauchage " .. k, state = P.State.Reap, info = { t = 0, moving = 0, progress = k } })
+		table.insert(
+			out,
+			{ label = "fauchage " .. k, state = P.State.Reap, info = { t = 0, moving = 0, progress = k } }
+		)
 		for _, t in { 0, 0.5 } do
 			table.insert(out, {
 				label = string.format("traction %s, recul %.1f", k, t),

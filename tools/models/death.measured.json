@@ -306,6 +306,8 @@
     "R_Pinky1",
     "R_Pinky2",
     "R_Pinky3",
+    "R_Sleeve1",
+    "R_Sleeve2",
     "L_UpperArm",
     "L_Forearm",
     "L_Radius",
@@ -324,7 +326,9 @@
     "L_Ring3",
     "L_Pinky1",
     "L_Pinky2",
-    "L_Pinky3"
+    "L_Pinky3",
+    "L_Sleeve1",
+    "L_Sleeve2"
   ],
   "checks": {
     "grip_contact": {
@@ -614,7 +618,7 @@
       "over4": 0
     },
     "skin_Sleeves": {
-      "bones": 4,
+      "bones": 8,
       "unweighted": 0,
       "over4": 0
     },
@@ -668,7 +672,7 @@
     "frames": 70,
     "vertices": 2422,
     "fingerprint": "995cbf268752",
-    "sources": "82be3a577a81",
+    "sources": "381e4498dff7",
     "blender": "5.2.3 LTS"
   },
   "bakeSpikesPct": {
@@ -683,50 +687,50 @@
   },
   "textures": {
     "Cloak": {
+      "color": "assets/textures/death/Cloak_color.png",
       "normal": "assets/textures/death/Cloak_normal.png",
-      "roughness": "assets/textures/death/Cloak_roughness.png",
-      "color": "assets/textures/death/Cloak_color.png"
+      "roughness": "assets/textures/death/Cloak_roughness.png"
     },
     "Shroud": {
+      "color": "assets/textures/death/Shroud_color.png",
       "normal": "assets/textures/death/Shroud_normal.png",
-      "roughness": "assets/textures/death/Shroud_roughness.png",
-      "color": "assets/textures/death/Shroud_color.png"
+      "roughness": "assets/textures/death/Shroud_roughness.png"
     },
     "Tatters": {
-      "roughness": "assets/textures/death/Tatters_roughness.png",
-      "color": "assets/textures/death/Tatters_color.png"
+      "color": "assets/textures/death/Tatters_color.png",
+      "roughness": "assets/textures/death/Tatters_roughness.png"
     },
     "Sleeves": {
+      "color": "assets/textures/death/Sleeves_color.png",
       "normal": "assets/textures/death/Sleeves_normal.png",
-      "roughness": "assets/textures/death/Sleeves_roughness.png",
-      "color": "assets/textures/death/Sleeves_color.png"
+      "roughness": "assets/textures/death/Sleeves_roughness.png"
     },
     "Hands": {
+      "color": "assets/textures/death/Hands_color.png",
       "normal": "assets/textures/death/Hands_normal.png",
-      "roughness": "assets/textures/death/Hands_roughness.png",
-      "color": "assets/textures/death/Hands_color.png"
+      "roughness": "assets/textures/death/Hands_roughness.png"
     },
     "Torso": {
+      "color": "assets/textures/death/Torso_color.png",
       "normal": "assets/textures/death/Torso_normal.png",
-      "roughness": "assets/textures/death/Torso_roughness.png",
-      "color": "assets/textures/death/Torso_color.png"
+      "roughness": "assets/textures/death/Torso_roughness.png"
     },
     "Blade": {
+      "color": "assets/textures/death/Blade_color.png",
       "normal": "assets/textures/death/Blade_normal.png",
       "roughness": "assets/textures/death/Blade_roughness.png",
-      "color": "assets/textures/death/Blade_color.png",
       "metalness": "assets/textures/death/Blade_metalness.png"
     },
     "ScytheHead": {
+      "color": "assets/textures/death/ScytheHead_color.png",
       "normal": "assets/textures/death/ScytheHead_normal.png",
       "roughness": "assets/textures/death/ScytheHead_roughness.png",
-      "color": "assets/textures/death/ScytheHead_color.png",
       "metalness": "assets/textures/death/ScytheHead_metalness.png"
     },
     "Shaft": {
+      "color": "assets/textures/death/Shaft_color.png",
       "normal": "assets/textures/death/Shaft_normal.png",
-      "roughness": "assets/textures/death/Shaft_roughness.png",
-      "color": "assets/textures/death/Shaft_color.png"
+      "roughness": "assets/textures/death/Shaft_roughness.png"
     }
   },
   "cloakGridVertices": 2422,
@@ -971,6 +975,30 @@
         -1.4694
       ]
     },
+    "R_Sleeve1": {
+      "head": [
+        1.5252,
+        1.2079,
+        -0.2344
+      ],
+      "tail": [
+        1.1598,
+        0.6347,
+        -0.7102
+      ]
+    },
+    "R_Sleeve2": {
+      "head": [
+        1.1598,
+        0.6347,
+        -0.7102
+      ],
+      "tail": [
+        0.7945,
+        0.0616,
+        -1.1859
+      ]
+    },
     "L_UpperArm": {
       "head": [
         -0.7,
@@ -1197,6 +1225,30 @@
         -0.7845,
         0.8264,
         -2.5624
+      ]
+    },
+    "L_Sleeve1": {
+      "head": [
+        -0.9125,
+        1.1144,
+        -1.1954
+      ],
+      "tail": [
+        -0.7822,
+        0.4172,
+        -1.6312
+      ]
+    },
+    "L_Sleeve2": {
+      "head": [
+        -0.7822,
+        0.4172,
+        -1.6312
+      ],
+      "tail": [
+        -0.6518,
+        -0.2801,
+        -2.067
       ]
     }
   },

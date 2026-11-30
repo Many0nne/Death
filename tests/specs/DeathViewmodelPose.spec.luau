@@ -76,7 +76,21 @@ return function(T, Loader)
 		end)
 		T.it("a toutes les poses des états, chacune posant les doigts de la main gauche", function()
 			for _, name in
-				{ "Rest", "RestCurl", "Reach", "Blow", "Reap0", "Reap1", "Reap2", "Reap3", "Reap3b", "Reap4", "PullFrom", "PullTo", "PullTug" }
+				{
+					"Rest",
+					"RestCurl",
+					"Reach",
+					"Blow",
+					"Reap0",
+					"Reap1",
+					"Reap2",
+					"Reap3",
+					"Reap3b",
+					"Reap4",
+					"PullFrom",
+					"PullTo",
+					"PullTug",
+				}
 			do
 				local key = Keys.KEYS[name]
 				T.expect(key ~= nil, "pose " .. name .. " absente")

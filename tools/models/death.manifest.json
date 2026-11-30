@@ -162,20 +162,8 @@
     "Pommel": { "group": "Scythe", "maxTris": 500, "material": "Metal", "color": [36, 34, 34], "castShadow": true }
   },
   "studio": {
-    "viewmodelParts": {
-      "_doc": "#110 : pièces gardées pour le viewmodel seul (Client.DeathViewmodel), rangées dans un Model à part (jamais liées aux os, rigides), cachées (Transparency 1) et retirées des corps portés (Server.DeathBody, Server.DebugBots). ViewmodelHands : le maillage des mains de #115 (itération 6, modèle 95062717542100), sur lequel les poses du viewmodel ont été calées ; la Mort tient désormais la faux en bâton (avant-bras perpendiculaire au manche), le viewmodel garde l'ancienne prise jusqu'à #111. center : centre mesuré de la pièce à #115 (repère Roblox de la racine).",
-      "model": "ViewmodelParts",
-      "parts": {
-        "ViewmodelHands": {
-          "mesh": "rbxassetid://124249788850592", "like": "Hands", "center": [0.3469, 0.7169, -1.5087],
-          "surface": {
-            "ColorMap": "rbxassetid://126206783278405",
-            "NormalMap": "rbxassetid://130801912504863",
-            "RoughnessMap": "rbxassetid://139791404682838"
-          }
-        }
-      }
-    },
+    "_removeModels": "#111 : Model retirés du modèle au remontage (ViewmodelParts : l'ancien maillage des mains gardé pour le viewmodel de #110, remplacé par les vrais bras posés os par os, Client.DeathViewmodel).",
+    "removeModels": ["ViewmodelParts"],
     "weldTo": "HumanoidRootPart",
     "groupWeld": { "Scythe": "RightHand" },
     "remove": ["Hood", "Void", "Sleeve", "BoneArm", "HoodShadow"],

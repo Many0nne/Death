@@ -1,12 +1,15 @@
--- Mains et faux de la Mort en première personne (#74), pour le seul joueur Mort, pendant la manche. Monté par
--- Client.Viewmodel à partir du modèle de la Mort (ReplicatedStorage.Characters.Death : bras du rig R15 et leurs os,
--- maillage des mains, faux), poses et états de Shared.DeathViewmodelPose. Les états suivent les vrais événements :
+-- Bras, mains et faux de la Mort en première personne (#74, refait en #111), pour le seul joueur Mort, pendant la
+-- manche. Un clone du modèle de la Mort (ReplicatedStorage.Characters.Death) réduit aux bras : maillages skinnés `Hands`
+-- (os des avant-bras et des mains) et `Sleeves` (la vraie manche de la cape), pièces du rig R15 qui portent leurs os,
+-- faux. Ses os sont posés à chaque image depuis Shared.DeathViewmodelPose (poses clés sur le rig, doigts compris) ; la
+-- manche bouge avec Shared.SleeveMotion, comme celle du corps vu par un mortel (Client.CloakAnimator). La racine du
+-- clone suit la caméra (les bras partent des vraies épaules du modèle). Les états suivent les vrais événements :
 -- - main tendue : une invite de la Mort tenue (préparer ou désarmer un piège, griller une ampoule, couper le
 --   disjoncteur ; ProximityPromptService), vers l'objet de l'invite ;
 -- - souffle : une charge de souffle dépensée (conteneur privé, Shared.TrapAttributes.BreathCharges) ;
 -- - fauchage : l'invite « Faucher » tenue (avancée = temps tenu / durée de l'invite) ;
 -- - traction : une lutte pour l'âme en cours (attribut SoulPull sur l'agonisant, joueur ou faux joueur de debug).
--- Dans l'ombre, mains et faux sont voilées de noir et à demi transparentes ; à la lumière, pleines.
+-- Dans l'ombre, bras, manches et faux sont voilés de noir et à demi transparents ; à la lumière, pleins.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -19,162 +22,253 @@ local CameraRules = require(Shared:WaitForChild("CameraRules"))
 local DeathLook = require(Shared:WaitForChild("DeathLook"))
 local DeathRules = require(Shared:WaitForChild("DeathRules"))
 local DeathViewmodelPose = require(Shared:WaitForChild("DeathViewmodelPose"))
+local DeathWelds = require(Shared:WaitForChild("DeathWelds"))
 local LightAttributes = require(Shared:WaitForChild("LightAttributes"))
 local Match = require(Shared:WaitForChild("Match"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
+local SleeveMotion = require(Shared:WaitForChild("SleeveMotion"))
 local TrapAttributes = require(Shared:WaitForChild("TrapAttributes"))
 local ViewmodelMotion = require(Shared:WaitForChild("ViewmodelMotion"))
-local Viewmodel = require(script.Parent:WaitForChild("Viewmodel"))
 
 local State = DeathViewmodelPose.State
 
--- Pièces du modèle de la Mort gardées (docs/assets.md) : maillage des mains (à la racine), faux, et les pièces du rig
--- qui portent les os du maillage (invisibles) ; le reste (voile, robe, lanières, manches, torse, jambes, tête) est
--- retiré du clone
-local LEFT = { "LeftUpperArm", "LeftLowerArm", "LeftHand" }
-local RIGHT = { "RightUpperArm", "RightLowerArm", "RightHand" }
-local CORE = { "UpperTorso" }
+-- Pièces du modèle de la Mort gardées : maillages skinnés des bras (à la racine du modèle, #101), faux, racine et
+-- pièces du rig R15 qui portent les os du corps (invisibles) ; le reste (voile, robe, lanières, torse, jambes, tête)
+-- est retiré du clone
+local KEEP = {
+	HumanoidRootPart = true,
+	UpperTorso = true,
+	LeftUpperArm = true,
+	LeftLowerArm = true,
+	LeftHand = true,
+	RightUpperArm = true,
+	RightLowerArm = true,
+	RightHand = true,
+	Hands = true,
+	Sleeves = true,
+	Scythe = true,
+}
+-- Pièces dessinées (voilées dans l'ombre) : maillages des bras ; la faux s'y ajoute
+local DRAWN = { "Hands", "Sleeves" }
 local SCYTHE_NAME = "Scythe"
-local ARM_NAME = "Arm"
-local HANDS_NAME = "Hands"
--- #110 : pièces gardées pour le viewmodel seul (Model à part du modèle, cachées) ; l'ancien maillage des mains y remplace
--- celui du corps (Shared.DeathViewmodelPose : le viewmodel garde l'ancienne prise jusqu'à #111)
-local VIEWMODEL_PARTS = "ViewmodelParts"
-local VIEWMODEL_HANDS = "ViewmodelHands"
--- Couleur des manches d'ombre : celle de la robe et des manches du modèle (tools/models/death.manifest.json)
-local SLEEVE_COLOR = Color3.fromRGB(12, 12, 15)
 -- Attribut du modèle du viewmodel qui porte l'état affiché (Shared.DeathViewmodelPose.State)
 local STATE_ATTRIBUTE = "State"
 -- Constante de temps du balancement quand la caméra tourne (secondes)
 local SWAY_TAU = 0.12
 -- Période de répétition des gestes imposés par l'attribut de debug (souffle, fauchage), secondes
 local DEBUG_LOOP = { [State.Blow] = 1.5, [State.Reap] = DeathViewmodelPose.REAP_TIME + 1 }
+-- Studio : attribut du Player qui reçoit le coût moyen par image du viewmodel (microsecondes, mesures #111)
+local COST_ATTRIBUTE = "DebugViewmodelCost"
 
 local DeathViewmodel = {}
 
+type BoneState = { bone: Bone, name: string, parent: string?, rest: CFrame, restInverse: CFrame }
+type Mount = {
+	model: Model,
+	root: BasePart,
+	parts: { BasePart },
+	offsets: { CFrame },
+	scythe: { BasePart },
+	scytheRest: { CFrame },
+	all: { BasePart },
+	frames: { CFrame },
+	bones: { BoneState },
+	drawn: { [BasePart]: number },
+	highlight: Highlight,
+	chains: { [string]: any },
+	shown: boolean,
+	look: number?,
+}
+
+-- Cette méthode permet de rendre une pièce du viewmodel inerte lorsqu'il est monté : ancrée, sans collision, ni
+-- rayon, ni contact, ni ombre portée.
+local function inert(part: BasePart)
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Massless = true
+end
+
 -- Cette méthode permet de construire le viewmodel lorsque le joueur devient la Mort pour la première fois : clone du
--- modèle de la Mort réduit aux bras, aux mains et à la faux ; nil si le modèle manque (place sans les assets).
-local function build(): any
+-- modèle de la Mort réduit aux bras et à la faux, os relevés au repos ; nil si le modèle manque (place sans les
+-- assets).
+local function build(): Mount?
 	local characters = ReplicatedStorage:FindFirstChild("Characters")
 	local template = characters and characters:FindFirstChild("Death")
 	if not template or not template:IsA("Model") then
-		warn("[Mort] ReplicatedStorage.Characters.Death introuvable : pas de mains en première personne")
+		warn("[Mort] ReplicatedStorage.Characters.Death introuvable : pas de bras en première personne")
 		return nil
 	end
 	local model = template:Clone()
 	model.Name = "DeathViewmodel"
-	local root = model:FindFirstChild("HumanoidRootPart")
-	-- repère de la racine : les mesures du modèle (Shared.DeathViewmodelPose) y sont exprimées, et une pose sans
-	-- rotation garde l'orientation naturelle des bras par rapport au corps
-	local rootFrame = if root and root:IsA("BasePart") then root.CFrame else CFrame.identity
-	local keep = { [SCYTHE_NAME] = true, [HANDS_NAME] = true, [VIEWMODEL_PARTS] = true }
-	for _, list in { LEFT, RIGHT, CORE } do
-		for _, name in list do
-			keep[name] = true
-		end
-	end
 	for _, child in model:GetChildren() do
-		if not keep[child.Name] then
+		if not KEEP[child.Name] then
 			child:Destroy()
 		end
 	end
-	local extra = model:FindFirstChild(VIEWMODEL_PARTS)
-	local frozen = extra and extra:FindFirstChild(VIEWMODEL_HANDS)
-	if frozen and frozen:IsA("BasePart") then
-		local current = model:FindFirstChild(HANDS_NAME)
-		if current then
-			current:Destroy()
+	for _, d in model:GetDescendants() do
+		if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ParticleEmitter") then
+			d:Destroy()
 		end
-		frozen.Name = HANDS_NAME
-		frozen.Transparency = 0
-		frozen.Parent = model
 	end
-	if extra then
-		extra:Destroy()
-	end
-	local hands = model:FindFirstChild(HANDS_NAME)
-	local scythe = model:FindFirstChild(SCYTHE_NAME)
-	if not hands or not hands:IsA("BasePart") then
-		warn("[Mort] maillage des mains introuvable dans le modèle de la Mort : pas de mains en première personne")
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local hands = model:FindFirstChild("Hands")
+	if not root or not root:IsA("BasePart") or not hands or not hands:IsA("BasePart") then
+		warn("[Mort] racine ou maillage des mains absent du modèle de la Mort : pas de bras en première personne")
 		model:Destroy()
 		return nil
 	end
-	-- Sur le personnage, le maillage des mains est à la racine et suit ses os (#101). Ici, il est rangé dans un Model à
-	-- part : un maillage skinné ne cherche ses os que dans son Model le plus proche, il reste donc rigide et chaque
-	-- clone se pose comme une pièce (gestes par os : #111). Les manches du modèle (à la racine, non gardées) sont
-	-- retirées plus haut : elles couvriraient la moitié de l'écran (constaté) ; des manches d'ombre les remplacent
-	-- (Shared.DeathViewmodelPose.SLEEVE).
-	local arm = Instance.new("Model")
-	arm.Name = ARM_NAME
-	hands.Parent = arm
-	arm.Parent = model
-
-	-- Cette méthode permet de relever les pièces nommées d'un groupe lorsque le viewmodel est construit.
-	local function collect(names: { string }): { BasePart }
-		local parts = {}
-		for _, name in names do
-			local part = model:FindFirstChild(name)
-			if part and part:IsA("BasePart") then
-				table.insert(parts, part)
-			end
-		end
-		return parts
-	end
-
-	-- Cette méthode permet de créer les ellipsoïdes de la manche d'ombre d'un bras lorsque le viewmodel est construit :
-	-- l'ourlet du poignet puis les ellipsoïdes de la manche, posés et dimensionnés à chaque image.
-	local function sleeve(side: string): { BasePart }
-		local parts = {}
-		for i = 0, DeathViewmodelPose.SLEEVE.count do
-			local part = Instance.new("Part")
-			part.Name = string.format("ShadowSleeve%s%d", side, i)
-			part.Material = Enum.Material.Fabric
-			part.Color = SLEEVE_COLOR
-			part.Size = Vector3.one * 0.2
-			part.Transparency = if i == 0 then DeathViewmodelPose.SLEEVE.cuff.transparency else 0
-			local mesh = Instance.new("SpecialMesh")
-			mesh.MeshType = Enum.MeshType.Sphere
-			mesh.Parent = part
-			table.insert(parts, part)
-		end
-		return parts
-	end
-
-	local blade = {}
+	-- Un maillage skinné ne suit ses os que relié par une articulation aux pièces qui les portent (#101) : soudures
+	-- gardées et réparées ; toutes les pièces sont ancrées et placées une à une (les articulations restent).
+	DeathWelds.repair(model)
+	local scythe = model:FindFirstChild(SCYTHE_NAME)
+	local blade: { BasePart } = {}
 	if scythe then
 		for _, d in scythe:GetDescendants() do
 			if d:IsA("BasePart") then
 				table.insert(blade, d)
+			elseif d:IsA("JointInstance") or d:IsA("WeldConstraint") then
+				-- la faux suit l'os R_Hand, pas la pièce RightHand du rig (immobile dans le viewmodel)
+				d:Destroy()
 			end
 		end
 	end
-	-- Un clone du maillage des mains par main (Shared.DeathViewmodelPose : le maillage est rigide, chaque clone est
-	-- posé de sorte que son autre main reste hors du champ). Les pièces du rig (invisibles, gardées avec les os du
-	-- maillage) suivent le clone droit.
-	local rightHands = hands:Clone()
-	rightHands.Name = HANDS_NAME .. "Right"
-	rightHands.Parent = arm
-	hands.Name = HANDS_NAME .. "Left"
-	local right = { rightHands }
-	for _, list in { LEFT, RIGHT, CORE } do
-		for _, part in collect(list) do
-			table.insert(right, part)
+	local rootFrame = root.CFrame
+	local parts, offsets = {}, {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") and not (scythe and d:IsDescendantOf(scythe)) then
+			inert(d)
+			table.insert(parts, d)
+			table.insert(offsets, rootFrame:ToObjectSpace(d.CFrame))
 		end
 	end
-	-- manches d'ombre : pièces libres, gauche puis droite (ordre de Shared.DeathViewmodelPose.sleeves, aplati)
-	local loose = sleeve("Left")
-	for _, part in sleeve("Right") do
-		table.insert(loose, part)
+	local scytheRest = {}
+	for _, part in blade do
+		inert(part)
+		table.insert(scytheRest, rootFrame:ToObjectSpace(part.CFrame))
 	end
-	-- ancre : ancienne place de la pièce RightHand, orientation du corps (Shared.DeathViewmodelPose.ANCHOR, fixe depuis
-	-- #110 : le rig R15 suit la tenue en bâton) ; la faux a son repère de montage (SCYTHE_MOUNT), qui la ramène à
-	-- l'ancienne place
-	local anchor = rootFrame * CFrame.new(DeathViewmodelPose.ANCHOR)
-	return Viewmodel.new(model, {
-		left = { anchor = anchor, parts = { hands } },
-		right = { anchor = anchor, parts = right },
-		scythe = { anchor = rootFrame * DeathViewmodelPose.SCYTHE_MOUNT, parts = blade },
-	}, loose)
+	-- os du corps : repère de repos (racine), parent Roblox (os ou pièce du rig)
+	local bones: { BoneState } = {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("Bone") and DeathViewmodelPose.BONE[d.Name] then
+			d.Transform = CFrame.identity
+		end
+	end
+	for _, d in model:GetDescendants() do
+		if d:IsA("Bone") and DeathViewmodelPose.BONE[d.Name] then
+			local rest = rootFrame:ToObjectSpace(d.WorldCFrame)
+			local parent = d.Parent
+			table.insert(bones, {
+				bone = d,
+				name = d.Name,
+				parent = if parent and parent:IsA("Bone") then parent.Name else nil,
+				rest = rest,
+				restInverse = rest:Inverse(),
+			})
+		end
+	end
+	local drawn = {}
+	for _, name in DRAWN do
+		local part = model:FindFirstChild(name)
+		if part and part:IsA("BasePart") then
+			drawn[part] = part.Transparency
+		end
+	end
+	for _, part in blade do
+		if part.Transparency < 1 then
+			drawn[part] = part.Transparency
+		end
+	end
+	local highlight = Instance.new("Highlight")
+	highlight.Name = "ViewmodelVeil"
+	highlight.FillColor = Color3.new(0, 0, 0)
+	highlight.OutlineTransparency = 1
+	highlight.FillTransparency = 1
+	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
+	highlight.Enabled = false
+	highlight.Adornee = model
+	highlight.Parent = model
+	local chains = {}
+	for k, s in DeathViewmodelPose.SLEEVES do
+		local first, second = DeathViewmodelPose.BONE[s.first], DeathViewmodelPose.BONE[s.second]
+		if first and second then
+			chains[s.side] = SleeveMotion.new(first.head, second.head, second.tail, k * 1.7)
+		end
+	end
+	local frames = table.create(#parts + #blade)
+	local all = table.clone(parts)
+	table.move(blade, 1, #blade, #parts + 1, all)
+	return {
+		model = model,
+		root = root,
+		parts = parts,
+		offsets = offsets,
+		scythe = blade,
+		scytheRest = scytheRest,
+		all = all,
+		frames = frames,
+		bones = bones,
+		drawn = drawn,
+		highlight = highlight,
+		chains = chains,
+		shown = false,
+		look = nil,
+	}
+end
+
+-- Cette méthode permet d'afficher ou de cacher le viewmodel lorsque le joueur entre dans l'état qui le montre ou en
+-- sort (le modèle quitte le monde quand il est caché : rien n'est dessiné ni posé).
+local function show(mount: Mount, visible: boolean)
+	if mount.shown == visible then
+		return
+	end
+	mount.shown = visible
+	mount.model.Parent = if visible then workspace.CurrentCamera else nil
+	if not visible then
+		for _, chain in mount.chains do
+			chain.points = nil
+		end
+	end
+end
+
+-- Cette méthode permet de poser le viewmodel lorsque l'image est rendue : racine collée à la caméra (`rootFrame`),
+-- os posés (`deltas` : déplacements de Shared.DeathViewmodelPose.fk, repère de la racine), faux dans la main droite.
+local function render(mount: Mount, rootFrame: CFrame, deltas: { [string]: CFrame })
+	local frames = mount.frames
+	local n = #mount.parts
+	for k, offset in mount.offsets do
+		frames[k] = rootFrame * offset
+	end
+	local scythe = rootFrame * DeathViewmodelPose.scythe(deltas)
+	for k, rest in mount.scytheRest do
+		frames[n + k] = scythe * rest
+	end
+	workspace:BulkMoveTo(mount.all, frames, Enum.BulkMoveMode.FireCFrameChanged)
+	for _, b in mount.bones do
+		local d = deltas[b.name]
+		local parent = if b.parent then deltas[b.parent] else nil
+		if d then
+			local relative = if parent then parent:Inverse() * d else d
+			b.bone.Transform = b.restInverse * relative * b.rest
+		end
+	end
+end
+
+-- Cette méthode permet de régler l'aspect du viewmodel lorsque la lumière change : transparence ajoutée aux pièces
+-- dessinées et transparence du voile noir (1 : pas de voile).
+local function setLook(mount: Mount, transparency: number, fill: number)
+	local key = transparency * 1e3 + fill
+	if mount.look == key then
+		return
+	end
+	mount.look = key
+	for part, base in mount.drawn do
+		part.Transparency = base + (1 - base) * transparency
+	end
+	mount.highlight.Enabled = fill < 1
+	mount.highlight.FillTransparency = fill
 end
 
 -- Cette méthode permet de trouver la position de l'objet d'une invite lorsque la main se tend vers lui (pièce,
@@ -218,7 +312,7 @@ end
 function DeathViewmodel.start()
 	local player = Players.LocalPlayer
 	local studio = RunService:IsStudio()
-	local viewmodel = nil
+	local mount: Mount? = nil
 	local built = false
 	-- invite de la Mort tenue : { prompt, start, reap }
 	local holding: { prompt: ProximityPrompt, start: number, reap: boolean }? = nil
@@ -232,6 +326,7 @@ function DeathViewmodel.start()
 	local lastLook: Vector3? = nil
 	local debugValue: any = nil
 	local debugSetAt = 0
+	local cost, costFrames = 0, 0
 
 	ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt)
 		if prompt:GetAttribute(LightAttributes.PromptRole) == DeathRules.Role.Death then
@@ -279,17 +374,18 @@ function DeathViewmodel.start()
 				== CameraRules.Mode.FirstPerson
 		if active and not built then
 			built = true
-			viewmodel = build()
+			mount = build()
 		end
-		if not viewmodel then
+		if not mount then
 			return
 		end
-		viewmodel:show(active)
+		show(mount, active)
 		if not active then
 			holding, lastLook = nil, nil
 			return
 		end
-		local now = os.clock()
+		local started = os.clock()
+		local now = started
 		local cameraCFrame = camera.CFrame
 
 		-- Invite lâchée sans signal (détruite, désactivée, hors de portée) : la main revient
@@ -344,7 +440,7 @@ function DeathViewmodel.start()
 			info.moving = math.clamp(Vector3.new(v.X, 0, v.Z).Magnitude / DeathRules.SPEED_SHADOW, 0, 1)
 		end
 
-		-- Balancement : la main traîne quand le regard tourne
+		-- Balancement : les bras traînent quand le regard tourne
 		local look = cameraCFrame.LookVector
 		local target = Vector3.zero
 		if lastLook and dt > 0 then
@@ -360,25 +456,28 @@ function DeathViewmodel.start()
 			fadeFrom = shown
 			changedAt = now
 			-- lisible depuis Studio (vérification des événements), sans effet sur le jeu
-			viewmodel.model:SetAttribute(STATE_ATTRIBUTE, state)
+			mount.model:SetAttribute(STATE_ATTRIBUTE, state)
 		end
-		local poses = ViewmodelMotion.crossfade(
+		local pose = ViewmodelMotion.crossfade(
 			fadeFrom,
-			DeathViewmodelPose.frames(state, info),
+			DeathViewmodelPose.pose(state, info),
 			now - changedAt,
 			DeathViewmodelPose.BLEND_TIME
 		)
-		for name, pose in poses do
-			poses[name] = CFrame.new(sway) * pose
+		shown = pose
+		local rootFrame = cameraCFrame * CFrame.new(sway) * DeathViewmodelPose.VIEW
+		-- manches : le pan suit le mouvement de l'avant-bras dans le monde (marche, caméra, gestes)
+		local deltas = DeathViewmodelPose.fk(pose)
+		local posed = table.clone(pose)
+		for _, s in DeathViewmodelPose.SLEEVES do
+			local chain = mount.chains[s.side]
+			if chain then
+				SleeveMotion.step(chain, dt, rootFrame * deltas[s.parent], now)
+				posed[s.first] = chain.q1
+				posed[s.second] = chain.q2
+			end
 		end
-		shown = poses
-		-- manches d'ombre : du poignet à l'épaule, fondus et balancés avec les mains
-		local sleeves = DeathViewmodelPose.sleeves(poses)
-		local loose = table.clone(sleeves.left)
-		for _, part in sleeves.right do
-			table.insert(loose, part)
-		end
-		viewmodel:render(cameraCFrame, poses :: any, loose)
+		render(mount, rootFrame, DeathViewmodelPose.fk(posed))
 
 		local exposed = player:GetAttribute(LightAttributes.Exposed) == true
 		light = DeathLook.approach(
@@ -388,7 +487,16 @@ function DeathViewmodel.start()
 			DeathViewmodelPose.FADE_TIME,
 			dt
 		)
-		viewmodel:setLook(DeathViewmodelPose.look(light))
+		setLook(mount, DeathViewmodelPose.look(light))
+
+		if studio then
+			cost += os.clock() - started
+			costFrames += 1
+			if costFrames >= 120 then
+				player:SetAttribute(COST_ATTRIBUTE, math.round(cost / costFrames * 1e6))
+				cost, costFrames = 0, 0
+			end
+		end
 	end)
 end
 

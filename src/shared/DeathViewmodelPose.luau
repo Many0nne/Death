@@ -174,6 +174,8 @@ local function cached(name: string): Pose
 	return pose
 end
 
+local IDENTITY = CFrame.new()
+
 -- Cette méthode permet de fondre deux poses lorsqu'un geste passe de l'une à l'autre (part `w` de la seconde, rotation
 -- sphérique os par os ; un os absent d'une pose y est au repos).
 function DeathViewmodelPose.blend(a: Pose, b: Pose, w: number): Pose
@@ -188,7 +190,7 @@ function DeathViewmodelPose.blend(a: Pose, b: Pose, w: number): Pose
 	end
 	for bone, q in b do
 		if not a[bone] then
-			out[bone] = CFrame.identity:Lerp(q, w)
+			out[bone] = IDENTITY:Lerp(q, w)
 		end
 	end
 	return out
@@ -308,8 +310,11 @@ function DeathViewmodelPose.aim(pose: Pose, direction: Vector3?, t: number)
 		dir = Vector3.new(dir.X * 0.3, -0.3, -1).Unit
 	end
 	local depth = -claw.Z
-	local screen = ViewmodelMotion.project(dir * depth / math.max(-dir.Z, 1e-3), DeathViewmodelPose.FOV, DeathViewmodelPose.ASPECT)
-		or Vector2.zero
+	local screen = ViewmodelMotion.project(
+		dir * depth / math.max(-dir.Z, 1e-3),
+		DeathViewmodelPose.FOV,
+		DeathViewmodelPose.ASPECT
+	) or Vector2.zero
 	screen = Vector2.new(math.clamp(screen.X, r.minX, r.maxX), math.clamp(screen.Y, r.minY, r.maxY))
 	local wanted = ViewmodelMotion.unproject(screen, depth, DeathViewmodelPose.FOV, DeathViewmodelPose.ASPECT)
 	local from, to = (claw - shoulder).Unit, (wanted - shoulder).Unit

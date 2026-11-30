@@ -68,6 +68,19 @@ def find(name):
     raise SystemExit(f"pièce {name} introuvable")
 
 
+def stylua(path):
+    """Cette méthode permet de formater un module Luau généré avec StyLua (outil Rokit, tools/check.sh le contrôle)
+    lorsqu'il vient d'être écrit ; prévient s'il manque."""
+    import shutil
+    import subprocess
+
+    exe = shutil.which("stylua") or os.path.expanduser("~/.rokit/bin/stylua.exe")
+    if not os.path.isfile(exe) and not shutil.which("stylua"):
+        print(f"stylua introuvable : lancer bash tools/check.sh --fix ({path})")
+        return
+    subprocess.run([exe, path], cwd=ROOT, check=False)
+
+
 def vec(p):
     """Cette méthode permet d'écrire un Vector3 Luau."""
     return f"Vector3.new({p[0]:.3f}, {p[1]:.3f}, {p[2]:.3f})"
@@ -118,6 +131,7 @@ def write(bone_names, scythe_marks, voxel=0.04, out=OUT):
     )
     with open(out, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
+    stylua(out)
     print(f"OK {out} : {len(hands)} points des mains, {len(sleeves)} des manches, {len(shaft) + len(blade)} de la faux")
 
 

@@ -570,6 +570,7 @@ def write_module(rest, poses, sc):
     lines += ["}", "", "return Keys", ""]
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines))
+    hand_points.stylua(OUT)
     report["_bones"] = list(rest.order)
     report["_scythe"] = sc.marks
     report["_leftGrip"] = {k: v for k, v in LEFT_GRIP_REPORT.items() if k in ("palm_angle", "tip_gaps", "Index",
