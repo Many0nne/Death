@@ -44,7 +44,7 @@ rig R15 de #73 :
   `HumanoidRootPart.Root`), `Tatters` (lanières, skinnées sur les mêmes os que la robe ; vues d'un mortel hors
   faisceau, cachées avec le reste du corps sous la colonne d'ombre, #98), `Hands` (os des avant-bras et des mains,
   chaque os pondéré à 100 % sur l'os du rig qui le porte, groupe `Arm`) et `Sleeves` (manches drapées, groupe `Arm`), ces deux-là **skinnées sur
-  les os du corps** (`BodyRig`, racine `Spine`, 39 os depuis #110 : bras, avant-bras, radius, main, trois phalanges par doigt ; section « Rig des bras »), que le remontage
+  les os du corps** (`BodyRig`, racine `Spine`, 39 os depuis #110 : bras, avant-bras, radius, main, trois phalanges par doigt ; section « Rig des bras » ; 43 depuis #111 : deux os par manche, section « Viewmodel refait »), que le remontage
   range sous les pièces du rig R15 (`bones.body.attach` : `Spine` sous `UpperTorso`, `R_UpperArm` sous
   `RightUpperArm`, etc.) : tourner un os (`Bone.Transform`) ou une articulation du rig déforme les bras et les doigts
   (mesuré, #101). Le corps de la Mort ne reprend pas le script `Animate` par défaut (`Server.DeathBody`) : la marche
@@ -195,48 +195,10 @@ boîte au bout sa coupelle de tissu `LivingChandelierCup3` (reproduit dans Studi
 ![](mort/v98/vue-mort-sombre.jpg) (déjà sans corps visible en manche à 5,78 studs : la caméra de Roblox rendait le
 corps transparent ; #91 le garantit et y ajoute la fumée).
 
-**Viewmodel de la Mort (#74)** : `Client.Viewmodel` (montage générique, réutilisable pour la lampe torche #67 :
-groupes de pièces locales, ancrées et inertes, collées à la caméra par `workspace:BulkMoveTo`) et `Client.DeathViewmodel`
-(clone de `ReplicatedStorage.Characters.Death` réduit au maillage `Hands`, à la faux et aux pièces du rig, poses de
-`Shared.DeathViewmodelPose`, mouvement de `Shared.ViewmodelMotion`). Constaté dans Studio : le maillage `Hands` ne suit
-pas ses os dans un clone (`Bone.Transform` sur `L_Hand`, `L_Forearm`... sans effet, pièces du rig soudées en un seul
-assemblage, `AnimationController` et `Animator` ajoutés, maillage désancré : il reste dans la pose du modèle, rigide
-avec sa pièce ; cause trouvée en #101 : groupe `Model` imbriqué et soudure perdue, section « Skinning »). Le maillage
-est donc **cloné deux fois** (rangé dans un Model à part, il reste rigide jusqu'à #111), un clone par main : chaque clone est posé de sorte que son
-autre main reste hors du champ (derrière la caméra ou hors du cadre ; contrôlé par les tests Lune sur les sommets réels
-de la main cachée, `tests/lib/DeathHandPoints.luau` généré par `tools/blender/hand_points.py`, grossis de 0,05 stud :
-une boîte englobante trop petite laissait passer une griffe dans le coin de l'écran), et les deux mains bougent chacune
-de leur côté. Pendant la lutte pour l'âme,
-les griffes gauches se posent sur le manche (contact visuel : la main ouverte ne se referme pas, #101), au-dessus de la
-main droite (un troisième clone, main serrée en
-seconde prise, laissait toujours son autre main dans le champ : constaté par le calcul). La faux, dans la main droite,
-tourne sur l'**axe de son manche** et y **glisse** (la main fermée reste sur le manche) : tenue par son extrémité basse
-au repos (glissement 3,61 studs, talon 0,08 d'écran sous la prise), lame au-dessus du cadre, ramenée devant pour
-faucher et tirer. Les règles de cadrage (capture de 1611 x 759, tests Lune `tests/lib/ViewmodelFraming.luau`,
-partagées avec le script de calage des poses) : rien sur les panneaux du HUD (`Shared.HudLayout` : rectangle
-x > 0,70, y > 0,80 du panneau du rôle, à 0,005 près ; liste des mortels en haut à gauche, x < 0,22, y < 0,35 avec quatre
-mortels) dans aucun état ; au repos, centre libre, manche visible à x > 0,69, penché de 15 à 25 degrés vers la droite
-en haut, 66 px de large au plus, griffes gauches sous y 0,62, mains entre 1,6 et 3,2 studs de la caméra. Le maillage
-s'arrête juste derrière les poignets (bout ouvert) : une **manche d'ombre** par bras le couvre, chapelet de six
-ellipsoïdes couleur de la robe qui se chevauchent le long d'une courbe du poignet à l'épaule (sous le cadre) : elle
-suit d'abord l'avant-bras, puis file vers l'épaule ; rayon 0,075 stud au poignet, 0,13 à l'épaule ; un ourlet opaque,
-effilé vers la main, couvre la jointure du poignet (un bout à demi transparent se lisait comme un disque gris sur un mur
-clair). Vue à l'écran, une manche ne tourne pas de plus de 60° sur sa partie visible, sans épingle (pendant le
-fauchage, l'épaule droite passe au-dessus du cadre, à droite, et la manche file vers le bord haut droit ; pendant la
-lutte, le repli de l'avant-bras droit reste caché derrière le poing et le manche). Au repos, la manche gauche entre par le bord bas
-(pente 47°, 0,056 d'écran d'épaisseur à l'entrée, 0,048 au poignet), la droite par le bord droit juste au-dessus du
-panneau du rôle (y 0,67, pente 38°, 0,063 et 0,049) : une entrée par le bas remettait l'autre main du clone droit
-dans le champ (constaté par le calcul). Les manches sont des pièces libres de `Client.Viewmodel`, hors du voile :
-dans l'ombre, transparence 0,6 (mains et faux : voile noir, `Highlight`, remplissage 0,15, transparence 0,35), jamais
-plus lisibles que la main ; à la lumière, pleines. Mesuré dans Studio (salon éclairé, 1611 x 759, différence de captures viewmodel
-affiché / caché) : 4,1 % de l'écran au repos, 0 % au centre ; 4,1 % main tendue vers la bibliothèque, 0 % au centre. Captures des états : attribut de debug `DebugViewmodel` sur le
-Player (Studio : `Rest`, `Reach`, `Blow:<âge>`, `Reap:<avancée>`, `Pull:<part>`) ; l'état affiché est l'attribut
-`State` du modèle `DeathViewmodel` sous la caméra. Armée, au bas du fauchage et pendant la lutte, la lame est
-présentée de face (vue de chant, elle disparaît : constaté), mesuré par l'angle entre la normale de la lame et le rayon
-de la caméra vers elle (pas l'axe de la caméra : une lame en haut de l'écran passait le test en restant de chant). Après (#91, #74) : repos ![](mort/vue-mort.jpg), regard
-en bas ![](mort/vue-mort-bas.jpg), en haut ![](mort/vue-mort-haut.jpg), pièce sombre ![](mort/vue-mort-sombre.jpg),
-main tendue vers la bibliothèque ![](mort/vue-mort-piege.jpg), souffle ![](mort/vue-mort-souffle.jpg), bas du fauchage
-![](mort/vue-mort-fauchage.jpg), lutte ![](mort/vue-mort-traction.jpg).
+**Viewmodel de la Mort** : refait en #111 (section « Viewmodel refait » plus bas) : les vrais bras du modèle, posés
+os par os. Le viewmodel de #74 (deux clones rigides du maillage des mains, faux qui glissait sur son manche, manches
+d'ombre en chapelets d'ellipsoïdes noirs) et ses captures restent dans l'historique : `docs/mort/vue-mort*.jpg`,
+`docs/mort/v101/`, `docs/mort/v110/`.
 
 **Refaire le modèle** (aucune retouche à la main) :
 1. modifier `tools/blender/death_model.py` (ou le manifeste) ; si une base sculptée change (tête, torse, mains, faux),
@@ -816,6 +778,82 @@ poignet (1,46 ; 1,31 ; −1,24)) ; `Death.rbxm` réexporté. Captures en Play (f
 planches `docs/mort/v110/planches/` (#115 itération 6 | #110). Rendus Blender avant / après :
 `docs/renders/death/v110/` (`tools/blender/render_rig.py` sur une scène de la chaîne, `render_hand_poses.py --src`
 pour l'« avant »), planches `docs/renders/death/v110/planches/`.
+
+### Viewmodel refait (#111)
+
+**Bras dédiés à la première personne** (`Client.DeathViewmodel`, `Shared.DeathViewmodelPose`) : un clone du modèle de
+la Mort réduit aux maillages skinnés `Hands` (os à nu) et `Sleeves` (la vraie manche de la cape, même texture que vue
+d'un mortel), aux pièces du rig R15 qui portent leurs os (`LowerTorso` compris : sans lui, l'articulation `Waist` ne
+relie plus le haut du rig à la racine et les maillages restent rigides, constaté dans Studio) et à la faux. Toutes les
+pièces sont ancrées et placées une à une, les soudures gardées (règle du skinning, #101). La racine du clone est collée
+à la caméra (`DeathViewmodelKeys.VIEW`, les yeux du spectre : les bras partent des vraies épaules, sans triche de
+longueur). À chaque image, `DeathViewmodelPose.pose` donne la rotation locale de chaque os, `fk` les compose en
+déplacements (repère de la racine), le client écrit `Bone.Transform` (`W0⁻¹ · Dparent⁻¹ · D · W0`, `W0` relevé au
+repos dans Studio : indépendant des axes des os importés) ; la faux suit l'os `R_Hand` (elle ne glisse plus). Plus de
+`ViewmodelParts` (retiré au remontage, `studio.removeModels`) ni de `SCYTHE_MOUNT`.
+
+**Poses en images clés** : `tools/blender/viewmodel_keys.py` (Blender sans interface) construit le modèle, calcule 14
+poses (`Rest`, `RestCurl`, `Reach`, `Blow`, `Reap0` à `Reap4` avec `Reap2b` et `Reap3b`, `PullFrom`, `PullTo`,
+`PullTug`), pose l'armature `BodyRig` et insère une image clé par pose (Action `Viewmodel`), rend chaque pose vue de la
+caméra du joueur (`docs/renders/death/v111/`), puis écrit `src/shared/DeathViewmodelKeys.luau` (rotations locales des
+os, généré, formaté par StyLua) et `tests/lib/DeathHandPoints.luau` (sommets des mains, des manches et de la faux avec
+leurs poids, pour les tests de cadrage). Chaque pose est décrite par la faux (point de prise, direction du manche et de
+la lame vus de la caméra) et la main gauche libre (poignet, doigts, dos de la main) ; les bras sont résolus par IK
+(coude cherché autour d'un pôle pour laisser au poignet la plus petite torsion), la pronation passe par l'os `Radius`
+(bornée à ±85°), la main droite garde la prise du modèle, la gauche prend le manche par le solveur de la prise
+(`hand.grip_frame` accepte la main gauche), les doigts libres viennent de `hand.relaxed_pose` (détendus, recourbés,
+ouverts, en griffe).
+- **Format** : poses lues depuis un fichier versionné, pas de `KeyframeSequence` ni d'animation envoyée : tout se
+  regénère depuis le dépôt (`blender -b --factory-startup --python tools/blender/viewmodel_keys.py -- [--render
+  <dossier>]`), les poses sont testées en Lune (cadrage sur les vrais sommets posés), et le jeu compose les poses à la
+  volée : fondus entre états (0,35 s), avancée du fauchage, part de l'âme et saccades de la traction, visée de la main
+  tendue (rotation de l'épaule vers l'objet, 25° au plus), doigts gauches qui bougent au repos (fondu `Rest` ↔
+  `RestCurl`, période 4,6 s), flottement. Une animation Roblox (`Animator`) ne mélange pas ces paramètres continus.
+- **Main gauche sur le manche** (fauchage, traction) : recollée à chaque image par une IK à deux os
+  (`DeathViewmodelPose.holdLeft`, prise relevée au repos dans `DeathViewmodelKeys.LEFT_HOLD`) : entre deux clés et
+  pendant un fondu, elle ne glisse pas (écart à l'axe du manche 0,152 stud au plus pour 0,151 dans la prise, mesuré en
+  Lune ; fondue directement d'une clé à l'autre, elle s'en écartait de 0,5 stud).
+- **Fauchage** : une lame de 2,75 studs tenue à deux mains ne peut pas finir au centre avec la douille visible et les
+  mains à portée (recherche sur les positions possibles) : la faux s'arme (lame qui barre le haut de l'écran, de face),
+  puis la lame tourne autour de la douille et descend devant le centre (`Reap2b`, de face).
+- **Doigts de la prise** : la prise du modèle est gardée (contrôles `checks.tip_errors` et `checks.thumb_errors`
+  inchangés, verts). L'étagement des doigts le long du manche n'est pas refait (écart, #128).
+
+**Manche vivante** (`Shared.SleeveMotion`, mêmes réglages en première personne et vu d'un mortel) : le pan qui pend
+sous l'avant-bras et l'ourlet portent deux os par manche (`<côté>_Sleeve1` sous l'avant-bras, `<côté>_Sleeve2`),
+placés et pondérés par `veil.drape_bones` sur la manche drapée : le tissu à moins de 0,14 stud de l'axe suit le bras
+seul, au-delà il passe sur les os de la manche (90 % au plus, du côté du pan seulement : sinon le dessus levé découvrait
+l'avant-bras). Les deux points de la chaîne vivent dans le monde, rappelés vers leur place de repos dans le repère de
+l'avant-bras : traîne (frottement de l'air), retard et élan sur les gestes et la caméra, pesanteur quand le bras se
+lève, souffle lent ; rotations bornées à 55° par os ; un saut de plus de 1,5 stud en une image (téléport) remet la
+chaîne au repos. `Client.CloakAnimator` l'applique au corps vu d'un mortel (bras immobiles), `Client.DeathViewmodel` à
+la manche du viewmodel. Manches : 8 os (`skin_Sleeves`), 4 influences au plus ; drapé, textures et triangles inchangés
+(69 840 / 70 000).
+
+**Mesures** :
+- manche (Lune, chaîne de la manche droite) : immobile, le pan ondule de 0,2 à 3,0° ; en glissade, traîne moyenne
+  10,9° à 9 studs/s (Mort à la lumière) et 27,5° à 20 studs/s (dans l'ombre) ; à l'arrêt, il repasse sa place en
+  0,07 s, élan maximal 0,16 et 0,31 stud à 0,18 s, puis s'amortit ; demi-tour de caméra en 0,4 s (bras à 2 studs) :
+  jusqu'à 65°. En jeu (Studio, os `R_Sleeve1` du viewmodel) : rotation de caméra ±60°, 14 à 50° ; marche dans le
+  salon, 2,5 à 41° ; bot Mort en glissade à 9 studs/s vu d'un mortel (demi-tours nets), 9 à 50° ;
+- coût par image (Studio, client) : mouvement des deux manches d'un corps 4,4 µs ; pose de repos et composition du
+  rig 17,7 µs, traction (IK de la main gauche comprise) 259 µs ; viewmodel complet (poses, manches, `Bone.Transform`,
+  placement des pièces) 347 µs en moyenne sur 120 images, partie avec la Mort et 4 mortels ;
+- poses (Blender, `tools/models/death.viewmodel.json`) : coude le plus plié 91° (sous les 120° de #127 : la manche ne
+  se tasse pas, #127 reste ouverte) ; pronation bornée à ±85° (atteinte en traction) ;
+- cadrage (Lune, écran de 1611 × 759) : repos, main gauche en (0,32 ; 0,85), main droite en (0,67 ; 0,69), lame
+  cachée, centre libre ; main tendue (0,46 ; 0,61) ; fauchage armé, pointe en (0,81 ; 0,09), lame de face 0,55 ;
+  traction, mains en (0,50 ; 0,67) et (0,55 ; 0,92), lame de face 0,44 ; règles de `tests/lib/ViewmodelFraming.luau`
+  vertes (mains et faux hors des panneaux du HUD, rien coupé par le plan proche, bras jamais croisés, coudes sous 120°,
+  main gauche sur le manche) ; la manche, opaque, peut passer derrière le panneau du rôle.
+
+**Dans Studio** : modèle asset 92499401018087 (os des manches ; images inchangées), remontage : 43 os du corps, 65 de
+la robe, `ViewmodelParts` retiré ; `Death.rbxm` réexporté. Dans l'ombre, la manche reste opaque et sans voile noir
+(mains et faux voilées) : à demi transparente, elle laissait voir les os de l'avant-bras ; voilée, ce n'était qu'une
+forme noire plate. Captures (écran simulé de 1611 × 759, salon éclairé et salle d'attente dans l'ombre) :
+`docs/mort/v111/apres/`, planches avant | après `docs/mort/v111/planches/` (`viewmodel-repos`, `main-tendue`,
+`souffle`, `fauchage`, `traction`, `telephone` (iPhone 16:9, Device Simulator), `bot-lampe`, `gros-plan-faux`,
+`bot-marche`). Rendus Blender des poses : `docs/renders/death/v111/`.
 
 ## Sculpt à la brosse (#89)
 

@@ -69,20 +69,21 @@ accomplir des objectifs pour fuir avant la fin de la nuit, en repérant les pré
   nettement, teintée de violet ; la lumière des lampes lui paraît rouge-orangé et plus forte (l'ampoule garde sa
   couleur), elle se lit comme un danger ; exposée, sa vue « brûle » (teinte chaude) le temps de l'exposition. Les mortels en jeu (et en agonie)
   gardent une silhouette pâle, cachée derrière les murs. Captures : `docs/mort/v69/`.
-- **Mains et faux en première personne** (#74, viewmodel, `src/shared/DeathViewmodelPose.luau`,
-  `Client.DeathViewmodel`) : les mains squelettes et la faux du modèle, collées à la caméra, visibles d'elle seule
-  pendant la manche. Griffes de la main gauche en bas à gauche, faux tenue par son extrémité basse dans le tiers droit
-  (manche penché vers le bord droit en haut, lame au-dessus du cadre au repos) ; des bras fins, en manches d'ombre
-  effilées vers le poignet, entrent par le bas (gauche) et par le bord droit juste au-dessus du panneau (droite). Le
-  centre de l'écran et les panneaux du HUD (indicateur ombre/lumière en bas à droite, liste des mortels en haut à
-  gauche) restent dégagés, dans tous les états. États, branchés sur le jeu : **repos** (flottement lent, période
-  3,6 s, ±0,03 stud) ; **main tendue** vers l'objet tant qu'une invite de la Mort est tenue (préparer ou désarmer un
-  piège, griller une ampoule, couper le disjoncteur) ; **souffle** (poussée de la main gauche, 0,7 s, quand une
-  charge part) ; **fauchage** (4 s, le temps de l'invite : la faux se lève, lame armée en haut, s'abat devant le
-  regard, la pointe passant devant le centre de l'écran, puis remonte) ; **traction** pendant la lutte pour l'âme (les
-  deux mains sur le manche, lame crochetée devant, la faux tire par saccades d'une seconde vers la caméra et vers le
-  bas). Chaque main bouge seule (un clone du maillage des mains par main montrée : le maillage ne suit pas ses os,
-  `docs/assets.md`) ; les doigts restent figés dans la pose du modèle (#101).
+- **Bras, mains et faux en première personne** (#74, refaits en #111 ; `src/shared/DeathViewmodelPose.luau`,
+  `Client.DeathViewmodel`) : les vrais bras du modèle (os à nu et la vraie manche de la cape jusqu'au poignet), posés
+  os par os d'après des poses clés sur le rig (doigts compris), collés à la caméra et partant des vraies épaules,
+  visibles de la Mort seule pendant la manche. Au repos, main gauche paume vers le haut, à demi visible en bas à
+  gauche, doigts qui s'ouvrent et se referment lentement (4,6 s) ; main droite au milieu du manche, faux dressée dans
+  le tiers droit, lame derrière l'épaule. La manche bouge comme celle du corps vu par un mortel (traîne, retard sur
+  les gestes et la caméra, ondulation, `Shared.SleeveMotion`). Le centre de l'écran reste dégagé au repos ; mains et
+  faux ne passent pas sur les panneaux du HUD (la manche, opaque, peut passer derrière le panneau du rôle). États,
+  branchés sur le jeu : **repos** (flottement lent) ; **main tendue** vers l'objet tant qu'une invite de la Mort est
+  tenue ; **souffle** (poussée de la main gauche, 0,7 s, quand une charge part) ; **fauchage** (4 s, le temps de
+  l'invite : la main gauche monte sur le manche au-dessus de la droite, la faux se lève et s'arme, lame qui barre le
+  haut de l'écran, puis la lame tourne autour de la douille et descend devant le centre) ; **traction** pendant la
+  lutte pour l'âme (deux mains sur le manche, lame crochetée au-dessus du centre, saccades d'une seconde vers la
+  caméra). La faux suit la main droite (elle ne glisse plus) ; la main gauche, sur le manche, y est recollée à chaque
+  image. Changements d'état fondus (0,35 s).
 - **Vision de la Mort** (touche) : écran gris, fils du destin reliant les points fragiles et leurs enchaînements
   possibles. Aide le débutant, récompense l'expert.
 - **Préparer** un point fragile : maintenir une touche (durée selon la taille du piège).
