@@ -16,6 +16,7 @@ local Agony = require(Shared.Agony)
 local AgonyAttributes = require(Shared.AgonyAttributes)
 local DeathRules = require(Shared.DeathRules)
 local GameConfig = require(Shared.GameConfig)
+local HudFormat = require(Shared.HudFormat)
 local LightAttributes = require(Shared.LightAttributes)
 local Match = require(Shared.Match)
 
@@ -372,8 +373,8 @@ function AgonyService:_attach(entry)
 		return
 	end
 	local id = entry.player.UserId
-	-- Un faux joueur de debug (#12) n'a pas de DisplayName
-	local name = entry.player.DisplayName or entry.player.Name
+	-- Un faux joueur de debug (#12) n'a pas de DisplayName, et un DisplayName peut être vide
+	local name = HudFormat.displayName(entry.player.DisplayName, entry.player.Name)
 	entry.root = root
 	entry.prompts = {
 		reap = self:_makePrompt(root, Role.Death, {

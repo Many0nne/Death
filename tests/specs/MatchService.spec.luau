@@ -194,6 +194,18 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("MatchService (noms du bilan, #103)", function()
+		T.it("un faux joueur sans IsA ni DisplayName retombe sur son Name", function()
+			local service, env, players = setup(3)
+			players[1].DisplayName = ""
+			service:startMatch({ test = true })
+			service:save(players[2])
+			service:kill(players[3])
+			T.expectEqual(env.encoded.death.name, "Joueur1")
+			T.expectEqual(env.encoded.mortals[1].name, "Joueur2")
+		end)
+	end)
+
 	T.describe("MatchService (sablier et fin)", function()
 		T.it("le temps restant est répliqué en secondes entières", function()
 			local service, env = setup(2)
