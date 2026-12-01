@@ -93,6 +93,9 @@ return function(T, Loader)
 					then player.role
 					else nil
 			end,
+			canStrike = function()
+				return not env.veiled
+			end,
 			clock = function()
 				return env.now
 			end,
@@ -219,6 +222,24 @@ return function(T, Loader)
 			death.Character.HumanoidRootPart.CFrame = CFrame.new(40, 0, 0)
 			env.trigger(prompt, death)
 			T.expectEqual(env.states[2], "Agony")
+		end)
+
+		T.it("refuse le fauchage de la Mort voilée, invite réservée à la Mort révélée (#142)", function()
+			local service, env = setup()
+			local victim = env.join(2, "Victime", "Mortal")
+			local death = env.join(1, "Mort", "Death", Vector3.new(3, 0, 0))
+			env.match:down(victim)
+			local prompt = service.entries[2].prompts.reap
+			T.expectEqual(prompt:GetAttribute(LA.PromptVeil), "Revealed")
+			env.veiled = true
+			env.trigger(prompt, death)
+			T.expectEqual(env.states[2], "Agony", "voilée : pas de fauchage")
+			T.expect(string.find(env.notices[#env.notices] or "", "voilée", 1, true) ~= nil, "refus annoncé")
+			T.expectEqual(service:botCanReap(death, 2), false, "un bot Mort voilé non plus")
+			env.veiled = false
+			T.expectEqual(service:botCanReap(death, 2), true)
+			env.trigger(prompt, death)
+			T.expectEqual(env.states[2], "Dead")
 		end)
 	end)
 

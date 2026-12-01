@@ -1,12 +1,17 @@
--- Vue de la Mort dans l'ombre (#69) : réglages et règles pures, appliqués par Client.DeathSight au seul joueur Mort.
--- L'ombre est son milieu : elle y lit la maison nettement, dans une teinte froide propre au rôle (violet de nuit),
--- au-dessus de l'ambiance commune (Shared.NightLighting, inchangée pour les mortels). Les lampes, rougies et
--- renforcées pour elle seule, brûlent : une zone éclairée tranche sur l'ombre violette et se lit comme un danger. Quand
--- la lumière l'expose, la vue « brûle » (teinte chaude, plus claire) le temps de l'exposition. Les mortels encore en
--- jeu gardent une silhouette pâle (âme), cachée derrière les murs : la vue aide à les repérer dans le noir, pas à
--- travers la maison.
+-- Vue de la Mort (#69, voilée / révélée #142) : réglages et règles pures, appliqués par Client.DeathSight au seul
+-- joueur Mort. La nuit est son milieu : elle y lit les lieux au-dessus de l'ambiance commune (Shared.NightLighting,
+-- inchangée pour les mortels). Les lampes, rougies et renforcées pour elle seule, se lisent comme les endroits où l'on
+-- peut la voir.
+-- - Voilée : la vue voilée, teinte froide propre au rôle (violet de nuit), nette jusqu'à 15 studs et brouillée au-delà
+--   (profondeur de champ) ; les mortels encore en jeu gardent une silhouette pâle (âme), cachée derrière les murs, en
+--   attendant la perception des cœurs (#143).
+-- - Révélée : vue normale, nette et sans teinte, plus de silhouettes.
+-- Le passage de l'une à l'autre suit le geste (veiledAmount) : la vue s'éclaircit quand la capuche est rabattue, se
+-- voile une fois la cape dissoute.
 local DeathRules = require(script.Parent.DeathRules)
 local Match = require(script.Parent.Match)
+
+local Veil = DeathRules.Veil
 
 local DeathSight = {}
 
@@ -31,24 +36,40 @@ DeathSight.atmosphere = table.freeze({
 
 export type Grade = { Saturation: number, Contrast: number, Brightness: number, TintColor: Color3 }
 
--- Correction colorimétrique de la Mort : dans l'ombre (`shadow`) et exposée (`light`). Elle remplace pour elle seule
--- la correction de la nuit, l'effet REPLACES de Lighting (Server.NightAmbience), désactivé localement. Saturation
--- presque neutre pour que les lampes restent rouges face à l'ombre violette ; contraste faible (à 0,3, les marches
--- de bois sombre retombaient au noir).
+-- Correction colorimétrique de la Mort : voilée (`veiled`, violet de nuit) et révélée (`revealed`, neutre). Elle
+-- remplace pour elle seule la correction de la nuit, l'effet REPLACES de Lighting (Server.NightAmbience), désactivé
+-- localement. Saturation presque neutre pour que les lampes restent rouges face à l'ombre violette ; contraste faible
+-- (à 0,3, les marches de bois sombre retombaient au noir). La teinte « brûlée » de la v1 (`dazzled`) est gardée pour
+-- l'éblouissement par la lampe (#145), pas encore branché.
 DeathSight.REPLACES = "NightColor"
 DeathSight.grade = table.freeze({
-	shadow = table.freeze({
+	veiled = table.freeze({
 		Saturation = -0.1,
 		Contrast = 0.05,
 		Brightness = 0,
 		TintColor = Color3.fromRGB(212, 200, 255),
 	}) :: Grade,
-	light = table.freeze({
+	revealed = table.freeze({
+		Saturation = 0,
+		Contrast = 0.05,
+		Brightness = 0,
+		TintColor = Color3.fromRGB(255, 255, 255),
+	}) :: Grade,
+	dazzled = table.freeze({
 		Saturation = -0.05,
 		Contrast = 0.1,
 		Brightness = 0.04,
 		TintColor = Color3.fromRGB(255, 206, 190),
 	}) :: Grade,
+})
+
+-- Vue voilée (#142) : nette jusqu'à `InFocusRadius` studs, brouillée au-delà (DepthOfFieldEffect de Lighting, local à
+-- la Mort, intensité au loin pleine voilée, nulle révélée)
+DeathSight.focus = table.freeze({
+	FocusDistance = 0,
+	InFocusRadius = 15,
+	FarIntensity = 0.8,
+	NearIntensity = 0,
 })
 
 -- Lampes (PointLight « Light » des parts MapTags.Lamp) vues par la Mort : couleur rouge-orangé et éclat multiplié,
@@ -58,10 +79,6 @@ DeathSight.lamp = table.freeze({
 	Color = Color3.fromRGB(255, 105, 40),
 	brightnessFactor = 1.6,
 })
-
--- Fondu de la brûlure (secondes de 0 à 1 et de 1 à 0) : vive à l'entrée dans la lumière, lente à s'éteindre
-DeathSight.BURN_RISE = 0.15
-DeathSight.BURN_FALL = 0.6
 
 -- Silhouette d'un mortel (Highlight, DepthMode Occluded : cachée derrière les murs)
 DeathSight.silhouette = table.freeze({
@@ -86,11 +103,36 @@ function DeathSight.isPrey(lightRole: string?, mortalState: string?, deathBody: 
 	return lightRole == DeathRules.Role.Mortal or mortalState == Match.MortalState.Agony
 end
 
--- Cette méthode permet de mélanger la correction de l'ombre et celle de l'exposition lorsque la brûlure avance :
--- `burn` de 0 (ombre) à 1 (pleine lumière).
-function DeathSight.gradeAt(burn: number): Grade
-	local t = math.clamp(burn, 0, 1)
-	local a, b = DeathSight.grade.shadow, DeathSight.grade.light
+-- Cette méthode permet de lisser une montée de 0 à 1 entre `a` et `b` (secondes).
+local function smooth(a: number, b: number, t: number): number
+	local x = math.clamp((t - a) / (b - a), 0, 1)
+	return x * x * (3 - 2 * x)
+end
+
+-- Cette méthode permet de donner la part voilée de la vue (1 : vue voilée, 0 : vue normale) dans un état de voile,
+-- `age` secondes après son début : elle s'éclaircit quand la capuche est rabattue (révélation), se voile une fois la
+-- cape dissoute (voile, Shared.DeathDrape).
+function DeathSight.veiledAmount(state: string?, age: number): number
+	if state == Veil.Revealing then
+		return 1 - smooth(0.35, 0.8, age)
+	elseif state == Veil.Veiling then
+		return smooth(1, 1.6, age)
+	elseif state == Veil.Revealed then
+		return 0
+	end
+	return 1
+end
+
+-- Cette méthode permet de savoir si la Mort voit les silhouettes des mortels lorsque sa vue est voilée d'autant.
+function DeathSight.seesPrey(veiled: number): boolean
+	return veiled > 0.5
+end
+
+-- Cette méthode permet de mélanger la vue normale et la vue voilée lorsque la Mort se voile ou se révèle : `veiled`
+-- de 0 (révélée) à 1 (voilée).
+function DeathSight.gradeAt(veiled: number): Grade
+	local t = math.clamp(veiled, 0, 1)
+	local a, b = DeathSight.grade.revealed, DeathSight.grade.veiled
 	return {
 		Saturation = a.Saturation + (b.Saturation - a.Saturation) * t,
 		Contrast = a.Contrast + (b.Contrast - a.Contrast) * t,

@@ -66,31 +66,55 @@ return function(T, Loader)
 		)
 	end)
 
-	T.describe("DeathSight.gradeAt", function()
-		T.it("dans l'ombre, la correction de l'ombre ; exposée, celle de la lumière", function()
-			local shadow, light = Sight.gradeAt(0), Sight.gradeAt(1)
-			T.expectNear(shadow.Saturation, Sight.grade.shadow.Saturation)
-			T.expectNear(light.Brightness, Sight.grade.light.Brightness)
-			T.expect(shadow.TintColor == Sight.grade.shadow.TintColor)
-			T.expect(light.TintColor == Sight.grade.light.TintColor)
+	T.describe("DeathSight : vue voilée / normale (#142)", function()
+		T.it("voilée, la teinte de la nuit de la Mort ; révélée, une vue neutre", function()
+			local revealed, veiled = Sight.gradeAt(0), Sight.gradeAt(1)
+			T.expectNear(veiled.Saturation, Sight.grade.veiled.Saturation)
+			T.expect(veiled.TintColor == Sight.grade.veiled.TintColor)
+			T.expect(revealed.TintColor == Color3.fromRGB(255, 255, 255), "vue normale : sans teinte")
+			T.expectNear(revealed.Saturation, 0)
 		end)
 
-		T.it("borne la brûlure entre 0 et 1 et mélange à mi-chemin", function()
-			T.expectNear(Sight.gradeAt(-1).Contrast, Sight.grade.shadow.Contrast)
-			T.expectNear(Sight.gradeAt(2).Contrast, Sight.grade.light.Contrast)
+		T.it("borne la part voilée entre 0 et 1 et mélange à mi-chemin", function()
+			T.expectNear(Sight.gradeAt(-1).Saturation, Sight.grade.revealed.Saturation)
+			T.expectNear(Sight.gradeAt(2).Saturation, Sight.grade.veiled.Saturation)
 			local half = Sight.gradeAt(0.5)
-			T.expectNear(half.Saturation, (Sight.grade.shadow.Saturation + Sight.grade.light.Saturation) / 2)
+			T.expectNear(half.Saturation, (Sight.grade.revealed.Saturation + Sight.grade.veiled.Saturation) / 2)
 		end)
 
-		T.it("ombre froide, lumière chaude : l'exposition se lit comme un danger", function()
-			local cold, warm = Sight.grade.shadow.TintColor, Sight.grade.light.TintColor
-			T.expect(cold.B > cold.R, "ombre froide")
-			T.expect(warm.R > warm.B, "lumière chaude")
+		T.it("voilée : nette jusqu'à 15 studs, brouillée au-delà", function()
+			T.expectEqual(Sight.focus.FocusDistance, 0)
+			T.expectEqual(Sight.focus.InFocusRadius, 15)
+			T.expect(Sight.focus.FarIntensity > 0.5, "brouillée au-delà")
+			T.expectEqual(Sight.focus.NearIntensity, 0, "nette de près")
+		end)
+
+		T.it(
+			"la vue suit le geste : s'éclaircit à la capuche rabattue, se voile une fois la cape dissoute",
+			function()
+				T.expectEqual(Sight.veiledAmount("Veiled", 0), 1)
+				T.expectEqual(Sight.veiledAmount("Revealed", 0), 0)
+				T.expectEqual(Sight.veiledAmount("Revealing", 0), 1, "pas de saut au début")
+				T.expectEqual(Sight.veiledAmount("Revealing", 1.2), 0, "normale avant la fin")
+				T.expectEqual(Sight.veiledAmount("Veiling", 0.5), 0, "nette tant que la cape n'est pas dissoute")
+				T.expectEqual(Sight.veiledAmount("Veiling", 2), 1)
+			end
+		)
+
+		T.it("silhouettes des mortels voilée seulement (en attendant les cœurs, #143)", function()
+			T.expect(Sight.seesPrey(1))
+			T.expect(not Sight.seesPrey(0))
+		end)
+
+		T.it("teinte de l'éblouissement (#145) gardée chaude, vue voilée froide", function()
+			local cold, warm = Sight.grade.veiled.TintColor, Sight.grade.dazzled.TintColor
+			T.expect(cold.B > cold.R, "voilée froide")
+			T.expect(warm.R > warm.B, "éblouie chaude")
 		end)
 
 		T.it("les lampes de la Mort brûlent : rouges à travers la teinte de l'ombre, plus fortes", function()
 			local lamp = Sight.lamp.Color
-			local tint = Sight.grade.shadow.TintColor
+			local tint = Sight.grade.veiled.TintColor
 			T.expect(lamp.R * tint.R > 2 * lamp.B * tint.B, "lampe filtrée nettement plus rouge que bleue")
 			local night = Night.lampColor
 			T.expect(lamp.R / lamp.B > night.R / night.B, "plus rouge que la lampe des mortels")

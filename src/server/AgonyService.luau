@@ -43,6 +43,8 @@ export type Deps = {
 	players: any, -- participants (Server.Roster, API de Players) : GetPlayers, PlayerAdded, PlayerRemoving
 	isStudio: boolean,
 	roleOf: (any) -> string?, -- rôle effectif (attribut LightRole)
+	-- la Mort peut faucher (révélée, #142 : DeathRules.canStrike sur l'attribut DeathVeil) ; absent : toujours
+	canStrike: ((any) -> boolean)?,
 	clock: () -> number,
 	serverTime: () -> number, -- horloge partagée avec les clients (workspace:GetServerTimeNow)
 	-- branche Triggered et PromptButtonHoldBegan d'une invite (joueur en argument)
@@ -74,6 +76,10 @@ local function defaultDeps(): Deps
 		-- Cette méthode permet de lire le rôle répliqué d'un joueur lorsqu'il agit sur un agonisant.
 		roleOf = function(player)
 			return player:GetAttribute(LA.LightRole)
+		end,
+		-- Cette méthode permet de savoir si la Mort est révélée lorsqu'elle veut faucher (#142).
+		canStrike = function(player)
+			return DeathRules.canStrike(player:GetAttribute(LA.Veil))
 		end,
 		clock = os.clock,
 		-- Cette méthode permet de lire l'horloge partagée avec les clients lorsqu'une échéance est publiée.
@@ -345,6 +351,9 @@ function AgonyService:_makePrompt(root: BasePart, role: string, props: { [string
 	prompt:SetAttribute(LA.PromptRole, role)
 	if role == Role.Mortal then
 		prompt:SetAttribute(LA.PromptState, Match.MortalState.Alive)
+	else
+		-- faucher : la Mort révélée seulement (#142)
+		prompt:SetAttribute(LA.PromptVeil, DeathRules.Veil.Revealed)
 	end
 	prompt:SetAttribute(LA.PromptAvailable, true)
 	prompt:SetAttribute(LA.PromptSight, true)
@@ -447,11 +456,18 @@ function AgonyService:_canReach(player, entry, distance: number): boolean
 	return true
 end
 
+-- Cette méthode permet de savoir si la Mort peut faucher dans son état de voile lorsqu'elle tient l'invite : révélée
+-- seulement (#142).
+function AgonyService:_canStrike(player): boolean
+	local canStrike = self.deps.canStrike
+	return canStrike == nil or canStrike(player)
+end
+
 -- Cette méthode permet de savoir si un bot Mort peut faucher un agonisant lorsque son maintien est fini (#66) : même
--- portée et même vue que l'invite d'un joueur.
+-- portée, même vue et même voile (révélée) que l'invite d'un joueur.
 function AgonyService:botCanReap(bot, id: number): boolean
 	local entry = self.entries[id]
-	return entry ~= nil and self:_canReach(bot, entry, REAP_DISTANCE)
+	return entry ~= nil and self:_canStrike(bot) and self:_canReach(bot, entry, REAP_DISTANCE)
 end
 
 -- Cette méthode permet de savoir si la faux d'une Mort tire déjà une âme lorsqu'un bot Mort cherche qui faucher (#66).
@@ -468,6 +484,10 @@ function AgonyService:_onReap(player, id: number, elapsed: number?)
 	end
 	if not DeathRules.isHoldValid(elapsed, GameConfig.REAP_DURATION) then
 		self.deps.warn(player.Name .. " : fauchage refusé, maintien invalide")
+		return
+	end
+	if not self:_canStrike(player) then
+		self.deps.notify(player, "voilée, impossible de faucher : se révéler d'abord")
 		return
 	end
 	if not self:_canReach(player, entry, REAP_DISTANCE) then

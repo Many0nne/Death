@@ -51,6 +51,10 @@ POLE_FREE = (-1.0, -0.45, 0.4)
 # repos (retour de l'utilisateur) : coude plus bas ; traction de l'âme : coude bas et dehors, bras tendu vers l'avant
 POLE_REST = (-0.55, -1.0, 0.2)
 POLE_PULL = (-0.6, -1.0, 0.1)
+# voilée / révélée (#142) : main levée vers la capuche, coude dehors et bas (il ne monte pas dans le champ) ; main qui
+# referme la cape devant la caméra, coude bas, sous l'avant-bras
+POLE_HOOD = (-0.6, -1.0, 0.3)
+POLE_SWEEP = (-0.3, -1.0, 0.2)
 # Prise de la main gauche sur le manche, au-dessus de la droite (t du manche) et côté d'où vient son poignet (repère
 # du manche posé dans le modèle : vers l'épaule gauche, un peu en arrière)
 LEFT_GRIP_T = scythe.HAND_T - 0.1
@@ -530,6 +534,15 @@ def build_poses(rest, sc):
     for name, scy in SCYTHE.items():
         if name.startswith("Reap"):
             add(name, scy, left_on)
+    # voilée / révélée (#142) : révélation (la main gauche monte saisir le bord de la capuche, la rabat en arrière, puis
+    # s'ouvre sur le côté pendant que la faux se dresse) et voile (la main gauche saisit le bord gauche de la cape et la
+    # referme devant la caméra) ; la faux reste au repos sauf quand elle se dresse
+    for name, left in (("HoodGrab", left_free(*LEFT["hoodGrab"], "grasp", POLE_HOOD)),
+                       ("HoodThrow", left_free(*LEFT["hoodThrow"], "grasp", POLE_HOOD)),
+                       ("VeilStart", left_free(*LEFT["veilStart"], "grasp", POLE_REST)),
+                       ("VeilSweep", left_free(*LEFT["veilSweep"], "grasp", POLE_SWEEP))):
+        add(name, rest_scythe, left, (roll,))
+    add("ScytheRaise", SCYTHE["raise"], left_free(*LEFT["open"], "open", POLE_REST), range(-30, 31, 10))
     return poses
 
 
@@ -545,6 +558,9 @@ SCYTHE = {
     "Reap0": ((0.85, -0.45, -1.7), (0.1, 1.0, 0.2), (0.0, 0.3, -1.0)),
     "Reap1": ((0.9, 0.0, -1.4), (0.3, 0.8, 0.5), (-0.2, 0.5, -0.8)),
     "Reap2": ((0.3, -1.1, -1.5), (-0.55, 0.25, -0.95), (-0.25, -0.95, 0.0)),
+    # révélation (#142) : la faux se dresse devant, à droite, manche penché vers l'avant (la lame entre par le haut du
+    # cadre), lame tournée vers la gauche
+    "raise": ((0.85, -0.5, -1.55), (-0.12, 0.72, -0.68), (-1.0, 0.1, 0.1)),
 }
 # Main gauche libre (espace caméra) : poignet, direction des doigts, dos de la main
 LEFT = {
@@ -560,6 +576,18 @@ LEFT = {
     "pullFrom": ((-0.2, -0.3, -1.9), (0.1, 0.9, -0.4), (0.05, -0.3, 0.95)),
     "pullTo": ((-0.4, -0.5, -1.35), (0.2, 0.85, -0.45), (0.1, -0.35, 0.93)),
     "pullTug": ((-0.12, -0.25, -2.0), (0.05, 0.92, -0.38), (0.0, -0.3, 0.95)),
+    # révélation (#142) : la main monte saisir le bord de la capuche en haut du cadre (doigts vers le haut, repliés sur le
+    # tissu, dos vers la caméra), puis la rabat en arrière par-dessus la tête (hors du cadre, en haut, par le milieu :
+    # par la gauche, la manche passait sur la liste des mortels) ; enfin elle
+    # s'ouvre sur le côté gauche, paume vers l'avant (la cape s'ouvre)
+    "hoodGrab": ((-0.12, 0.5, -1.05), (0.1, 0.95, -0.3), (-0.05, -0.3, 0.95)),
+    "hoodThrow": ((0.1, 1.05, -0.7), (0.05, 0.6, 0.8), (-0.1, 0.8, -0.6)),
+    "open": ((-1.3, -0.45, -1.25), (-0.35, 0.75, -0.55), (-0.5, -0.1, 0.86)),
+    # voile (#142) : la main saisit le bord gauche de la cape (bord gauche du cadre), puis la tire devant la caméra
+    # jusqu'au centre, au-dessus du manche de la faux (plus bas, elle semblait le saisir), dos de la main vers l'avant,
+    # doigts vers la droite
+    "veilStart": ((-1.05, -0.35, -1.05), (0.35, 0.8, -0.45), (-0.3, 0.3, -0.9)),
+    "veilSweep": ((0.08, 0.08, -1.15), (0.9, 0.35, -0.25), (0.15, 0.05, -0.98)),
 }
 
 

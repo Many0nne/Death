@@ -9,8 +9,12 @@
 -- - souffle : une charge de souffle dépensée (conteneur privé, Shared.TrapAttributes.BreathCharges) ;
 -- - fauchage : l'invite « Faucher » tenue (avancée = temps tenu / durée de l'invite) ;
 -- - frappe : l'invite « Faucher » accomplie (PromptTriggered), jouée en entier en temps réel ;
--- - traction : une lutte pour l'âme en cours (attribut SoulPull sur l'agonisant, joueur ou faux joueur de debug).
--- Dans l'ombre, bras, manches et faux sont voilés de noir et à demi transparents ; à la lumière, pleins.
+-- - traction : une lutte pour l'âme en cours (attribut SoulPull sur l'agonisant, joueur ou faux joueur de debug) ;
+-- - révélation et voile (#142) : l'état de voile publié par le serveur (attributs DeathVeil, DeathVeilAt), le geste
+--   calé sur son instant de début ; avec le tissu au bord du regard (Shared.DeathDrape : capuche en haut du cadre et
+--   pans de la cape sur les côtés tant qu'elle est voilée, rabattus et ouverts à la révélation, refermés devant la
+--   caméra puis dissous en fumée au voile).
+-- Voilée, bras, manches et faux sont voilés de noir et à demi transparents ; révélée, pleins.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -20,6 +24,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AgonyAttributes = require(Shared:WaitForChild("AgonyAttributes"))
 local CameraRules = require(Shared:WaitForChild("CameraRules"))
+local DeathDrape = require(Shared:WaitForChild("DeathDrape"))
 local DeathLook = require(Shared:WaitForChild("DeathLook"))
 local DeathRules = require(Shared:WaitForChild("DeathRules"))
 local DeathViewmodelPose = require(Shared:WaitForChild("DeathViewmodelPose"))
@@ -66,7 +71,16 @@ local DEBUG_LOOP = {
 	[State.Blow] = 1.5,
 	[State.Reap] = DeathViewmodelPose.REAP_TIME + 1,
 	[State.Strike] = DeathViewmodelPose.STRIKE_TIME + 1,
+	[State.Reveal] = DeathRules.REVEAL_TIME + 1,
+	[State.Veil] = DeathRules.VEIL_TIME + 1,
 }
+-- État de voile que joue un geste imposé par le debug (le tissu suit le même état)
+local DEBUG_VEIL = { [State.Reveal] = DeathRules.Veil.Revealing, [State.Veil] = DeathRules.Veil.Veiling }
+-- Tissu au bord du regard (#142) : teinte et matière de la cape du modèle (tools/models/death.manifest.json, Cloak)
+local DRAPE_COLOR = Color3.fromRGB(12, 12, 15)
+-- Fumée de la cape qui se dissout (texture de l'ombre de #98, Client.DeathView) : bouffées par lé du pan
+local DRAPE_SMOKE_TEXTURE = "rbxassetid://105518246295498"
+local DRAPE_PUFFS = 4
 -- Studio : attribut du Player qui reçoit le coût moyen par image du viewmodel (microsecondes, mesures #111)
 local COST_ATTRIBUTE = "DebugViewmodelCost"
 
@@ -88,6 +102,10 @@ type Mount = {
 	chains: { [string]: any },
 	shown: boolean,
 	look: number?,
+	drape: { BasePart },
+	drapeSmoke: { ParticleEmitter },
+	drapeFrames: { CFrame },
+	drapeFade: number?,
 }
 
 -- Cette méthode permet de rendre une pièce du viewmodel inerte lorsqu'il est monté : ancrée, sans collision, ni
@@ -217,6 +235,45 @@ local function build(): Mount?
 	local frames = table.create(#parts + #blade)
 	local all = table.clone(parts)
 	table.move(blade, 1, #blade, #parts + 1, all)
+	-- tissu au bord du regard (Shared.DeathDrape) : lés sombres de la cape, une fumée par lé des pans
+	local drapeFolder = Instance.new("Folder")
+	drapeFolder.Name = "Drape"
+	drapeFolder.Parent = model
+	local drape, drapeSmoke = {}, {}
+	for k = 1, DeathDrape.count() do
+		local strip = Instance.new("Part")
+		strip.Name = "Drape" .. k
+		strip.Material = Enum.Material.Fabric
+		strip.Color = DRAPE_COLOR
+		strip.Size = Vector3.new(0.2, 0.2, 0.03)
+		inert(strip)
+		strip.Parent = drapeFolder
+		table.insert(drape, strip)
+		if k > DeathDrape.HOOD.strips then
+			local smoke = Instance.new("ParticleEmitter")
+			smoke.Name = "Dissolve"
+			smoke.Enabled = false
+			smoke.Texture = DRAPE_SMOKE_TEXTURE
+			smoke.Color = ColorSequence.new(DRAPE_COLOR)
+			smoke.LightInfluence = 0
+			smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 0.7) })
+			smoke.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.1),
+				NumberSequenceKeypoint.new(0.6, 0.5),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			smoke.Lifetime = NumberRange.new(0.5, 0.9)
+			smoke.Speed = NumberRange.new(0.3, 0.9)
+			smoke.SpreadAngle = Vector2.new(180, 180)
+			smoke.Drag = 3
+			smoke.Rotation = NumberRange.new(0, 360)
+			smoke.RotSpeed = NumberRange.new(-40, 40)
+			smoke.Shape = Enum.ParticleEmitterShape.Box
+			smoke.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+			smoke.Parent = strip
+			table.insert(drapeSmoke, smoke)
+		end
+	end
 	return {
 		model = model,
 		root = root,
@@ -232,7 +289,34 @@ local function build(): Mount?
 		chains = chains,
 		shown = false,
 		look = nil,
+		drape = drape,
+		drapeSmoke = drapeSmoke,
+		drapeFrames = table.create(#drape),
+		drapeFade = nil,
 	}
+end
+
+-- Cette méthode permet de poser le tissu au bord du regard lorsque l'image est rendue (Shared.DeathDrape, espace de la
+-- caméra) : lés placés autour de l'œil, fondus pendant la dissolution, rangés hors de vue quand il n'y a rien à
+-- dessiner.
+local function renderDrape(mount: Mount, cameraFrame: CFrame, frame: DeathDrape.Frame, t: number)
+	local visible = DeathDrape.visible(frame)
+	local fade = if visible then frame.fade else 1
+	if mount.drapeFade ~= fade then
+		mount.drapeFade = fade
+		for _, strip in mount.drape do
+			strip.Transparency = fade
+		end
+	end
+	if not visible then
+		return
+	end
+	local frames = mount.drapeFrames
+	for k, piece in DeathDrape.pieces(frame, t) do
+		mount.drape[k].Size = piece.size
+		frames[k] = cameraFrame * piece.cframe
+	end
+	workspace:BulkMoveTo(mount.drape, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 -- Cette méthode permet d'afficher ou de cacher le viewmodel lorsque le joueur entre dans l'état qui le montre ou en
@@ -273,8 +357,8 @@ local function render(mount: Mount, rootFrame: CFrame, deltas: { [string]: CFram
 	end
 end
 
--- Cette méthode permet de régler l'aspect du viewmodel lorsque la lumière change : transparence ajoutée aux pièces
--- dessinées et transparence du voile noir (1 : pas de voile).
+-- Cette méthode permet de régler l'aspect du viewmodel lorsque la Mort se voile ou se révèle : transparence ajoutée
+-- aux pièces dessinées et transparence du voile noir (1 : pas de voile).
 local function setLook(mount: Mount, transparency: number, fill: number)
 	local key = transparency * 1e3 + fill
 	if mount.look == key then
@@ -323,12 +407,14 @@ function DeathViewmodel.start()
 	local fadeFrom: { [string]: CFrame } = {}
 	local changedAt = -math.huge
 	local fadeTime = DeathViewmodelPose.BLEND_TIME
-	local light = 0
+	local revealed = 0
 	local sway = Vector3.zero
 	local lastLook: Vector3? = nil
 	local debugValue: any = nil
 	local debugSetAt = 0
 	local cost, costFrames = 0, 0
+	-- âge du voile à l'image précédente : la fumée de dissolution part au passage de l'instant prévu
+	local lastVeilAge = math.huge
 
 	ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt)
 		if prompt:GetAttribute(LightAttributes.PromptRole) == DeathRules.Role.Death then
@@ -402,6 +488,8 @@ function DeathViewmodel.start()
 			holding = nil
 		end
 		local pull = soulPull()
+		-- voilée / révélée (#142) : état publié par le serveur, geste calé sur son instant de début
+		local veil = player:GetAttribute(LightAttributes.Veil)
 		local info = {
 			t = now,
 			moving = 0,
@@ -409,6 +497,12 @@ function DeathViewmodel.start()
 			pull = pull,
 			blowAge = if blowAt then now - blowAt else nil,
 			strikeAge = if strikeAt then now - strikeAt else nil,
+			veilAge = DeathRules.veilAge(
+				veil,
+				player:GetAttribute(LightAttributes.VeilAt),
+				player:GetAttribute(LightAttributes.VeilHold),
+				workspace:GetServerTimeNow()
+			),
 		}
 		local wanted = DeathViewmodelPose.choose({
 			pull = pull,
@@ -416,6 +510,7 @@ function DeathViewmodel.start()
 			reaching = holding ~= nil and not holding.reap,
 			blowAge = info.blowAge,
 			strikeAge = info.strikeAge,
+			veil = veil,
 		})
 		if holding then
 			local hold = math.max(holding.prompt.HoldDuration, 1e-3)
@@ -438,6 +533,9 @@ function DeathViewmodel.start()
 				info.strikeAge = amount or math.min(age % loop, DeathViewmodelPose.STRIKE_TIME - 1e-3)
 			elseif forced == State.Pull then
 				info.pull = amount or (0.5 + 0.5 * math.sin(age))
+			elseif DEBUG_VEIL[forced] then
+				veil = DEBUG_VEIL[forced]
+				info.veilAge = amount or age % loop
 			end
 		end
 
@@ -445,7 +543,7 @@ function DeathViewmodel.start()
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then
 			local v = root.AssemblyLinearVelocity
-			info.moving = math.clamp(Vector3.new(v.X, 0, v.Z).Magnitude / DeathRules.SPEED_SHADOW, 0, 1)
+			info.moving = math.clamp(Vector3.new(v.X, 0, v.Z).Magnitude / DeathRules.SPEED_VEILED, 0, 1)
 		end
 
 		-- Balancement : les bras traînent quand le regard tourne
@@ -487,15 +585,27 @@ function DeathViewmodel.start()
 		end
 		render(mount, rootFrame, DeathViewmodelPose.fk(posed))
 
-		local exposed = player:GetAttribute(LightAttributes.Exposed) == true
-		light = DeathLook.approach(
-			light,
-			if exposed then 1 else 0,
+		-- tissu au bord du regard : le bord du pan gauche suit la main qui referme la cape
+		local veilAge = info.veilAge or 0
+		local drapeFrame = DeathDrape.frame(veil, veilAge, DeathViewmodelPose.leftHandAngle(deltas))
+		renderDrape(mount, cameraCFrame, drapeFrame, now)
+		local dissolveAt = DeathDrape.VEIL_TIMES.dissolve
+		if veil == DeathRules.Veil.Veiling and lastVeilAge < dissolveAt and veilAge >= dissolveAt then
+			for _, smoke in mount.drapeSmoke do
+				smoke:Emit(DRAPE_PUFFS)
+			end
+		end
+		lastVeilAge = if veil == DeathRules.Veil.Veiling then veilAge else math.huge
+
+		-- voilée : bras voilés de noir, à demi transparents ; révélée : pleins (calé sur le geste, Shared.DeathLook)
+		revealed = DeathLook.approach(
+			revealed,
+			DeathLook.veilFrame(veil, veilAge).body,
 			DeathViewmodelPose.FADE_TIME,
 			DeathViewmodelPose.FADE_TIME,
 			dt
 		)
-		setLook(mount, DeathViewmodelPose.look(light))
+		setLook(mount, DeathViewmodelPose.look(revealed))
 
 		if studio then
 			cost += os.clock() - started

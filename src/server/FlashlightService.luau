@@ -1,8 +1,8 @@
 -- Lampe torche des mortels (#8, docs/design.md « Lumière ») : le serveur tient l'interrupteur et la batterie de chaque
 -- mortel, pose son faisceau (SpotLight sur la tête, vu de tous) et republie le regard envoyé par le client (attribut
 -- FlashlightLook : chaque client y oriente le faisceau des autres, #68), éclaire au
--- sens de la règle de #4 (source mobile de Server.LightService : la Mort dans le faisceau est exposée et ralentie, ne
--- prépare pas de piège), et dissipe la Mort tenue DISPEL_TIME secondes dans un faisceau : elle se reforme dans une
+-- sens de la règle de #4 (source mobile de Server.LightService : un piège dans le faisceau ne se prépare pas ; la Mort
+-- n'est plus ralentie par la lumière depuis #142), et dissipe la Mort tenue DISPEL_TIME secondes dans un faisceau : elle se reforme dans une
 -- ombre lointaine et perd une charge de souffle (Server.TrapService). Des piles rares, posées à chaque manche sur les
 -- emplacements KeySpot laissés libres par les clés, remplissent la batterie. Règles pures : Shared.Flashlight.
 -- Le client (Client.Flashlight) n'envoie que l'interrupteur et la direction du regard : cône, portée, ligne de vue et
@@ -10,7 +10,7 @@
 --
 -- API, via `FlashlightService.get()` : :isInBeam(position), :batteryOf(player), :toggle(player), :dispel(player).
 -- Événement : Dispelled({ player, from, to }). Attributs répliqués : Shared.LightAttributes (FlashlightBattery,
--- FlashlightOn, DeathInBeam sur la Mort exposée tenue par un faisceau, #80) ; DispelProgress va dans le conteneur
+-- FlashlightOn, DeathInBeam sur la Mort montrée, révélée ou en transition, tenue par un faisceau, #80) ; DispelProgress va dans le conteneur
 -- privé de la Mort (Server.PrivateState, #49).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -568,9 +568,10 @@ function FlashlightService:_stepDeath(player, dt: number)
 	if private then
 		PrivateState.write(private, LA.DispelProgress, published)
 	end
-	-- Public (#80) : les mortels voient alors son vrai corps ; seulement exposée, jamais pour une Mort invisible. Le
+	-- Public (#80) : seulement montrée (révélée ou en transition, #142), jamais pour une Mort voilée (#145 refera le
+	-- faisceau sur le trouble). Le
 	-- faisceau réel, pas le cumul : ni la coupure tolérée ni le répit d'après dissipation ne comptent (le client lisse)
-	local inBeam = if hit and player:GetAttribute(LA.Exposed) == true then true else nil
+	local inBeam = if hit and DeathRules.isShown(player:GetAttribute(LA.Veil)) then true else nil
 	if player:GetAttribute(LA.InBeam) ~= inBeam then
 		player:SetAttribute(LA.InBeam, inBeam)
 	end

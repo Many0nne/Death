@@ -110,6 +110,35 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("BotBrain : voile de la Mort bot (#142)", function()
+		local reap = { kind = Goal.Reap, id = 7, position = Vector3.new(10, 0, 0), reach = 5, hold = 4 }
+		local blow = { kind = Goal.Blow, id = "B", position = Vector3.new(2, 0, 0), reach = 18, hold = 0 }
+
+		T.it("se révèle en approchant d'un agonisant, reste voilée pour le reste", function()
+			T.expectEqual(BotBrain.wantedVeil(reap, ORIGIN), "Revealed")
+			T.expectEqual(BotBrain.wantedVeil(reap, Vector3.new(-30, 3, 0)), "Veiled", "trop loin : voilée, rapide")
+			T.expectEqual(BotBrain.wantedVeil(blow, ORIGIN), "Veiled")
+			T.expectEqual(BotBrain.wantedVeil(nil, ORIGIN), "Veiled")
+		end)
+
+		T.it("ne bascule que depuis un état stable", function()
+			T.expect(BotBrain.shouldToggleVeil("Veiled", "Revealed"))
+			T.expect(BotBrain.shouldToggleVeil("Revealed", "Veiled"))
+			T.expect(not BotBrain.shouldToggleVeil("Revealing", "Veiled"), "transition en cours")
+			T.expect(not BotBrain.shouldToggleVeil("Veiling", "Revealed"))
+			T.expect(not BotBrain.shouldToggleVeil("Veiled", "Veiled"))
+		end)
+
+		T.it("fauche révélée, souffle voilée", function()
+			T.expect(BotBrain.veilAllows(reap, "Revealed"))
+			T.expect(not BotBrain.veilAllows(reap, "Revealing"), "pas pendant la révélation")
+			T.expect(not BotBrain.veilAllows(reap, "Veiled"))
+			T.expect(BotBrain.veilAllows(blow, "Veiled"))
+			T.expect(not BotBrain.veilAllows(blow, "Revealed"))
+			T.expect(BotBrain.veilAllows({ kind = Goal.Wander, reach = 4, hold = 0 }, "Veiling"))
+		end)
+	end)
+
 	T.describe("BotBrain.advance", function()
 		local goal = { kind = Goal.Key, id = "K", position = Vector3.new(10, 0, 0), reach = 4, hold = 1 }
 

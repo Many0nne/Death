@@ -96,4 +96,40 @@ return function(T, Loader)
 			T.expect(a.LookVector:FuzzyEq(b.LookVector, 1e-6))
 		end)
 	end)
+
+	T.describe("CloakMotion.shapeRotation (#142)", function()
+		local down = Vector3.new(0, -1, 0)
+		local BONES = CloakMotion.BONES
+
+		-- Cette méthode permet de donner où pend le bas d'une chaîne (rotations cumulées le long des os) lorsque le test
+		-- mesure la forme de la cape.
+		local function hem(chain: number, flare: number, wrap: number): Vector3
+			local r = CloakMotion.shapeRotation(chain, flare, wrap)
+			local total = CFrame.identity
+			for _ = 1, BONES do
+				total = r * total
+			end
+			return total:VectorToWorldSpace(down)
+		end
+
+		T.it("sans forme : la cape pend droit", function()
+			T.expect(CloakMotion.shapeRotation(3, 0, 0) == CFrame.identity)
+		end)
+
+		T.it("déployée : chaque lambeau s'écarte du corps, plus largement derrière", function()
+			local front, back = 0, CloakMotion.CHAINS / 2
+			local f = hem(front, 1, 0)
+			local b = hem(back, 1, 0)
+			T.expect(f:Dot(CloakMotion.outward(front)) > 0.4, "devant : vers l'avant")
+			T.expect(b:Dot(CloakMotion.outward(back)) > f:Dot(CloakMotion.outward(front)), "derrière plus large")
+		end)
+
+		T.it("enroulée : les lambeaux se referment vers le corps et tournent autour de lui", function()
+			local side = CloakMotion.CHAINS / 4
+			local h = hem(side, 0, 1)
+			T.expect(h:Dot(CloakMotion.outward(side)) < 0, "vers le corps")
+			local twisted = CloakMotion.shapeRotation(side, 0, 1):VectorToWorldSpace(CloakMotion.outward(side))
+			T.expect(math.abs(twisted:Dot(CloakMotion.outward(side))) < 0.999, "tournée autour du corps")
+		end)
+	end)
 end

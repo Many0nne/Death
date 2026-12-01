@@ -67,6 +67,8 @@ local CUE = {
 -- Durée d'un signe de l'indice visuel (émetteur allumé) et d'une chute d'objet (secondes)
 local CUE_PULSE = 0.3
 local FALL_TIME = 0.6
+-- Refus d'une action de piège par la Mort révélée (#142 : elle ne souffle que voilée)
+local REVEALED_REFUSAL = "révélée, impossible d'agir sur un piège : se voiler d'abord"
 -- Fréquence des contrôles périodiques : buée, indices, recharge publiée (secondes)
 local STEP_PERIOD = 0.2
 
@@ -79,7 +81,8 @@ export type Deps = {
 	players: any, -- participants (Server.Roster, API de Players) : GetPlayers, PlayerAdded, PlayerRemoving
 	isStudio: boolean,
 	roleOf: (any) -> string?, -- rôle effectif (attribut LightRole)
-	isExposed: (any) -> boolean, -- la Mort est éclairée (attribut DeathExposed)
+	-- la Mort peut agir sur un piège (voilée, #142 : DeathRules.canBlow sur l'attribut DeathVeil)
+	canBlow: (any) -> boolean,
 	clock: () -> number,
 	serverTime: () -> number, -- horloge partagée avec les clients (workspace:GetServerTimeNow)
 	-- branche Triggered, PromptButtonHoldBegan et PromptButtonHoldEnded d'une invite (joueur en argument)
@@ -142,9 +145,9 @@ local function defaultDeps(): Deps
 		roleOf = function(player)
 			return player:GetAttribute(LA.LightRole)
 		end,
-		-- Cette méthode permet de savoir si la Mort est éclairée lorsqu'elle veut agir sur un piège.
-		isExposed = function(player)
-			return player:GetAttribute(LA.Exposed) == true
+		-- Cette méthode permet de savoir si la Mort est voilée lorsqu'elle veut agir sur un piège (#142).
+		canBlow = function(player)
+			return DeathRules.canBlow(player:GetAttribute(LA.Veil))
 		end,
 		clock = os.clock,
 		-- Cette méthode permet de lire l'horloge partagée avec les clients lorsque la fin de recharge est publiée.
@@ -787,11 +790,11 @@ function TrapService:_refreshPrompts()
 	end
 end
 
--- Cette méthode permet de savoir si la Mort peut préparer ou désarmer ce point lorsqu'elle maintient l'invite : ni
--- éclairée, ni sur un piège éclairé, et selon la limite de pièges ; renvoie aussi la raison d'un refus.
+-- Cette méthode permet de savoir si la Mort peut préparer ou désarmer ce point lorsqu'elle maintient l'invite :
+-- voilée (#142), pas sur un piège éclairé, et selon la limite de pièges ; renvoie aussi la raison d'un refus.
 function TrapService:_canWork(player, id: string): (boolean, string?)
-	if self.deps.isExposed(player) then
-		return false, "dans la lumière, impossible d'agir sur un piège"
+	if not self.deps.canBlow(player) then
+		return false, REVEALED_REFUSAL
 	end
 	local trap = self.rules:get(id)
 	if trap and trap.state == State.Armed then
@@ -945,8 +948,8 @@ function TrapService:_onPrompt(player, item)
 				else label .. " : première étape faite"
 		)
 	elseif item.action == Action.Blow then
-		if self.deps.isExposed(player) then
-			self.deps.notify(player, "dans la lumière, impossible d'agir sur un piège")
+		if not self.deps.canBlow(player) then
+			self.deps.notify(player, REVEALED_REFUSAL)
 			return
 		end
 		local trap = self.rules:get(id)
@@ -1094,8 +1097,8 @@ function TrapService:_forget(player)
 end
 
 -- Bots qui jouent (#66, Studio) ----------------------------------------------------------------------------------
--- botTraps et botBlowable ne tiennent pas compte de l'exposition de la Mort (elle change en marchant : le bot hésiterait
--- à chaque lampe) ; elle est vérifiée au moment d'agir (botCanWork, botCanBlow), comme pour l'invite.
+-- botTraps et botBlowable ne tiennent pas compte de l'état de voile de la Mort ; il est vérifié au moment d'agir
+-- (botCanWork, botCanBlow), comme pour l'invite.
 
 -- Cette méthode permet de décrire les points fragiles à un bot Mort lorsqu'il choisit quoi préparer : état, point au
 -- sol, étape suivante, et s'il vaut la peine d'y aller (piège dans l'ombre, sous la limite) ; triés par identifiant.
@@ -1121,7 +1124,8 @@ function TrapService:botTraps(): { any }
 end
 
 -- Cette méthode permet de savoir si un bot Mort peut faire l'étape de préparation lorsque son maintien est fini (règles
--- de l'invite) ; renvoie aussi la raison d'un refus et si la Mort elle-même est éclairée (le piège n'y est pour rien).
+-- de l'invite) ; renvoie aussi la raison d'un refus et si la Mort elle-même n'est pas voilée (le piège n'y est pour
+-- rien).
 function TrapService:botCanWork(bot, id: string): (boolean, string?, boolean)
 	local ok, err = self:_canWork(bot, id)
 	local item = self.deathItems[id] and self.deathItems[id][Action.Work]
@@ -1129,14 +1133,14 @@ function TrapService:botCanWork(bot, id: string): (boolean, string?, boolean)
 	if blocked then
 		ok, err = false, blocked -- portée et vue de l'invite, comme pour un joueur
 	end
-	return ok, err, self.deps.isExposed(bot)
+	return ok, err, not self.deps.canBlow(bot)
 end
 
 -- Cette méthode permet de savoir si un bot Mort peut souffler ce piège d'où il est lorsqu'il s'apprête à le faire :
--- Mort dans l'ombre, portée et vue de l'invite « Souffler » (pas à travers un mur) ; renvoie la raison d'un refus.
+-- Mort voilée, portée et vue de l'invite « Souffler » (pas à travers un mur) ; renvoie la raison d'un refus.
 function TrapService:botCanBlow(bot, id: string): (boolean, string?)
-	if self.deps.isExposed(bot) then
-		return false, "dans la lumière, impossible d'agir sur un piège"
+	if not self.deps.canBlow(bot) then
+		return false, REVEALED_REFUSAL
 	end
 	local item = self.deathItems[id] and self.deathItems[id][Action.Blow]
 	local blocked = if item then self:_reach(bot, item) else "piège inconnu"

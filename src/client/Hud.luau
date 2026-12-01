@@ -3,7 +3,7 @@
 -- conteneur privé du joueur, Shared.TrapAttributes) ; textes : Shared.HudFormat.
 -- - haut centre : sablier (barre, chiffres sous une minute) ;
 -- - haut gauche : rôle du joueur, puis les mortels et leur état (même ordre pour les deux rôles) ;
--- - bas droite : la Mort (ombre / lumière, souffle, pièges armés) ou le mortel (batterie de la lampe) ;
+-- - bas droite : la Mort (voilée / révélée et sa touche, souffle, pièges armés) ou le mortel (batterie de la lampe) ;
 -- - centre : bilan de la manche pendant la phase Ended, retiré au retour en attente ou à la manche suivante.
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -19,6 +19,8 @@ local LightAttributes = require(Shared:WaitForChild("LightAttributes"))
 local Match = require(Shared:WaitForChild("Match"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
 local TrapAttributes = require(Shared:WaitForChild("TrapAttributes"))
+
+local DeathVeilControl = require(script.Parent:WaitForChild("DeathVeilControl"))
 
 local MA = MatchAttributes
 local LA = LightAttributes
@@ -312,15 +314,21 @@ function Hud.start()
 		end
 	end
 
-	-- Cette méthode permet de mettre à jour le panneau de la Mort (lumière, souffle, pièges) depuis son conteneur privé
-	-- lorsque le HUD se rafraîchit.
+	-- Cette méthode permet de mettre à jour le panneau de la Mort (voilée / révélée, souffle, pièges) depuis ses
+	-- attributs et son conteneur privé lorsque le HUD se rafraîchit.
 	local function refreshDeath(now: number)
 		local private = playerGui:FindFirstChild(TA.PrivateName)
 		-- Cette méthode permet de lire un attribut du conteneur privé lorsqu'il existe déjà (nil sinon).
 		local function read(name: string): any
 			return if private then private:GetAttribute(name) else nil
 		end
-		local text, alert = HudFormat.exposure(localPlayer:GetAttribute(LA.Exposed) == true, read(LA.DispelProgress))
+		local readyAt = localPlayer:GetAttribute(LA.VeilReadyAt)
+		local text, alert = HudFormat.veil(
+			localPlayer:GetAttribute(LA.Veil),
+			if type(readyAt) == "number" then readyAt - now else nil,
+			DeathVeilControl.keyLabel(),
+			read(LA.DispelProgress)
+		)
 		hud.light.Text = text
 		hud.light.TextColor3 = if alert then ALERT else MUTED
 		local rechargeEnd = read(TA.BreathRechargeEnd)

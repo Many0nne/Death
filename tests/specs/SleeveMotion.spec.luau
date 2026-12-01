@@ -61,7 +61,7 @@ return function(T, Loader)
 	end)
 
 	T.describe("SleeveMotion : déplacements", function()
-		local speed = DeathRules.SPEED_SHADOW
+		local speed = DeathRules.SPEED_VEILED
 		T.it("traîne à l'opposé du déplacement, à pleine vitesse", function()
 			local c = chain()
 			local angles = run(c, 4, function(t)

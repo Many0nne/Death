@@ -44,6 +44,20 @@ return function(T, Loader)
 		T.it("fauche le temps de l'invite « Faucher »", function()
 			T.expectEqual(P.REAP_TIME, GameConfig.REAP_DURATION)
 		end)
+		T.it(
+			"joue la révélation et le voile pendant leur transition, avant la lutte et le fauchage (#142)",
+			function()
+				T.expectEqual(P.choose({ reaping = false, reaching = false, veil = "Revealing" }), State.Reveal)
+				T.expectEqual(P.choose({ pull = 0.5, reaping = true, reaching = false, veil = "Veiling" }), State.Veil)
+				T.expectEqual(P.choose({ reaping = false, reaching = false, veil = "Revealed" }), State.Rest)
+				T.expectEqual(P.choose({ reaping = false, reaching = false, veil = "Veiled" }), State.Rest)
+				T.expectEqual(
+					P.choose({ reaping = false, reaching = false, strikeAge = 0.1, veil = "Veiling" }),
+					State.Strike,
+					"une frappe commencée se finit"
+				)
+			end
+		)
 		T.it("joue la frappe en entier à la fin de l'invite, même si la lutte commence", function()
 			T.expectEqual(P.choose({ reaping = false, reaching = false, strikeAge = 0 }), State.Strike)
 			T.expectEqual(P.choose({ pull = 0, reaping = false, reaching = false, strikeAge = 0.5 }), State.Strike)
@@ -97,6 +111,11 @@ return function(T, Loader)
 					"PullFrom",
 					"PullTo",
 					"PullTug",
+					"HoodGrab",
+					"HoodThrow",
+					"ScytheRaise",
+					"VeilStart",
+					"VeilSweep",
 				}
 			do
 				local key = Keys.KEYS[name]
@@ -309,11 +328,66 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("DeathViewmodelPose : révélation et voile (#142)", function()
+		-- Cette méthode permet de donner un point du rig posé dans l'espace caméra pour un geste à un instant.
+		local function at(state, age, bone)
+			local d = P.fk(P.pose(state, { t = 0, moving = 0, veilAge = age }))
+			return P.toCamera(d[bone] * P.BONE[bone].head)
+		end
+
+		T.it(
+			"révélation : la main gauche monte à la capuche, la rabat hors du cadre par le haut, la faux se dresse",
+			function()
+				local grab = F.fraction(at(State.Reveal, 0.3, "L_Hand"))
+				assert(grab)
+				T.expect(grab.Y < 0.35, string.format("main en haut du cadre (y %.2f)", grab.Y))
+				local thrown = at(State.Reveal, 0.55, "L_Hand")
+				local f = F.fraction(thrown)
+				T.expect(f == nil or f.Y < 0, "rabattue hors du cadre, par le haut")
+				local raised = F.view(State.Reveal, { t = 0, moving = 0, veilAge = 1.1 })
+				local head = F.fraction(raised.marks.head)
+				T.expect(
+					head ~= nil and F.onScreen(head) and head.Y < 0.35,
+					"tête de la faux dressée en haut du cadre"
+				)
+				local seen = F.seen(raised.sets["lame"])
+				T.expect(seen > 0.5, string.format("lame visible (%.0f %%)", seen * 100))
+			end
+		)
+
+		T.it("part du repos et finit faux dressée ; le voile part du repos et y revient", function()
+			for _, bone in { "L_Hand", "R_Hand" } do
+				T.expectNear((at(State.Reveal, 0, bone) - at(State.Rest, 0, bone)).Magnitude, 0, 0.05, bone)
+				T.expectNear((at(State.Veil, 0, bone) - at(State.Rest, 0, bone)).Magnitude, 0, 0.05, bone)
+				T.expectNear((at(State.Veil, P.VEIL_TIME, bone) - at(State.Rest, 0, bone)).Magnitude, 0, 0.05, bone)
+			end
+		end)
+
+		T.it("voile : la main gauche part du bord gauche et tire la cape jusqu'au centre du regard", function()
+			local start = P.leftHandAngle(P.fk(P.pose(State.Veil, { t = 0, moving = 0, veilAge = 0.3 })))
+			local sweep = P.leftHandAngle(P.fk(P.pose(State.Veil, { t = 0, moving = 0, veilAge = 0.75 })))
+			T.expect(start < math.rad(-30), string.format("au bord gauche (%.0f°)", math.deg(start)))
+			T.expect(math.abs(sweep) < math.rad(12), string.format("au centre (%.0f°)", math.deg(sweep)))
+		end)
+
+		T.it("aucun saut : la main gauche avance sans à-coup d'une image à l'autre", function()
+			for _, s in { { State.Reveal, P.REVEAL_TIME }, { State.Veil, P.VEIL_TIME } } do
+				local prev = at(s[1], 0, "L_Hand")
+				for i = 1, math.floor(s[2] * 60) do
+					local p = at(s[1], i / 60, "L_Hand")
+					-- un saut se compterait en studs ; le geste le plus vif (main à la capuche) fait moins de 0,25 stud par image
+					T.expect((p - prev).Magnitude < 0.25, string.format("%s à %.2f s", s[1], i / 60))
+					prev = p
+				end
+			end
+		end)
+	end)
+
 	T.describe("DeathViewmodelPose.look", function()
-		T.it("voile et allège dans l'ombre, rend tout à la lumière", function()
+		T.it("voilée : bras voilés et allégés ; révélée : tout plein", function()
 			local t0, f0 = P.look(0)
 			local t1, f1 = P.look(1)
-			T.expect(t0 > 0 and f0 < 1, "ombre : discrète")
+			T.expect(t0 > 0 and f0 < 1, "voilée : discrète")
 			T.expectNear(t1, 0)
 			T.expectNear(f1, 1)
 			local tm = P.look(0.5)

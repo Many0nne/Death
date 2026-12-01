@@ -1,10 +1,10 @@
--- DeathLook : ce que voit un joueur de la Mort (#80) : invisible dans l'ombre, ombre pleine sans faux à la lumière,
--- vrai corps et faux dans le faisceau ; la Mort se voit toujours avec sa faux.
+-- DeathLook : ce que voit un joueur de la Mort (#80, #142) : voilée, un trouble lisible de près à la lumière ; révélée,
+-- le vrai corps et la faux ; transitions calées sur le geste ; la Mort se voit toujours avec sa faux.
 return function(T, Loader)
 	local loader = Loader.new()
 	local DeathLook = loader:require("src/shared/DeathLook")
 
-	local View, Mode = DeathLook.View, DeathLook.Mode
+	local View = DeathLook.View
 
 	-- Cette méthode permet de faire avancer un fondu de `seconds` par frames de 1/60 s lorsque le test mesure sa durée ;
 	-- renvoie la valeur atteinte et le temps mis pour atteindre la cible.
@@ -20,121 +20,147 @@ return function(T, Loader)
 		return current, reached
 	end
 
-	T.describe("DeathLook.mode", function()
-		T.it("mortel : invisible dans l'ombre, même tenu par un faisceau", function()
-			T.expectEqual(DeathLook.mode(View.Mortal, false, false), Mode.Hidden)
-			T.expectEqual(DeathLook.mode(View.Mortal, false, true), Mode.Hidden)
+	T.describe("DeathLook.veilFrame : voilée / révélée calées sur le geste (#142)", function()
+		local Veil = { Veiled = "Veiled", Revealing = "Revealing", Revealed = "Revealed", Veiling = "Veiling" }
+
+		T.it("voilée : trouble seul ; révélée : vrai modèle seul", function()
+			local veiled = DeathLook.veilFrame(Veil.Veiled, 0)
+			T.expectEqual(veiled.body, 0)
+			T.expectEqual(veiled.trouble, 1)
+			local revealed = DeathLook.veilFrame(Veil.Revealed, 0)
+			T.expectEqual(revealed.body, 1)
+			T.expectEqual(revealed.trouble, 0)
 		end)
 
-		T.it("mortel : ombre à la lumière, vrai corps dans le faisceau", function()
-			T.expectEqual(DeathLook.mode(View.Mortal, true, false), Mode.Shadow)
-			T.expectEqual(DeathLook.mode(View.Mortal, true, true), Mode.Revealed)
+		T.it("révélation : le trouble enfle, puis la silhouette en sort pendant que la cape se déploie", function()
+			local start = DeathLook.veilFrame(Veil.Revealing, 0)
+			T.expectEqual(start.body, 0, "rien encore")
+			T.expectNear(start.trouble, 1, 1e-6, "pas de saut depuis la Mort voilée")
+			local swell = DeathLook.veilFrame(Veil.Revealing, 0.3)
+			T.expect(swell.trouble > 1.2, "l'air se déchire : " .. swell.trouble)
+			local mid = DeathLook.veilFrame(Veil.Revealing, 0.55)
+			T.expect(mid.body > 0.4 and mid.body < 0.9, "sort du trouble : " .. mid.body)
+			T.expect(mid.flare > 0.6, "cape déployée : " .. mid.flare)
+			local done = DeathLook.veilFrame(Veil.Revealing, 1.2)
+			T.expectNear(done.body, 1, 1e-6)
+			T.expectNear(done.trouble, 0, 1e-6)
+			T.expectNear(done.flare, 0, 1e-6, "pas de saut vers la Mort révélée")
+			T.expectEqual(done.to, "Bind", "le geste revient à la pose du modèle")
 		end)
 
-		T.it("la Mort se voit toujours", function()
-			T.expectEqual(DeathLook.mode(View.Self, false, false), Mode.Self)
-			T.expectEqual(DeathLook.mode(View.Self, true, true), Mode.Self)
+		T.it("voile : la cape s'enroule puis la silhouette se dissout dans le trouble", function()
+			local start = DeathLook.veilFrame(Veil.Veiling, 0)
+			T.expectEqual(start.body, 1, "pas de saut depuis la Mort révélée")
+			T.expectEqual(start.trouble, 0)
+			local wrapped = DeathLook.veilFrame(Veil.Veiling, 0.75)
+			T.expect(wrapped.wrap > 0.9, "cape enroulée")
+			T.expect(wrapped.body > 0.7, "encore là pendant le geste")
+			local done = DeathLook.veilFrame(Veil.Veiling, 2)
+			T.expectEqual(done.body, 0)
+			T.expectNear(done.trouble, 1, 1e-6, "pas de saut vers la Mort voilée")
+			T.expectNear(done.wrap, 0, 1e-6)
+		end)
+
+		T.it("geste : poses clés encadrantes, part lissée", function()
+			local from, to, w = DeathLook.keyAt(DeathLook.REVEAL_KEYS, 0.15)
+			T.expectEqual(from, "Bind")
+			T.expectEqual(to, "HoodGrab")
+			T.expectNear(w, 0.5, 1e-6)
+			local a, b = DeathLook.keyAt(DeathLook.REVEAL_KEYS, 0.7)
+			T.expectEqual(a, "HoodThrow")
+			T.expectEqual(b, "ScytheRaise")
+			local last, same, w2 = DeathLook.keyAt(DeathLook.REVEAL_KEYS, 5)
+			T.expectEqual(last, "Bind")
+			T.expectEqual(same, "Bind")
+			T.expectEqual(w2, 0)
+		end)
+
+		T.it("transitions sans saut : aucune valeur ne bondit d'une frame à l'autre", function()
+			for _, state in { Veil.Revealing, Veil.Veiling } do
+				local duration = if state == Veil.Revealing then 1.2 else 2
+				local prev = DeathLook.veilFrame(state, 0)
+				for i = 1, math.floor(duration * 60) do
+					local f = DeathLook.veilFrame(state, i / 60)
+					for _, key in { "body", "trouble", "flare", "wrap" } do
+						T.expect(
+							math.abs(f[key] - prev[key]) < 0.1,
+							string.format("%s %s à %.2f s", state, key, i / 60)
+						)
+					end
+					prev = f
+				end
+			end
 		end)
 	end)
 
-	T.describe("DeathLook.targets et layers", function()
-		-- Cette méthode permet de donner les couches d'un mode, fondus terminés, lorsque le test compare les modes.
-		local function settled(view, exposed, inBeam)
-			local mode = DeathLook.mode(view, exposed, inBeam)
-			local visibility, reveal = DeathLook.targets(mode, exposed)
-			return DeathLook.layers(view, visibility, reveal)
-		end
-
-		T.it("cachée : rien de dessiné, ni corps, ni faux, ni ombre, ni fumée", function()
-			local l = settled(View.Mortal, false, false)
-			T.expectEqual(l.body, 1)
-			T.expectEqual(l.scythe, 1)
-			T.expectEqual(l.fill, 1)
-			T.expectEqual(l.outline, 1)
-			T.expectEqual(l.smoke, 0)
+	T.describe("DeathLook : trouble vu d'un mortel (#142)", function()
+		T.it("éclairée : lisible jusqu'à 15 studs, plus rien à 25", function()
+			T.expectEqual(DeathLook.troubleSight(true, 10), 1)
+			T.expectEqual(DeathLook.troubleSight(true, 15), 1)
+			T.expect(DeathLook.troubleSight(true, 20) > 0 and DeathLook.troubleSight(true, 20) < 1)
+			T.expectEqual(DeathLook.troubleSight(true, 25), 0)
 		end)
 
-		T.it("ombre : vrai corps caché sous une colonne presque opaque, sans contour, fumée, pas de faux", function()
-			local l = settled(View.Mortal, true, false)
-			T.expectEqual(l.body, 1, "le vrai corps est caché par la colonne (#98)")
-			T.expectEqual(l.scythe, 1, "faux cachée")
-			T.expectNear(l.fill, DeathLook.SHADOW_FILL)
-			T.expect(l.fill < 0.1, "pleine, pas transparente")
-			T.expectEqual(l.outline, 1, "aucun liseré (#96)")
-			T.expectEqual(l.smoke, 1)
+		T.it("dans le noir : presque rien, même de près", function()
+			T.expect(DeathLook.troubleSight(false, 2) <= 0.15)
+			T.expectEqual(DeathLook.troubleSight(false, 15), 0)
 		end)
 
-		T.it("révélée : vrai corps et faux, ombre et fumée retirées", function()
-			local l = settled(View.Mortal, true, true)
+		T.it("voilée : vrai corps et faux cachés, verre et remplissage du trouble selon la vue, fumée", function()
+			local frame = DeathLook.veilFrame("Veiled", 0)
+			local near = DeathLook.layers(View.Mortal, frame, 1)
+			T.expectEqual(near.body, 1, "vrai corps caché")
+			T.expectNear(near.glass, DeathLook.TROUBLE.glass, 1e-6)
+			T.expectNear(near.fill, DeathLook.TROUBLE.fill, 1e-6)
+			T.expect(near.fill > 0.8, "silhouette à peine devinable")
+			T.expectEqual(near.smoke, 1)
+			T.expectEqual(near.modelSmoke, false)
+			local far = DeathLook.layers(View.Mortal, frame, 0)
+			T.expectEqual(far.glass, 1, "rien au loin")
+			T.expectEqual(far.fill, 1)
+		end)
+
+		T.it("révélée : vrai corps, plus de trouble ni de fumée du trouble, fumées du modèle rendues", function()
+			local l = DeathLook.layers(View.Mortal, DeathLook.veilFrame("Revealed", 0), 1)
 			T.expectEqual(l.body, 0)
-			T.expectEqual(l.scythe, 0)
+			T.expectEqual(l.glass, 1)
 			T.expectEqual(l.fill, 1)
-			T.expectEqual(l.outline, 1)
 			T.expectEqual(l.smoke, 0)
+			T.expectEqual(l.modelSmoke, true)
 		end)
 
-		T.it("la Mort : faux toujours visible, voile de l'ombre à la lumière, aucune fumée", function()
-			local dark = settled(View.Self, false, false)
-			local lit = settled(View.Self, true, false)
-			T.expectEqual(dark.scythe, 0)
-			T.expectEqual(dark.body, 0)
-			T.expectNear(dark.fill, DeathLook.SELF_VEIL.shadow)
-			T.expectNear(lit.fill, DeathLook.SELF_VEIL.light)
-			T.expectEqual(lit.scytheFill, lit.fill, "la faux sous le même voile")
-			T.expectEqual(dark.smoke, 0)
+		T.it("la Mort se voit : voile noir voilée, plein révélée, jamais de trouble", function()
+			local veiled = DeathLook.layers(View.Self, DeathLook.veilFrame("Veiled", 0), 1)
+			local revealed = DeathLook.layers(View.Self, DeathLook.veilFrame("Revealed", 0), 1)
+			T.expectEqual(veiled.body, 0)
+			T.expectNear(veiled.fill, DeathLook.SELF_VEIL.veiled)
+			T.expectNear(revealed.fill, DeathLook.SELF_VEIL.revealed)
+			T.expectEqual(veiled.glass, 1)
+			T.expectEqual(veiled.smoke, 0)
 		end)
 
-		T.it("à mi-déchirure : corps et faux apparaissent pendant que la colonne se retire", function()
-			local l = DeathLook.layers(View.Mortal, 1, 0.5)
-			T.expectNear(l.scythe, 0.5)
-			T.expectNear(l.body, 0.5)
-			T.expectNear(l.smoke, 0.5)
-			T.expect(l.fill > DeathLook.SHADOW_FILL and l.fill < 1)
+		T.it("l'air ondule : chaque volume change un peu de taille, jamais plus que SHIMMER.amount", function()
+			local sizes = { Vector3.new(2, 1, 1.6), Vector3.new(2.2, 1, 1.8) }
+			local a, b = DeathLook.shimmer(sizes, 0.3), DeathLook.shimmer(sizes, 0.6)
+			T.expect(a[1] ~= b[1], "bouge")
+			for k, size in a do
+				T.expect(math.abs(size.X / sizes[k].X - 1) <= DeathLook.SHIMMER.amount + 1e-9)
+			end
 		end)
 	end)
 
 	T.describe("DeathLook.approach", function()
-		T.it("déchirure en REVEAL_TIME, ombre refermée en CLOSE_TIME", function()
-			local opened, openTime = run(0, 1, DeathLook.REVEAL_TIME, DeathLook.CLOSE_TIME, 2)
+		T.it("monte en riseTime, redescend en fallTime", function()
+			local opened, openTime = run(0, 1, 0.4, 0.8, 2)
 			T.expectEqual(opened, 1)
-			T.expectNear(openTime, DeathLook.REVEAL_TIME, 1 / 60 + 1e-6)
-			local closed, closeTime = run(1, 0, DeathLook.REVEAL_TIME, DeathLook.CLOSE_TIME, 2)
+			T.expectNear(openTime, 0.4, 1 / 60 + 1e-6)
+			local closed, closeTime = run(1, 0, 0.4, 0.8, 2)
 			T.expectEqual(closed, 0)
-			T.expectNear(closeTime, DeathLook.CLOSE_TIME, 1 / 60 + 1e-6)
+			T.expectNear(closeTime, 0.8, 1 / 60 + 1e-6)
 		end)
 
 		T.it("durée nulle : immédiat", function()
 			T.expectEqual(DeathLook.approach(0, 1, 0, 0, 1 / 60), 1)
-		end)
-	end)
-
-	T.describe("DeathLook : téléportation et déchirure", function()
-		T.it("une glissade n'est pas un saut, même après une saccade ; une reformation lointaine l'est", function()
-			local a = Vector3.new(0, 3, 0)
-			T.expect(not DeathLook.jumped(a, a + Vector3.new(4, 0, 0), 0.2), "20 studs/s à 5 images/s")
-			T.expect(not DeathLook.jumped(a, a + Vector3.new(16, 0, 0), 0.8), "20 studs/s, frame de 0,8 s")
-			T.expect(DeathLook.jumped(a, a + Vector3.new(50, 0, 0), 1 / 60), "reformée à 50 studs")
-			T.expect(not DeathLook.jumped(nil, a, 1 / 60), "position inconnue")
-			T.expect(not DeathLook.jumped(a, nil, 1 / 60))
-		end)
-
-		T.it("cachée après un saut tant qu'elle reste exposée, au plus JUMP_HOLD", function()
-			local dt = 1 / 60
-			T.expect(DeathLook.holdAfterJump(DeathLook.JUMP_HOLD, true, dt) > 0, "encore exposée (délai d'ombre)")
-			T.expectEqual(DeathLook.holdAfterJump(DeathLook.JUMP_HOLD, false, dt), 0, "exposition retombée")
-			local remaining, t = DeathLook.JUMP_HOLD, 0
-			while remaining > 0 and t < 10 do
-				remaining = DeathLook.holdAfterJump(remaining, true, dt)
-				t += dt
-			end
-			T.expectNear(t, DeathLook.JUMP_HOLD, dt + 1e-6, "pas de blocage si elle reste éclairée")
-		end)
-
-		T.it("déchirure à l'entrée dans le faisceau, pas quand le faisceau tremble au bord", function()
-			T.expect(DeathLook.tears(0, 1, 0, 1), "ombre refermée")
-			T.expect(not DeathLook.tears(0, 1, 0.8, 1), "ombre encore ouverte")
-			T.expect(not DeathLook.tears(0, 1, 0, 0), "invisible")
-			T.expect(not DeathLook.tears(1, 1, 0, 1), "déjà dans le faisceau")
 		end)
 	end)
 
@@ -158,20 +184,7 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("DeathLook.column : colonne d'ombre (#98)", function()
-		-- Cette méthode permet de donner les couches d'un mode, fondus terminés, lorsque le test vérifie les fumées.
-		local function settled(view, exposed, inBeam)
-			local mode = DeathLook.mode(view, exposed, inBeam)
-			local visibility, reveal = DeathLook.targets(mode, exposed)
-			return DeathLook.layers(view, visibility, reveal)
-		end
-
-		T.it("les fumées du modèle sont coupées dans l'ombre, rendues avec le vrai corps et pour la Mort", function()
-			T.expectEqual(settled(View.Mortal, true, false).modelSmoke, false, "pas de nuage rond autour du bas")
-			T.expectEqual(settled(View.Mortal, true, true).modelSmoke, true)
-			T.expectEqual(settled(View.Self, true, false).modelSmoke, true)
-		end)
-
+	T.describe("DeathLook.column : volume du trouble (forme de la colonne d'ombre, #98)", function()
 		-- La Mort de docs/assets.md : racine à 3,65 studs du sol, sommet à 7,4 ; tournée vers -Z (droite : +X)
 		local floorY = 0
 		local top = 7.4

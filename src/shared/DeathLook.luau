@@ -1,63 +1,134 @@
--- Rendu de la Mort selon qui la regarde (#80, docs/design.md « La Mort ») : règles pures lues à chaque frame par
--- Client.DeathView, indépendantes du modèle (la faux, `Scythe`, est retrouvée par son nom).
--- - Un mortel : invisible dans l'ombre ; exposée (lumière ambiante), une colonne d'ombre pleine qui avale tout le corps
---   (#98 : presque informe, pointe de capuche en haut, bas qui lèche le sol et traîne derrière elle), sans faux ; tenue
---   dans un faisceau de lampe (attribut public DeathInBeam), la colonne se déchire et laisse voir le vrai corps et la
---   faux, jusqu'à la dissipation (Server.FlashlightService).
--- - La Mort elle-même : son corps et sa faux toujours visibles, voilés dans l'ombre, pleins à la lumière.
+-- Rendu de la Mort selon qui la regarde (#80, voilée / révélée #142, docs/design.md « La Mort ») : règles pures lues à
+-- chaque frame par Client.DeathView (transparences, trouble) et Client.CloakAnimator (gestes du corps, cape),
+-- indépendantes du modèle (la faux, `Scythe`, est retrouvée par son nom).
+-- - Un mortel : voilée, un trouble (l'air ondule dans le volume de la silhouette, à peine devinable, un filet de fumée
+--   au ras du sol et quelques braises) : presque rien dans le noir, lisible de près dans une zone éclairée ; révélée,
+--   le vrai modèle et la faux. Les transitions sont calées sur le geste (veilFrame) : en se révélant, la capuche se
+--   rabat, la cape se déploie et la silhouette sort du trouble ; en se voilant, la cape s'enroule et la silhouette se
+--   dissout dans le trouble.
+-- - La Mort elle-même (vue libre, hors première personne) : son corps et sa faux toujours visibles, voilés de noir
+--   tant qu'elle est voilée, pleins révélée.
+local DeathRules = require(script.Parent.DeathRules)
+
 local DeathLook = {}
+
+local Veil = DeathRules.Veil
 
 -- Qui regarde : la Mort elle-même ou un autre joueur (mortel, spectateur)
 DeathLook.View = table.freeze({ Self = "Self", Mortal = "Mortal" })
--- Ce qu'un mortel voit de la Mort ; Self : le joueur Mort voit son propre corps
-DeathLook.Mode = table.freeze({ Hidden = "Hidden", Shadow = "Shadow", Revealed = "Revealed", Self = "Self" })
 
--- Durées des transitions (secondes) : apparition et disparition (exposée ou non), déchirure de l'ombre dans le
--- faisceau, ombre qui se referme hors du faisceau
-DeathLook.FADE_TIME = 0.2
-DeathLook.REVEAL_TIME = 0.4
-DeathLook.CLOSE_TIME = 0.8
--- Colonne d'ombre vue d'un mortel : transparence du remplissage (quasi opaque), sans contour (#96 : un liseré faisait
--- un objet sélectionné plutôt qu'une ombre)
-DeathLook.SHADOW_FILL = 0.04
--- Voile de la Mort sur son propre corps (transparence du remplissage) : dans l'ombre / à la lumière
-DeathLook.SELF_VEIL = table.freeze({ shadow = 0.6, light = 0.05 })
--- Déplacement d'une frame à l'autre au-delà duquel la Mort a été téléportée (dissipation, reformation) : elle glisse
--- à 20 studs/s au plus, soit moins de 4 studs même à 5 images par seconde ; JUMP_SPEED couvre une frame plus longue
--- (saccade du client)
-DeathLook.JUMP_DISTANCE = 12
-DeathLook.JUMP_SPEED = 40
--- Après une téléportation, la Mort reste cachée jusqu'à ce que son exposition retombe (DeathRules.SHADOW_GRACE côté
--- serveur, plus la latence), au plus ce délai (secondes)
-DeathLook.JUMP_HOLD = 1
--- La déchirure ne se rejoue que si l'ombre s'était refermée au moins à ce point (révélation sous ce seuil)
-DeathLook.TEAR_RESET = 0.3
+-- Voile de la Mort sur son propre corps (transparence du remplissage) : voilée / révélée
+DeathLook.SELF_VEIL = table.freeze({ veiled = 0.6, revealed = 0.05 })
 
--- Cette méthode permet de décider ce que voit un joueur de la Mort lorsque son exposition ou le faisceau change : le
--- joueur Mort se voit toujours ; un mortel ne la voit qu'exposée, et son vrai corps seulement dans un faisceau.
-function DeathLook.mode(view: string, exposed: boolean, inBeam: boolean): string
-	if view == DeathLook.View.Self then
-		return DeathLook.Mode.Self
-	elseif not exposed then
-		return DeathLook.Mode.Hidden
-	elseif inBeam then
-		return DeathLook.Mode.Revealed
+-- Trouble vu d'un mortel (#142) : part visible selon la lumière sur la Mort (attribut DeathLit) et la distance au
+-- regard. Éclairée : pleinement lisible jusqu'à `near` studs, plus rien à `far` ; dans le noir : au plus `dark`, et
+-- seulement tout près.
+DeathLook.TROUBLE_SIGHT = table.freeze({
+	lit = table.freeze({ amount = 1, near = 15, far = 25 }),
+	dark = table.freeze({ amount = 0.15, near = 6, far = 14 }),
+})
+-- Rendu du trouble à pleine force : transparence des volumes de verre (le matériau Glass déforme ce qu'il y a
+-- derrière : l'air ondule) et du remplissage sombre qui laisse deviner la silhouette ; la poussée de la révélation
+-- monte au-delà de 1 (`swell`)
+DeathLook.TROUBLE = table.freeze({ glass = 0.8, fill = 0.88, swell = 1.5 })
+-- Ondulation rapide de l'air (en plus de l'onde lente du flanc) : part de la taille de chaque volume, pulsation (rad/s)
+DeathLook.SHIMMER = table.freeze({ amount = 0.05, speed = 7.3 })
+
+-- Cette méthode permet de lisser une montée de 0 à 1 entre `a` et `b` (secondes) lorsqu'un geste est calé dans le
+-- temps.
+local function smooth(a: number, b: number, t: number): number
+	local x = math.clamp((t - a) / (b - a), 0, 1)
+	return x * x * (3 - 2 * x)
+end
+DeathLook.smooth = smooth
+
+-- Gestes du corps vus d'un mortel (poses clés du viewmodel, Shared.DeathViewmodelKeys, posées sur le corps ; "Bind" :
+-- pose du modèle), aux instants (secondes depuis le début de la transition) : la révélation (DeathRules.REVEAL_TIME)
+-- monte la main gauche à la capuche, la rabat en arrière, ouvre le bras pendant que la faux se dresse, puis revient ;
+-- le voile (DeathRules.VEIL_TIME) referme la cape de la main gauche devant le corps, puis revient pendant que la
+-- silhouette se dissout.
+DeathLook.REVEAL_KEYS = table.freeze({
+	{ at = 0, pose = "Bind" },
+	{ at = 0.3, pose = "HoodGrab" },
+	{ at = 0.55, pose = "HoodThrow" },
+	{ at = 0.85, pose = "ScytheRaise" },
+	{ at = 1.2, pose = "Bind" },
+})
+DeathLook.VEIL_KEYS = table.freeze({
+	{ at = 0, pose = "Bind" },
+	{ at = 0.3, pose = "VeilStart" },
+	{ at = 0.75, pose = "VeilSweep" },
+	{ at = 1.1, pose = "VeilSweep" },
+	{ at = 1.6, pose = "Bind" },
+})
+
+export type VeilFrame = {
+	body: number, -- part visible du vrai modèle (0 : caché, 1 : plein)
+	trouble: number, -- force du trouble (0 : aucun, 1 : voilée ; plus pendant la poussée de la révélation)
+	flare: number, -- cape déployée (0 à 1) : les lambeaux s'écartent du corps
+	wrap: number, -- cape enroulée (0 à 1) : les lambeaux se referment et tournent autour du corps
+	from: string, -- geste : pose clé de départ, d'arrivée et part de l'arrivée
+	to: string,
+	weight: number,
+}
+
+-- Cette méthode permet de trouver les deux poses clés qui encadrent l'instant `age` lorsqu'un geste est rendu, et la
+-- part (lissée) de la seconde.
+function DeathLook.keyAt(keys, age: number): (string, string, number)
+	if age <= keys[1].at then
+		return keys[1].pose, keys[1].pose, 0
 	end
-	return DeathLook.Mode.Shadow
+	for k = 2, #keys do
+		local key = keys[k]
+		if age <= key.at then
+			local prev = keys[k - 1]
+			return prev.pose, key.pose, smooth(prev.at, key.at, age)
+		end
+	end
+	local last = keys[#keys].pose
+	return last, last, 0
 end
 
--- Cette méthode permet de donner les cibles des fondus d'un mode lorsque le client avance d'une frame : visibilité
--- (0 invisible, 1 visible) et révélation (0 ombre, 1 vrai corps et faux) ; pour Self, la visibilité suit l'exposition
--- (voile) et la faux reste visible.
-function DeathLook.targets(mode: string, exposed: boolean): (number, number)
-	if mode == DeathLook.Mode.Self then
-		return if exposed then 1 else 0, 1
-	elseif mode == DeathLook.Mode.Hidden then
-		return 0, 0
-	elseif mode == DeathLook.Mode.Revealed then
-		return 1, 1
+-- Cette méthode permet de donner ce qu'il faut montrer du corps de la Mort dans un état de voile, `age` secondes après
+-- son début (DeathRules.veilProgress fois la durée) : part du vrai modèle, force du trouble, cape déployée ou enroulée,
+-- geste. Révélation : le trouble enfle (l'air se déchire) pendant que la main monte à la capuche, la silhouette en sort
+-- pendant que la capuche se rabat et que la cape se déploie, la faux se dresse. Voile : la cape s'enroule pendant que la
+-- main la referme, puis la silhouette se dissout dans le trouble.
+function DeathLook.veilFrame(state: string?, age: number): VeilFrame
+	if state == Veil.Revealing then
+		local from, to, w = DeathLook.keyAt(DeathLook.REVEAL_KEYS, age)
+		local swell = DeathLook.TROUBLE.swell - 1
+		return {
+			body = smooth(0.2, 0.8, age),
+			trouble = (1 + swell * smooth(0.05, 0.3, age)) * (1 - smooth(0.35, 0.9, age)),
+			flare = smooth(0.3, 0.65, age) * (1 - smooth(0.7, 1.2, age)),
+			wrap = 0,
+			from = from,
+			to = to,
+			weight = w,
+		}
+	elseif state == Veil.Veiling then
+		local from, to, w = DeathLook.keyAt(DeathLook.VEIL_KEYS, age)
+		return {
+			body = 1 - smooth(0.6, 1.3, age),
+			trouble = smooth(0.5, 1.1, age),
+			flare = 0,
+			wrap = smooth(0.15, 0.75, age) * (1 - smooth(1.4, 2, age)),
+			from = from,
+			to = to,
+			weight = w,
+		}
+	elseif state == Veil.Revealed then
+		return { body = 1, trouble = 0, flare = 0, wrap = 0, from = "Bind", to = "Bind", weight = 0 }
 	end
-	return 1, 0
+	return { body = 0, trouble = 1, flare = 0, wrap = 0, from = "Bind", to = "Bind", weight = 0 }
+end
+
+-- Cette méthode permet de donner la part visible du trouble pour un mortel lorsque la lumière sur la Mort (`lit`) et
+-- la distance au regard sont connues : lisible de près dans une zone éclairée, presque rien dans le noir.
+function DeathLook.troubleSight(lit: boolean, distance: number): number
+	local s = if lit then DeathLook.TROUBLE_SIGHT.lit else DeathLook.TROUBLE_SIGHT.dark
+	return s.amount * (1 - smooth(s.near, s.far, distance))
 end
 
 -- Cette méthode permet de rapprocher une valeur de sa cible à chaque frame lorsqu'un fondu est en cours : `riseTime`
@@ -72,70 +143,53 @@ function DeathLook.approach(current: number, target: number, riseTime: number, f
 end
 
 export type Layers = {
-	-- transparence locale du corps, faux exceptée (1 : invisible), et de la faux ; 0 pour Self (Client.DeathView ne
-	-- touche pas au corps du joueur Mort : la caméra à la première personne s'en charge)
+	-- transparence locale du corps et de la faux (1 : invisible) ; 0 pour Self (Client.DeathView ne touche pas au
+	-- corps du joueur Mort : la caméra à la première personne s'en charge)
 	body: number,
-	scythe: number,
-	-- transparence du remplissage sombre : pour la Mort, le voile de son corps ; pour un mortel, la colonne d'ombre
-	-- (1 : aucun)
+	-- Self : transparence du voile noir de son corps ; mortel : remplissage sombre du trouble (1 : aucun)
 	fill: number,
-	outline: number, -- transparence du contour (1 : aucun)
-	scytheFill: number, -- transparence du remplissage sombre de la faux
-	smoke: number, -- part (0 à 1) des fumées et braises de la colonne d'ombre
-	-- fumées du modèle lui-même (HemSmoke...) : coupées tant qu'un mortel voit l'ombre, rendues avec le vrai corps
+	glass: number, -- transparence des volumes de verre du trouble (1 : aucun)
+	smoke: number, -- part (0 à 1) du filet de fumée et des braises du trouble
+	-- fumées du modèle lui-même (HemSmoke...) : coupées tant que le vrai corps n'est pas montré
 	modelSmoke: boolean,
 }
 
--- Cette méthode permet de calculer ce qu'il faut dessiner lorsque visibilité et révélation sont connues : pour un
--- mortel, la colonne d'ombre cache tout le corps (#98), puis cède la place au vrai corps et à la faux dans le faisceau.
-function DeathLook.layers(view: string, visibility: number, reveal: number): Layers
+-- Cette méthode permet de calculer ce qu'il faut dessiner lorsque l'état de voile est rendu (`frame`, veilFrame) et que
+-- la part visible du trouble pour ce regard est connue (`sight`, troubleSight ; ignorée pour Self).
+function DeathLook.layers(view: string, frame: VeilFrame, sight: number): Layers
 	if view == DeathLook.View.Self then
-		local veil = DeathLook.SELF_VEIL.shadow + (DeathLook.SELF_VEIL.light - DeathLook.SELF_VEIL.shadow) * visibility
+		local v = DeathLook.SELF_VEIL
 		return {
 			body = 0,
-			scythe = 0,
-			fill = veil,
-			outline = 1,
-			scytheFill = veil,
+			fill = v.veiled + (v.revealed - v.veiled) * frame.body,
+			glass = 1,
 			smoke = 0,
 			modelSmoke = true,
 		}
 	end
-	local shadow = visibility * (1 - reveal)
-	local revealed = 1 - visibility * reveal
+	local t = DeathLook.TROUBLE
+	local strength = math.clamp(frame.trouble * sight, 0, t.swell)
 	return {
-		body = revealed,
-		scythe = revealed,
-		fill = 1 - shadow * (1 - DeathLook.SHADOW_FILL),
-		outline = 1,
-		scytheFill = 1,
-		smoke = shadow,
-		modelSmoke = reveal >= 0.5,
+		body = 1 - frame.body,
+		fill = 1 - math.min((1 - t.fill) * strength, 1),
+		glass = 1 - math.min((1 - t.glass) * strength, 1),
+		-- le filet de fumée et les braises suivent le trouble, pas la distance : les particules s'estompent seules au loin
+		smoke = math.clamp(frame.trouble, 0, 1),
+		modelSmoke = frame.body >= 0.5,
 	}
 end
 
--- Cette méthode permet de savoir si la Mort a été téléportée lorsque sa position change d'une frame à l'autre de durée
--- `dt` (nil : position inconnue, pas de saut).
-function DeathLook.jumped(previous: Vector3?, current: Vector3?, dt: number): boolean
-	if previous == nil or current == nil then
-		return false
+-- Cette méthode permet de faire onduler l'air dans les volumes du trouble à l'instant `t` lorsque le trouble est posé :
+-- chaque volume grossit et se resserre un peu, à son rythme (renvoie de nouvelles tailles, dans le même ordre).
+function DeathLook.shimmer(sizes: { Vector3 }, t: number): { Vector3 }
+	local s = DeathLook.SHIMMER
+	local out = table.create(#sizes)
+	for k, size in sizes do
+		local a = 1 + s.amount * math.sin(s.speed * t + 1.9 * k)
+		local b = 1 + s.amount * math.sin(s.speed * 0.83 * t + 2.7 * k + 1)
+		out[k] = Vector3.new(size.X * a, size.Y * b, size.Z * a)
 	end
-	return (current - previous).Magnitude > math.max(DeathLook.JUMP_DISTANCE, DeathLook.JUMP_SPEED * dt)
-end
-
--- Cette méthode permet de faire avancer le temps où la Mort reste cachée après une téléportation lorsqu'une frame passe :
--- fini dès que son exposition retombe (reformée dans l'ombre) ou au bout du délai ; renvoie le temps restant.
-function DeathLook.holdAfterJump(remaining: number, exposed: boolean, dt: number): number
-	if remaining <= 0 or not exposed then
-		return 0
-	end
-	return math.max(0, remaining - dt)
-end
-
--- Cette méthode permet de savoir si l'ombre se déchire à cette frame lorsque la cible de révélation est connue : elle
--- monte, la Mort est visible et l'ombre s'était refermée (un faisceau qui tremble au bord ne rejoue pas la bouffée).
-function DeathLook.tears(previousTarget: number, target: number, reveal: number, visibility: number): boolean
-	return target > previousTarget and visibility > 0 and reveal < DeathLook.TEAR_RESET
+	return out
 end
 
 export type Box = { cframe: CFrame, size: Vector3 }
@@ -164,8 +218,9 @@ function DeathLook.bounds(root: CFrame, boxes: { Box }): Bounds?
 	return { bottom = bottom, top = top, radius = radius }
 end
 
--- Colonne d'ombre vue d'un mortel (#98) : des ellipsoïdes très recouvrants sous un seul remplissage plat, dont la
--- réunion donne un flanc lisse (revue : pas de pile de boules). Du sol au centre de la capuche, des couches serrées
+-- Volume du trouble vu d'un mortel (#142, forme de la colonne d'ombre de #98) : des ellipsoïdes très recouvrants dont
+-- la réunion donne un flanc lisse (revue : pas de pile de boules), rendus en verre (l'air ondule) sous un remplissage
+-- sombre à peine visible. Du sol au centre de la capuche, des couches serrées
 -- (demi-hauteur OVERLAP fois leur écart) dont la largeur suit un profil lissé : évasé vers le sol, régulier, à peine
 -- plus large aux épaules, rétréci vers la capuche ; leur centre suit les anneaux d'os de la robe (le bas ondule et
 -- traîne avec la cape) puis la tête penchée ; une onde lente, différente à gauche et à droite, déforme doucement le
@@ -278,7 +333,7 @@ local function spineAt(points: { Vector3 }, y: number): Vector3
 	return Vector3.new(last.X, y, last.Z)
 end
 
--- Cette méthode permet de placer la colonne d'ombre à l'instant t lorsqu'un mortel voit la Mort exposée : ellipsoïdes
+-- Cette méthode permet de placer le volume du trouble à l'instant t lorsqu'un mortel voit la Mort voilée : ellipsoïdes
 -- (repère et taille) et volumes des fumées, en coordonnées monde.
 function DeathLook.column(input: ColumnInput): Column
 	local C = DeathLook.COLUMN

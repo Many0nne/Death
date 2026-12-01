@@ -28,6 +28,7 @@ for name, startTool in
 				lights = require(script.LightService).get(),
 				escape = escape,
 				house = house,
+				death = require(script.DeathController).get(),
 			})
 		end,
 		DebugPanelService = function()

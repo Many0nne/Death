@@ -1,12 +1,14 @@
--- Vue de la Mort dans l'ombre (#69), client, réservée au joueur Mort (réglages et règles : Shared.DeathSight) :
+-- Vue de la Mort (#69, voilée / révélée #142), client, réservée au joueur Mort (réglages et règles : Shared.DeathSight) :
 -- - Lighting (lumière ambiante, exposition) et brouillard (Atmosphere) réglés localement, valeurs d'origine rétablies
 --   quand le joueur quitte le rôle ; rien n'est écrit côté serveur, les mortels gardent Shared.NightLighting ;
 -- - correction colorimétrique propre (« DeathSight » sous Lighting, locale) à la place de celle de la nuit,
---   désactivée localement le temps du rôle ; elle « brûle » vers une teinte chaude quand la Mort est exposée ;
--- - lampes de la maison (PointLight) rougies et renforcées localement : la lumière se lit comme un danger ;
--- - silhouette pâle (Highlight caché derrière les murs) sur chaque mortel en jeu, joueurs et, en Studio, faux joueurs
---   (mannequins tagués MatchAttributes.BotTag, attributs sur le mannequin). Un mortel déjà surligné par l'agonie
---   (Client.AgonyClient, « AgonyReveal ») garde ce seul surlignage.
+--   désactivée localement le temps du rôle : violet de nuit voilée, neutre révélée ;
+-- - vue voilée : nette jusqu'à 15 studs, brouillée au-delà (« DeathSightFocus », DepthOfFieldEffect local), retirée
+--   révélée ; le passage suit le geste (Shared.DeathSight.veiledAmount, calé sur DeathVeilAt) ;
+-- - lampes de la maison (PointLight) rougies et renforcées localement : là où l'on peut la voir ;
+-- - voilée, silhouette pâle (Highlight caché derrière les murs) sur chaque mortel en jeu, joueurs et, en Studio, faux
+--   joueurs (mannequins tagués MatchAttributes.BotTag, attributs sur le mannequin). Un mortel déjà surligné par
+--   l'agonie (Client.AgonyClient, « AgonyReveal ») garde ce seul surlignage.
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -14,7 +16,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
-local DeathLook = require(Shared:WaitForChild("DeathLook"))
+local DeathRules = require(Shared:WaitForChild("DeathRules"))
 local LightAttributes = require(Shared:WaitForChild("LightAttributes"))
 local MapTags = require(Shared:WaitForChild("MapTags"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
@@ -23,6 +25,7 @@ local Sight = require(Shared:WaitForChild("DeathSight"))
 local LA = LightAttributes
 
 local EFFECT_NAME = "DeathSight"
+local FOCUS_NAME = "DeathSightFocus"
 local OUTLINE_NAME = "DeathSightPrey"
 -- Surlignage posé par Client.AgonyClient sur un mortel ranimé révélé à la Mort
 local REVEAL_NAME = "AgonyReveal"
@@ -101,7 +104,8 @@ function DeathSight.start()
 	local player = Players.LocalPlayer
 	local saved: Saved? = nil
 	local effect: ColorCorrectionEffect? = nil
-	local burn = 0
+	local focus: DepthOfFieldEffect? = nil
+	local veiled = -1
 	local outlines: { [Model]: Highlight } = {}
 
 	CollectionService:GetInstanceAddedSignal(MapTags.Lamp):Connect(function(part)
@@ -143,10 +147,14 @@ function DeathSight.start()
 		grade.Name = EFFECT_NAME
 		grade.Parent = Lighting
 		effect = grade
-		burn = if player:GetAttribute(LA.Exposed) == true then 1 else 0
-		for property, value in Sight.gradeAt(burn) do
-			(grade :: any)[property] = value
+		local depth = Instance.new("DepthOfFieldEffect")
+		depth.Name = FOCUS_NAME
+		for property, value in Sight.focus do
+			(depth :: any)[property] = value
 		end
+		depth.Parent = Lighting
+		focus = depth
+		veiled = -1
 	end
 
 	-- Cette méthode permet de rendre la vue commune lorsque le joueur quitte le rôle de la Mort.
@@ -175,6 +183,10 @@ function DeathSight.start()
 			effect:Destroy()
 			effect = nil
 		end
+		if focus then
+			focus:Destroy()
+			focus = nil
+		end
 		for model, highlight in outlines do
 			highlight:Destroy()
 			outlines[model] = nil
@@ -182,8 +194,8 @@ function DeathSight.start()
 	end
 
 	-- Cette méthode permet de suivre les silhouettes des mortels lorsque la frame commence (créées, masquées sous le
-	-- surlignage de l'agonie, retirées quand le mortel sort du jeu).
-	local function updateOutlines()
+	-- surlignage de l'agonie ou la Mort révélée, retirées quand le mortel sort du jeu).
+	local function updateOutlines(shown: boolean)
 		local seen = preys(player)
 		for model in seen do
 			local highlight = outlines[model]
@@ -191,7 +203,7 @@ function DeathSight.start()
 				highlight = newOutline(model)
 				outlines[model] = highlight
 			end
-			highlight.Enabled = model:FindFirstChild(REVEAL_NAME) == nil
+			highlight.Enabled = shown and model:FindFirstChild(REVEAL_NAME) == nil
 		end
 		for model, highlight in outlines do
 			if not seen[model] then
@@ -201,7 +213,7 @@ function DeathSight.start()
 		end
 	end
 
-	RunService.RenderStepped:Connect(function(dt)
+	RunService.RenderStepped:Connect(function()
 		local active = Sight.active(player:GetAttribute(LA.LightRole))
 		if active ~= (saved ~= nil) then
 			if active then
@@ -213,15 +225,28 @@ function DeathSight.start()
 		if not active then
 			return
 		end
-		local target = if player:GetAttribute(LA.Exposed) == true then 1 else 0
-		local level = DeathLook.approach(burn, target, Sight.BURN_RISE, Sight.BURN_FALL, dt)
-		if level ~= burn and effect then
-			burn = level
-			for property, value in Sight.gradeAt(burn) do
-				(effect :: any)[property] = value
+		local state = player:GetAttribute(LA.Veil)
+		local age = DeathRules.veilAge(
+			state,
+			player:GetAttribute(LA.VeilAt),
+			player:GetAttribute(LA.VeilHold),
+			workspace:GetServerTimeNow()
+		)
+		-- au centième près : rien n'est réécrit tant que la vue ne change pas
+		local level = math.floor(Sight.veiledAmount(state, age) * 100 + 0.5) / 100
+		if level ~= veiled then
+			veiled = level
+			if effect then
+				for property, value in Sight.gradeAt(level) do
+					(effect :: any)[property] = value
+				end
+			end
+			if focus then
+				focus.FarIntensity = Sight.focus.FarIntensity * level
+				focus.Enabled = level > 0
 			end
 		end
-		updateOutlines()
+		updateOutlines(Sight.seesPrey(level))
 	end)
 end
 
