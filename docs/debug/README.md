@@ -16,10 +16,11 @@ Jouer une manche seul, dans un seul Play Solo, sans commande Luau (#66). Code : 
 
 ## Ce que font les bots
 
-- Mortel bot : fouille la maison de pièce en pièce, aperçoit une clé à 20 studs et la ramasse, démarre la voiture une
-  fois les clés trouvées, file à la sortie ; lampe allumée dans le noir, éteinte à la lumière.
-- Mort bot : prépare les pièges dans l'ombre les plus proches des mortels (bruit de préparation compris), souffle un
-  piège armé dès qu'un mortel vivant est dans sa zone, fauche les agonisants.
+- Mortel bot : fouille la maison de pièce en pièce, aperçoit une clé à 20 studs sans mur entre eux et la ramasse,
+  démarre la voiture une fois les clés trouvées, file à la sortie ; lampe allumée dans le noir, éteinte à la lumière.
+- Mort bot : prépare les pièges dans l'ombre les plus proches des mortels (bruit de préparation compris), attend l'ombre
+  si elle est éclairée, souffle un piège armé dès qu'un mortel vivant est dans sa zone (en s'en approchant à portée de
+  souffle, 24 studs), fauche les agonisants (portée et vue de l'invite).
 
 ## Captures
 

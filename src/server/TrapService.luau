@@ -1129,7 +1129,7 @@ end
 
 -- Cette méthode permet de lister les pièges qu'un bot Mort peut utilement souffler lorsqu'il réfléchit : Mort dans
 -- l'ombre (comme l'invite), charge disponible, piège armé avec un mortel vivant dans sa zone.
-function TrapService:botBlowable(bot): { string }
+function TrapService:botBlowable(bot): { { id: string, position: Vector3 } }
 	local list = {}
 	if self.deps.isExposed(bot) or self:breath() <= 0 then
 		return list
@@ -1139,12 +1139,11 @@ function TrapService:botBlowable(bot): { string }
 		for _, victim in self:_victims(self.entries[id]) do
 			-- Un agonisant (ou un mort) dans la zone : l'accident serait refusé, charge et piège perdus
 			if not (match and match.getMortalState) or match:getMortalState(victim) == Match.MortalState.Alive then
-				table.insert(list, id)
+				table.insert(list, { id = id, position = self.entries[id].floor })
 				break
 			end
 		end
 	end
-	table.sort(list)
 	return list
 end
 

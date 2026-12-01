@@ -454,6 +454,11 @@ function AgonyService:botCanReap(bot, id: number): boolean
 	return entry ~= nil and self:_canReach(bot, entry, REAP_DISTANCE)
 end
 
+-- Cette méthode permet de savoir si la faux d'une Mort tire déjà une âme lorsqu'un bot Mort cherche qui faucher (#66).
+function AgonyService:isReaping(reaper): boolean
+	return self:_reaperOf(reaper) ~= nil
+end
+
 -- Cette méthode permet à la Mort de finir son fauchage lorsqu'elle a tenu l'invite : âme récoltée, ou lutte si un
 -- massage est en cours.
 function AgonyService:_onReap(player, id: number, elapsed: number?)

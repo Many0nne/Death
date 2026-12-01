@@ -26,6 +26,8 @@ local LA = LightAttributes
 
 local ACTION = "AgonyCompression"
 local REVEAL_COLOR = Color3.fromRGB(220, 40, 40)
+-- Faux joueurs de debug : Studio seulement
+local IS_STUDIO = RunService:IsStudio()
 -- Durée d'affichage du verdict d'une compression (secondes)
 local VERDICT_TIME = 0.6
 
@@ -89,6 +91,10 @@ local function participants(): { { subject: Instance, character: Model?, userId:
 	local list = {}
 	for _, other in Players:GetPlayers() do
 		table.insert(list, { subject = other, character = other.Character, userId = other.UserId })
+	end
+	-- Aucun bot hors Studio : pas de recherche à chaque image en jeu publié
+	if not IS_STUDIO then
+		return list
 	end
 	for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
 		if mannequin:IsA("Model") then

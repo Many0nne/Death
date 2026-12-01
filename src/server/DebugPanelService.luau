@@ -30,7 +30,7 @@ function DebugPanelService.play(matchService, player, role: string, mortalBots: 
 	end
 	local ok, err = matchService:startMatch({ test = true })
 	if not ok then
-		return false, "manche refusée : " .. tostring(err)
+		return false, "manche refusée (la précédente est arrêtée, bots recréés) : " .. tostring(err)
 	end
 	return true, string.format("manche lancée : %s, %d bot(s) mortel(s)", role, count)
 end

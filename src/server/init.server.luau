@@ -16,17 +16,22 @@ require(script.TrapService).get():start()
 require(script.AgonyService).get():start()
 -- Après EscapeService (piles posées sur les emplacements laissés libres par les clés) et LightService (source mobile)
 require(script.FlashlightService).get():start()
--- Studio seulement (#66) : bots qui jouent et panneau de debug
-require(script.BotDriver).start({
-	match = matchService,
-	traps = require(script.TrapService).get(),
-	agony = require(script.AgonyService).get(),
-	flashlight = require(script.FlashlightService).get(),
-	lights = require(script.LightService).get(),
-	escape = escape,
-	house = house,
-})
-require(script.DebugPanelService).start(matchService)
+-- Studio seulement (#66) : bots qui jouent et panneau de debug ; une erreur de cet outillage n'empêche pas les manches
+local ok, err = pcall(function()
+	require(script.BotDriver).start({
+		match = matchService,
+		traps = require(script.TrapService).get(),
+		agony = require(script.AgonyService).get(),
+		flashlight = require(script.FlashlightService).get(),
+		lights = require(script.LightService).get(),
+		escape = escape,
+		house = house,
+	})
+	require(script.DebugPanelService).start(matchService)
+end)
+if not ok then
+	warn("Death : outillage de debug indisponible : " .. tostring(err))
+end
 matchService:start()
 
 print(string.format("Death : serveur prêt (%d mortels par manche)", GameConfig.MORTALS_PER_MATCH))

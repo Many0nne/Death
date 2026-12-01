@@ -844,7 +844,8 @@ return function(T, Loader)
 			local death = env.join("Bot Mort 1", "Death")
 			T.expectEqual(#service:botBlowable(death), 0)
 			local mortal = env.join("Bot Mortel 1", "Mortal", env.near(id))
-			T.expectEqual(service:botBlowable(death)[1], id)
+			T.expectEqual(service:botBlowable(death)[1].id, id)
+			T.expectEqual(service:botBlowable(death)[1].position, service.entries[id].floor)
 			-- Mort éclairée : pas de souffle, comme l'invite
 			env.exposed = true
 			T.expectEqual(#service:botBlowable(death), 0)

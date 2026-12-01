@@ -367,11 +367,11 @@ function EscapeService.start(matchService, house: Instance)
 
 	-- Cette méthode permet de lister les clés encore posées (emplacement, position) lorsqu'un bot mortel choisit son
 	-- objectif ; vide hors manche.
-	function api.keys(): { { id: string, position: Vector3 } }
+	function api.keys(): { { id: string, position: Vector3, part: BasePart } }
 		local list = {}
 		if active() then
 			for spotId, part in keyParts do
-				table.insert(list, { id = spotId, position = part.Position })
+				table.insert(list, { id = spotId, position = part.Position, part = part })
 			end
 		end
 		return list

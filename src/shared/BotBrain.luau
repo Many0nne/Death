@@ -4,7 +4,7 @@
 -- Comportements simples et lisibles, pas une IA : de quoi jouer une manche seul.
 -- - Mortel vivant : sortie ouverte -> y courir ; voiture démarrable -> la démarrer ; sinon la clé la plus proche
 --   parmi celles qu'il aperçoit (KEY_SIGHT : un joueur ne sait pas où elles sont) ; sinon errer de pièce en pièce. Lampe allumée dans le noir, éteinte à la lumière (économie de batterie).
--- - Mort : souffler un piège armé dès qu'un mortel est dans sa zone ; faucher l'agonisant le plus proche ; finir la
+-- - Mort : souffler un piège armé dès qu'un mortel est dans sa zone (à portée de souffle, comme l'invite) ; faucher l'agonisant le plus proche ; finir la
 --   préparation d'un piège commencé ; préparer le piège libre le plus proche des mortels (dans l'ombre, sous la
 --   limite : un piège à la cave, où personne ne passe, ne sert à rien) ; sinon errer.
 local GameConfig = require(script.Parent.GameConfig)
@@ -34,6 +34,8 @@ BotBrain.EXIT_REACH = 1.5
 BotBrain.WANDER_REACH = 4
 -- Distance (studs, même niveau) à laquelle un mortel bot aperçoit une clé : au-delà, il fouille la maison
 BotBrain.KEY_SIGHT = 20
+-- Rayon d'approche de la sortie (studs), sous EXIT_REACH : être sur la sortie suffit à être sauvé
+BotBrain.EXIT_APPROACH = table.freeze({ 1 })
 -- Rayons d'approche de la voiture (studs) : elle est large (12 x 6), son centre est dans la carrosserie
 BotBrain.CAR_APPROACH = table.freeze({ 4.5, 6.5 })
 -- Lampe : délai minimal entre deux bascules (s), contre le clignotement sur un seuil de porte
@@ -86,7 +88,13 @@ function BotBrain.mortalGoal(view): Goal?
 		return nil
 	end
 	if view.exit and view.exit.open then
-		return { kind = Goal.Exit, position = view.exit.position, reach = BotBrain.EXIT_REACH, hold = 0 }
+		return {
+			kind = Goal.Exit,
+			position = view.exit.position,
+			reach = BotBrain.EXIT_REACH,
+			hold = 0,
+			approach = BotBrain.EXIT_APPROACH,
+		}
 	end
 	if view.car and view.car.available then
 		return {
@@ -138,9 +146,9 @@ end
 -- Cette méthode permet de choisir l'objectif d'un bot Mort lorsqu'il réfléchit ; `view` : { position, blowable, agonizing,
 -- traps (TrapService:botTraps), mortals (positions des mortels vivants), wander }.
 function BotBrain.deathGoal(view): Goal?
-	local blowable = view.blowable or {}
-	if #blowable > 0 then
-		return { kind = Goal.Blow, id = blowable[1], reach = math.huge, hold = 0 }
+	local blow = BotBrain.nearest(view.blowable or {}, view.position)
+	if blow then
+		return { kind = Goal.Blow, id = blow.id, position = blow.position, reach = Traps.BREATH_DISTANCE, hold = 0 }
 	end
 	local dying = BotBrain.nearest(view.agonizing or {}, view.position)
 	if dying then

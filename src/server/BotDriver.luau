@@ -16,8 +16,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AgonyAttributes = require(Shared.AgonyAttributes)
 local BotBrain = require(Shared.BotBrain)
+local LightAttributes = require(Shared.LightAttributes)
+local LineOfSight = require(Shared.LineOfSight)
 local MapTags = require(Shared.MapTags)
 local Match = require(Shared.Match)
+local Traps = require(Shared.Traps)
 
 local Goal = BotBrain.Goal
 local Role = Match.Role
@@ -32,6 +35,10 @@ local REPATH_PERIOD = 4
 local WAYPOINT_REACH = 2
 -- Piège refusé au moment d'agir (Mort éclairée là où elle se tient) : laissé de côté ce temps-là (s)
 local REFUSED_TRAP_DELAY = 20
+-- Mort bot éclairée à côté d'un piège : elle attend l'ombre ce temps-là, puis laisse ce piège de côté (s)
+local EXPOSED_WAIT = 5
+-- Hauteur des yeux d'un mortel bot au-dessus de sa racine, pour apercevoir une clé (studs)
+local EYE_HEIGHT = 1.5
 -- Cible déplacée de plus de cette distance : chemin recalculé
 local TARGET_MOVED = 3
 -- Gabarit de l'agent pour PathfindingService : passe les portes de la maison, ne saute pas
@@ -152,8 +159,12 @@ function BotDriver.start(services)
 
 	-- Cette méthode permet de lister les agonisants qu'une Mort bot peut faucher lorsqu'elle réfléchit (pas ceux dont
 	-- l'âme est déjà disputée : la lutte suit son cours).
-	local function agonizing(): { { id: number, position: Vector3 } }
+	local function agonizing(bot): { { id: number, position: Vector3 } }
 		local list = {}
+		-- Sa faux tire déjà une âme : elle reste à la lutte
+		if services.agony:isReaping(bot) then
+			return list
+		end
 		for _, other in match:roster():GetPlayers() do
 			if
 				match:getRole(other) == Role.Mortal
@@ -261,10 +272,13 @@ function BotDriver.start(services)
 		elseif goal.kind == Goal.Car then
 			ok, err = services.escape.startCar(bot)
 		elseif goal.kind == Goal.Prepare then
-			local exposed
+			local exposed, state
 			ok, err, exposed = services.traps:botCanWork(bot, goal.id)
 			if ok then
-				ok, err = services.traps:prepare(goal.id)
+				ok, err, state = services.traps:prepare(goal.id)
+				if state == Traps.State.Armed then
+					setNoise(st, nil) -- armé : plus de bruit de préparation
+				end
 			elseif not exposed then
 				-- Le piège lui-même pose problème (éclairé, limite) : un autre plutôt que tenir celui-ci en boucle
 				st.refused[goal.id] = os.clock() + REFUSED_TRAP_DELAY
@@ -300,7 +314,8 @@ function BotDriver.start(services)
 			return
 		end
 		local st = stateOf(bot)
-		if not root.Anchored then
+		local role = match:getRole(bot)
+		if role == Role.Death and not root.Anchored then
 			-- Mort bot : ancrée pendant la manche (déplacement cinématique), posée sur le sol sous elle
 			root.Anchored = true
 			st.released = root
@@ -315,7 +330,6 @@ function BotDriver.start(services)
 			end
 		end
 		local position = root.Position
-		local role = match:getRole(bot)
 		local goal = nil
 		if role == Role.Mortal then
 			local state = match:getMortalState(bot)
@@ -332,10 +346,19 @@ function BotDriver.start(services)
 				end
 			end
 			local escape = services.escape
+			-- Une clé ne s'aperçoit pas à travers un mur (la portée, elle, est dans Shared.BotBrain)
+			local eye = position + Vector3.new(0, EYE_HEIGHT, 0)
+			local keys = {}
+			for _, key in escape.keys() do
+				local near = (key.position - eye).Magnitude <= BotBrain.KEY_SIGHT
+				if near and LineOfSight.clear(eye, key.position, key.part) then
+					table.insert(keys, key)
+				end
+			end
 			goal = BotBrain.mortalGoal({
 				state = state,
 				position = position,
-				keys = escape.keys(),
+				keys = keys,
 				car = escape.car(),
 				exit = escape.exit(),
 				wander = st.wander,
@@ -350,13 +373,26 @@ function BotDriver.start(services)
 			goal = BotBrain.deathGoal({
 				position = position,
 				blowable = services.traps:botBlowable(bot),
-				agonizing = agonizing(),
+				agonizing = agonizing(bot),
 				mortals = aliveMortals(),
 				traps = traps,
 				wander = st.wander,
 			})
 		end
 		local action = BotBrain.advance(st.memory, goal, position, now)
+		if goal and goal.kind == Goal.Prepare and action ~= "move" then
+			-- Éclairée à côté du piège : l'invite refuserait tout de suite ; elle attend l'ombre, sans bruit, puis renonce
+			if bot:GetAttribute(LightAttributes.Exposed) == true then
+				st.memory.since = nil
+				st.exposedSince = st.exposedSince or now
+				if now - st.exposedSince >= EXPOSED_WAIT then
+					st.refused[goal.id] = now + REFUSED_TRAP_DELAY
+				end
+				action = "wait"
+			else
+				st.exposedSince = nil
+			end
+		end
 		-- Bruit continu d'une étape à la suivante du même piège (comme une Mort qui garde l'invite)
 		local working = (action == "hold" or action == "act") and goal and goal.kind == Goal.Prepare
 		setNoise(st, if working and goal then goal.id else nil)

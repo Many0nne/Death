@@ -44,13 +44,17 @@ return function(T, Loader)
 			local upstairs = { { id = "Haut", position = Vector3.new(2, 3 + Traps.LEVEL_HEIGHT + 4, 0) } }
 			T.expectEqual(BotBrain.mortalGoal(mortalView({ keys = upstairs })).kind, Goal.Wander)
 		end)
-		T.it("la voiture s'approche de plus loin (carrosserie)", function()
+		T.it("chaque objectif s'approche à portée d'action (voiture : carrosserie, sortie : dessus)", function()
 			local car = { position = Vector3.new(50, 0, 0), available = true }
-			local goal = BotBrain.mortalGoal(mortalView({ car = car }))
-			T.expectEqual(goal.approach, BotBrain.CAR_APPROACH)
-			for _, radius in goal.approach do
-				T.expect(radius < goal.reach, "rayon d'approche sous la portée")
+			local exit = { position = Vector3.new(80, 0, 0), open = true }
+			local keys = { { id = "K", position = Vector3.new(5, 0, 0) } }
+			for _, view in { mortalView({ car = car }), mortalView({ exit = exit }), mortalView({ keys = keys }) } do
+				local goal = BotBrain.mortalGoal(view)
+				for _, radius in goal.approach or BotBrain.APPROACH_RADII do
+					T.expect(radius < goal.reach, goal.kind .. " : rayon d'approche hors de portée")
+				end
 			end
+			T.expectEqual(BotBrain.mortalGoal(mortalView({ car = car })).approach, BotBrain.CAR_APPROACH)
 		end)
 		T.it("voiture démarrable avant les clés, sortie ouverte avant tout", function()
 			local keys = { { id = "K", position = Vector3.new(5, 0, 0) } }
@@ -89,10 +93,13 @@ return function(T, Loader)
 			T.expectEqual(reap.kind, Goal.Reap)
 			T.expectEqual(reap.id, 7)
 			T.expectEqual(reap.hold, GameConfig.REAP_DURATION)
-			base.blowable = { "Z" }
+			base.blowable = { { id = "Z", position = Vector3.new(40, 0, 0) } }
 			local blow = BotBrain.deathGoal(base)
 			T.expectEqual(blow.kind, Goal.Blow)
-			T.expectEqual(blow.position, nil)
+			T.expectEqual(blow.id, "Z")
+			-- à portée de souffle seulement, comme l'invite de la Mort
+			T.expectEqual(blow.reach, Traps.BREATH_DISTANCE)
+			T.expectEqual(BotBrain.advance(BotBrain.newMemory(), blow, ORIGIN, 0), "move")
 		end)
 		T.it("ignore un piège qu'elle ne peut pas préparer (lumière, limite, armé)", function()
 			local goal = BotBrain.deathGoal({ position = ORIGIN, traps = { lit, trapA } })
@@ -136,7 +143,7 @@ return function(T, Loader)
 				local upstairs =
 					{ kind = Goal.Prepare, id = "L", position = Vector3.new(0, 30, 0), reach = 5, hold = 0 }
 				T.expectEqual(BotBrain.advance(BotBrain.newMemory(), upstairs, ORIGIN, 0), "move")
-				local blow = { kind = Goal.Blow, id = "Z", reach = math.huge, hold = 0 }
+				local blow = { kind = Goal.Blow, id = "Z", position = Vector3.new(20, 0, 0), reach = 24, hold = 0 }
 				T.expectEqual(BotBrain.advance(BotBrain.newMemory(), blow, ORIGIN, 0), "act")
 				T.expectEqual(BotBrain.advance(BotBrain.newMemory(), nil, ORIGIN, 0), "idle")
 			end

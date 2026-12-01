@@ -76,7 +76,7 @@ toujours avec lui.
   des mortels bots (nombre réglable) ; recliquer l'autre rôle relance la manche dans ce rôle ; sablier x1, x10, x30 ;
   « Arrêter » retire les bots. Les bots jouent (`Server.BotDriver`, règles `Shared.BotBrain`) : un mortel bot marche
   (pathfinding), allume sa lampe dans le noir, ramasse les clés, démarre la voiture et file à la sortie ; la Mort bot
-  prépare les pièges dans l'ombre (bruit compris), souffle quand un mortel est dans la zone et fauche les agonisants.
+  prépare les pièges dans l'ombre (bruit compris), souffle (à portée de souffle) quand un mortel vivant est dans la zone et fauche les agonisants.
   Via MCP, les mêmes commandes passent par l'événement `DebugPanelEvent` ou par `Server.DebugPanelService.play`.
   Code : `Client.DebugPanel`, `Server.DebugPanelService`, `Shared.DebugPanel`. Captures : `docs/debug/`.
 
