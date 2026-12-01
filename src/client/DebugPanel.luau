@@ -77,6 +77,7 @@ function DebugPanelClient.start()
 	local player = Players.LocalPlayer
 	local mortalBots = DebugPanel.DEFAULT_MORTAL_BOTS
 	local expanded = true
+	local awaitingPlay = false -- « Jouer » cliqué, réponse du serveur attendue
 	local lastPhase: string? = nil
 
 	local gui = Instance.new("ScreenGui")
@@ -198,6 +199,7 @@ function DebugPanelClient.start()
 		local others = #Players:GetPlayers() - 1
 		mortalBots = DebugPanel.clampBots(role, mortalBots, others)
 		message.Text = "…"
+		awaitingPlay = true
 		event:FireServer(Action.Play, role, mortalBots)
 	end
 
@@ -224,6 +226,12 @@ function DebugPanelClient.start()
 	event.OnClientEvent:Connect(function(ok: boolean, text: string)
 		message.Text = text
 		message.TextColor3 = if ok then TEXT else Color3.fromRGB(240, 120, 110)
+		-- Manche relancée depuis une manche (changement de rôle) : la phase repasse à Running dans la même frame, sans
+		-- changement vu par refresh ; on replie ici pour rendre la souris à la première personne
+		if awaitingPlay and ok then
+			setExpanded(false)
+		end
+		awaitingPlay = false
 	end)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if not processed and input.KeyCode.Name == DebugPanel.TOGGLE_KEY then

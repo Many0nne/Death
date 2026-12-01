@@ -1,9 +1,11 @@
 -- Bots qui jouent (#66), Studio seulement : fait jouer les faux joueurs de debug (Server.DebugBots) d'une manche, de
 -- quoi tester seul. Les choix viennent des règles pures de Shared.BotBrain ; ce module fournit leurs vues (clés,
 -- voiture, sortie, pièges, agonisants) et applique les actions par les API des services, qui gardent leurs règles :
--- - déplacement par PathfindingService : la Mort bot (vrai modèle, non ancré) marche avec Humanoid:MoveTo à la vitesse
---   que lui donne Server.DeathController (lente à la lumière) ; un mortel bot (mannequin ancré) glisse de point en point
---   à la WalkSpeed de son Humanoid (reptation en agonie, immobile pendant un massage : Server.AgonyService) ;
+-- - déplacement par PathfindingService, cinématique : le bot, ancré pendant la manche, glisse de point en point à la
+--   WalkSpeed de son Humanoid, réglée par les services (Mort lente à la lumière : Server.DeathController ; reptation en
+--   agonie, immobile pendant un massage : Server.AgonyService). La Mort bot (vrai modèle, non ancrée hors manche) ne
+--   passait pas l'escalier de la cave avec Humanoid:MoveTo (marche trop haute, constaté en Studio) ; sa vitesse est posée sur la
+--   racine pour la traîne de fumée et la cape (Client.DeathView, Client.CloakAnimator) ;
 -- - mortel : lampe (Server.FlashlightService), clés et voiture (API de Server.EscapeService), sortie (sauvé par la
 --   surveillance de la sortie, comme un joueur) ;
 -- - Mort : préparation des pièges avec leur bruit et souffle (Server.TrapService), fauchage (Server.AgonyService).
@@ -28,10 +30,10 @@ local THINK_PERIOD = 0.25
 local REPATH_PERIOD = 4
 -- Distance horizontale à laquelle un point du chemin est atteint (studs)
 local WAYPOINT_REACH = 2
+-- Piège refusé au moment d'agir (Mort éclairée là où elle se tient) : laissé de côté ce temps-là (s)
+local REFUSED_TRAP_DELAY = 20
 -- Cible déplacée de plus de cette distance : chemin recalculé
 local TARGET_MOVED = 3
--- Hauteur de la racine d'un mannequin au-dessus du sol (Server.DebugBots : racine de 5 studs posée sur ses pieds)
-local MANNEQUIN_ROOT_HEIGHT = 2.5
 -- Gabarit de l'agent pour PathfindingService : passe les portes de la maison, ne saute pas
 local AGENT = { AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = false, WaypointSpacing = 4 }
 
@@ -47,6 +49,18 @@ local function bodyOf(bot): (BasePart?, Humanoid?)
 		return nil, nil
 	end
 	return root, humanoid
+end
+
+-- Cette méthode permet de donner la hauteur de la racine au-dessus du sol lorsqu'un bot glisse sur son chemin :
+-- HipHeight plus la demi-hauteur de la racine (mannequin : 0 + 2,5 ; Mort : 2,65 + 1 = 3,65, cf. Shared.CameraRules).
+local function rootHeight(root: BasePart, humanoid: Humanoid): number
+	return humanoid.HipHeight + root.Size.Y / 2
+end
+
+-- Cette méthode permet de poser la racine d'un bot à `cframe` lorsqu'il glisse ou se pose au sol : PivotTo place le
+-- pivot du modèle, décalé de la racine par son PivotOffset (3 studs sous la racine sur le modèle de la Mort, mesuré).
+local function placeRoot(character: Model, root: BasePart, cframe: CFrame)
+	character:PivotTo(cframe * root.PivotOffset)
 end
 
 -- Cette méthode permet de lister les points d'errance (centre au sol de chaque pièce intérieure) lorsque le pilote
@@ -89,7 +103,9 @@ function BotDriver.start(services)
 				wander = BotBrain.pickWander(spots, nil, pick),
 				noise = nil :: string?,
 				action = "idle",
-				owned = false,
+				approach = {} :: { [string]: Vector3 }, -- objectif -> point d'approche praticable trouvé
+				released = nil :: BasePart?, -- racine ancrée par le pilote, rendue à la physique en fin de manche
+				refused = {} :: { [string]: number }, -- piège -> heure jusqu'à laquelle il est laissé de côté
 			}
 			brains[bot] = st
 		end
@@ -113,9 +129,25 @@ function BotDriver.start(services)
 	-- Cette méthode permet d'arrêter un bot sur place lorsqu'il n'a plus à marcher (maintien, fin de manche).
 	local function halt(st, root: BasePart, humanoid: Humanoid)
 		st.path = nil
-		if not root.Anchored then
+		if root.Anchored then
+			root.AssemblyLinearVelocity = Vector3.zero
+		else
 			humanoid:MoveTo(root.Position)
 		end
+	end
+
+	-- Cette méthode permet de lister les positions des mortels vivants lorsqu'une Mort bot choisit où poser un piège.
+	local function aliveMortals(): { Vector3 }
+		local list = {}
+		for _, other in match:roster():GetPlayers() do
+			if match:getRole(other) == Role.Mortal and match:getMortalState(other) == Match.MortalState.Alive then
+				local root = bodyOf(other)
+				if root then
+					table.insert(list, root.Position)
+				end
+			end
+		end
+		return list
 	end
 
 	-- Cette méthode permet de lister les agonisants qu'une Mort bot peut faucher lorsqu'elle réfléchit (pas ceux dont
@@ -137,8 +169,37 @@ function BotDriver.start(services)
 		return list
 	end
 
-	-- Cette méthode permet de calculer en tâche de fond le chemin d'un bot vers son objectif lorsqu'il doit marcher ;
-	-- sans chemin (cible dans un meuble, hors du maillage), ligne droite vers la cible.
+	-- Cette méthode permet de poser un point d'approche sur le sol lorsqu'un chemin le vise (premier sol sous lui, à
+	-- moins de 12 studs ; le point tel quel sinon).
+	local function onFloor(point: Vector3, ignore: Instance): Vector3
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { ignore }
+		params.RespectCanCollide = true
+		local hit = workspace:Raycast(point + Vector3.new(0, 1, 0), Vector3.new(0, -12, 0), params)
+		return if hit then hit.Position else point
+	end
+
+	-- Cette méthode permet de calculer un chemin praticable de `from` à `to` lorsqu'un bot doit marcher ; renvoie ses
+	-- points (nil si PathfindingService n'en trouve pas).
+	local function compute(from: Vector3, to: Vector3): { Vector3 }?
+		local path = PathfindingService:CreatePath(AGENT)
+		local ok = pcall(function()
+			path:ComputeAsync(from, to)
+		end)
+		if not ok or path.Status ~= Enum.PathStatus.Success then
+			return nil
+		end
+		local points = {}
+		for _, waypoint in path:GetWaypoints() do
+			table.insert(points, waypoint.Position)
+		end
+		return if #points > 0 then points else nil
+	end
+
+	-- Cette méthode permet de calculer en tâche de fond le chemin d'un bot vers son objectif lorsqu'il doit marcher : vers
+	-- la cible, ou à défaut vers un point d'approche au sol autour d'elle (clé sur un meuble, pied d'un piège : hors du
+	-- maillage de navigation), retenu pour les recalculs ; sans aucun chemin, ligne droite vers la cible.
 	local function requestPath(bot, st, goal, from: Vector3)
 		if st.computing then
 			return
@@ -146,29 +207,48 @@ function BotDriver.start(services)
 		st.computing = true
 		local key = st.memory.key
 		local target = goal.position
+		-- La cible fait partie de la clé : toutes les errances partagent le même objectif
+		local cacheKey = string.format("%s@%.0f,%.0f,%.0f", tostring(key), target.X, target.Y, target.Z)
 		task.spawn(function()
-			local path = PathfindingService:CreatePath(AGENT)
-			local ok = pcall(function()
-				path:ComputeAsync(from, target)
-			end)
+			local points = nil
+			local known = st.approach[cacheKey]
+			if known then
+				points = compute(from, known)
+			end
+			if not points then
+				for k, candidate in BotBrain.approachPoints(target, goal.approach) do
+					local spot = if k == 1 then candidate else onFloor(candidate, bot.Character)
+					points = compute(from, spot)
+					if points then
+						st.approach[cacheKey] = spot
+						break
+					end
+					if brains[bot] ~= st or st.memory.key ~= key then
+						break
+					end
+				end
+			end
 			st.computing = false
 			if brains[bot] ~= st or st.memory.key ~= key then
 				return
 			end
-			local points = {}
-			if ok then
-				for _, waypoint in path:GetWaypoints() do
-					table.insert(points, waypoint.Position)
-				end
+			local direct = points == nil
+			if direct and goal.kind == Goal.Wander then
+				-- Pièce injoignable d'ici : une autre plutôt qu'une ligne droite à travers les murs
+				st.wander = BotBrain.pickWander(spots, st.wander, pick)
+				return
 			end
-			local direct = #points == 0
+			local route = points or { target }
+			-- Le premier point d'un chemin est le départ : on vise directement le suivant
+			st.path = {
+				key = key,
+				target = target,
+				points = route,
+				index = if direct then 1 else math.min(2, #route),
+				at = os.clock(),
+			}
 			if direct then
-				points = { target }
-			end
-			-- Le premier point est le départ : on vise directement le suivant
-			st.path = { key = key, target = target, points = points, index = math.min(2, #points), at = os.clock() }
-			if direct then
-				st.path.index = 1
+				warn(string.format("[Bots] %s : pas de chemin vers %s, ligne droite", bot.Name, tostring(key)))
 			end
 		end)
 	end
@@ -182,7 +262,13 @@ function BotDriver.start(services)
 		elseif goal.kind == Goal.Car then
 			ok, err = services.escape.startCar(bot)
 		elseif goal.kind == Goal.Prepare then
-			ok, err = services.traps:prepare(goal.id)
+			ok, err = services.traps:botCanWork(bot, goal.id)
+			if ok then
+				ok, err = services.traps:prepare(goal.id)
+			else
+				-- Mort éclairée à cet endroit : un autre piège plutôt que tenir celui-ci en boucle
+				st.refused[goal.id] = os.clock() + REFUSED_TRAP_DELAY
+			end
 		elseif goal.kind == Goal.Blow then
 			ok, err = services.traps:blow(goal.id)
 		elseif goal.kind == Goal.Reap then
@@ -210,12 +296,19 @@ function BotDriver.start(services)
 			return
 		end
 		local st = stateOf(bot)
-		if not root.Anchored and not st.owned then
-			-- Sans propriétaire réseau imposé, Roblox confie la physique de la Mort bot au client le plus proche, qui
-			-- n'exécute pas les MoveTo du serveur
-			st.owned = pcall(function()
-				root:SetNetworkOwner(nil)
-			end)
+		if not root.Anchored then
+			-- Mort bot : ancrée pendant la manche (déplacement cinématique), posée sur le sol sous elle
+			root.Anchored = true
+			st.released = root
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { bot.Character }
+			params.RespectCanCollide = true
+			local hit = workspace:Raycast(root.Position, Vector3.new(0, -12, 0), params)
+			if hit then
+				local standing = hit.Position + Vector3.new(0, rootHeight(root, humanoid), 0)
+				placeRoot(bot.Character, root, root.CFrame.Rotation + standing)
+			end
 		end
 		local position = root.Position
 		local role = match:getRole(bot)
@@ -244,11 +337,18 @@ function BotDriver.start(services)
 				wander = st.wander,
 			})
 		elseif role == Role.Death then
+			local traps = services.traps:botTraps()
+			for _, trap in traps do
+				if (st.refused[trap.id] or 0) > now then
+					trap.preparable = false
+				end
+			end
 			goal = BotBrain.deathGoal({
 				position = position,
 				blowable = services.traps:botBlowable(),
 				agonizing = agonizing(),
-				traps = services.traps:botTraps(bot),
+				mortals = aliveMortals(),
+				traps = traps,
 				wander = st.wander,
 			})
 		end
@@ -266,12 +366,6 @@ function BotDriver.start(services)
 			then
 				requestPath(bot, st, goal, position)
 			end
-			if st.path and not root.Anchored then
-				local point = st.path.points[st.path.index]
-				if point then
-					humanoid:MoveTo(point)
-				end
-			end
 		else
 			halt(st, root, humanoid)
 			if action == "act" then
@@ -281,7 +375,7 @@ function BotDriver.start(services)
 	end
 
 	-- Cette méthode permet d'avancer un bot sur son chemin à chaque frame lorsqu'il marche : point suivant atteint, puis
-	-- glissement du mannequin ancré (la Mort bot, non ancrée, suit son Humanoid:MoveTo).
+	-- glissement du corps ancré à la WalkSpeed de son Humanoid, tourné vers sa marche.
 	local function move(bot, dt: number)
 		local st = brains[bot]
 		local path = st and st.path
@@ -296,24 +390,25 @@ function BotDriver.start(services)
 		if point and BotBrain.flatDistance(root.Position, point) < WAYPOINT_REACH then
 			path.index += 1
 			point = path.points[path.index]
-			if point and not root.Anchored then
-				humanoid:MoveTo(point)
-			end
 		end
 		if not point or not root.Anchored then
 			return
 		end
 		local speed = humanoid.WalkSpeed
-		local target = point + Vector3.new(0, MANNEQUIN_ROOT_HEIGHT, 0)
+		local target = point + Vector3.new(0, rootHeight(root, humanoid), 0)
 		local delta = target - root.Position
 		local distance = delta.Magnitude
 		if speed <= 0 or distance < 1e-3 then
+			root.AssemblyLinearVelocity = Vector3.zero
 			return
 		end
-		local nextPosition = root.Position + delta.Unit * math.min(speed * dt, distance)
+		local step = math.min(speed * dt, distance)
+		local nextPosition = root.Position + delta.Unit * step
 		local flat = Vector3.new(delta.X, 0, delta.Z)
 		local look = if flat.Magnitude > 0.05 then flat.Unit else root.CFrame.LookVector
-		bot.Character:PivotTo(CFrame.lookAt(nextPosition, nextPosition + look))
+		placeRoot(bot.Character, root, CFrame.lookAt(nextPosition, nextPosition + look))
+		-- Sans effet physique sur une pièce ancrée, mais lu par les effets qui suivent la vitesse (traîne, cape)
+		root.AssemblyLinearVelocity = delta.Unit * (step / math.max(dt, 1e-3))
 	end
 
 	-- Cette méthode permet d'oublier un bot lorsqu'il quitte la manche ou que la manche s'arrête : bruit coupé, arrêt.
@@ -327,6 +422,10 @@ function BotDriver.start(services)
 		local root, humanoid = bodyOf(bot)
 		if root and humanoid then
 			halt(st, root, humanoid)
+		end
+		-- Mort bot rendue à la physique (debout dans la zone d'attente, comme le corps d'un joueur)
+		if st.released and st.released.Parent then
+			st.released.Anchored = false
 		end
 	end
 

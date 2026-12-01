@@ -2,10 +2,11 @@
 -- d'un bot d'après ce qu'il voit, puis machine à états d'une action (aller, tenir, agir). Server.BotDriver fournit les
 -- vues (clés, voiture, sortie, pièges, agonisants) et applique les actions par les API des services.
 -- Comportements simples et lisibles, pas une IA : de quoi jouer une manche seul.
--- - Mortel vivant : sortie ouverte -> y courir ; voiture démarrable -> la démarrer ; sinon la clé la plus proche ;
---   sinon errer de pièce en pièce. Lampe allumée dans le noir, éteinte à la lumière (économie de batterie).
+-- - Mortel vivant : sortie ouverte -> y courir ; voiture démarrable -> la démarrer ; sinon la clé la plus proche
+--   parmi celles qu'il aperçoit (KEY_SIGHT : un joueur ne sait pas où elles sont) ; sinon errer de pièce en pièce. Lampe allumée dans le noir, éteinte à la lumière (économie de batterie).
 -- - Mort : souffler un piège armé dès qu'un mortel est dans sa zone ; faucher l'agonisant le plus proche ; finir la
---   préparation d'un piège commencé ; préparer le piège libre le plus proche (dans l'ombre, sous la limite) ; sinon errer.
+--   préparation d'un piège commencé ; préparer le piège libre le plus proche des mortels (dans l'ombre, sous la
+--   limite : un piège à la cave, où personne ne passe, ne sert à rien) ; sinon errer.
 local GameConfig = require(script.Parent.GameConfig)
 local Match = require(script.Parent.Match)
 local Traps = require(script.Parent.Traps)
@@ -31,6 +32,10 @@ BotBrain.TRAP_REACH = 5
 BotBrain.REAP_REACH = 5
 BotBrain.EXIT_REACH = 1.5
 BotBrain.WANDER_REACH = 4
+-- Distance (studs, même niveau) à laquelle un mortel bot aperçoit une clé : au-delà, il fouille la maison
+BotBrain.KEY_SIGHT = 20
+-- Rayons d'approche de la voiture (studs) : elle est large (12 x 6), son centre est dans la carrosserie
+BotBrain.CAR_APPROACH = table.freeze({ 4.5, 6.5 })
 -- Lampe : délai minimal entre deux bascules (s), contre le clignotement sur un seuil de porte
 BotBrain.LIGHT_SWITCH_DELAY = 2
 
@@ -38,6 +43,7 @@ export type Goal = {
 	kind: string,
 	id: any?, -- clé, piège ou UserId de l'agonisant
 	position: Vector3?, -- où aller (nil : action sur place, souffle)
+	approach: { number }?, -- rayons d'approche si la cible n'est pas praticable (BotBrain.approachPoints)
 	reach: number, -- distance horizontale d'action
 	hold: number, -- maintien avant d'agir (s)
 }
@@ -89,9 +95,17 @@ function BotBrain.mortalGoal(view): Goal?
 			position = view.car.position,
 			reach = BotBrain.CAR_REACH,
 			hold = GameConfig.CAR_START_DURATION,
+			approach = BotBrain.CAR_APPROACH,
 		}
 	end
-	local key = BotBrain.nearest(view.keys or {}, view.position)
+	local seen = {}
+	for _, key in view.keys or {} do
+		local offset = key.position - view.position
+		if offset.Magnitude <= BotBrain.KEY_SIGHT and math.abs(offset.Y) <= Traps.LEVEL_HEIGHT then
+			table.insert(seen, key)
+		end
+	end
+	local key = BotBrain.nearest(seen, view.position)
 	if key then
 		return {
 			kind = Goal.Key,
@@ -104,9 +118,27 @@ function BotBrain.mortalGoal(view): Goal?
 	return BotBrain.wanderGoal(view.wander)
 end
 
+-- Cette méthode permet de trouver le piège le plus proche d'un mortel lorsque la Mort bot en choisit un nouveau (le
+-- plus proche d'elle sans mortel en jeu) ; nil si la liste est vide.
+function BotBrain.closestToMortals(traps: { any }, mortals: { Vector3 }, from: Vector3): any?
+	if #mortals == 0 then
+		return BotBrain.nearest(traps, from)
+	end
+	local best, bestDistance = nil, math.huge
+	for _, trap in traps do
+		for _, mortal in mortals do
+			local distance = (trap.position - mortal).Magnitude
+			if distance < bestDistance then
+				best, bestDistance = trap, distance
+			end
+		end
+	end
+	return best
+end
+
 -- Cette méthode permet de choisir l'objectif d'un bot Mort lorsqu'il réfléchit. `view` : { position,
 -- blowable = { id }, agonizing = { { id, position } }, traps = { { id, state, position, preparable, nextStep } },
--- wander = Vector3? }.
+-- mortals = { Vector3 } (mortels vivants), wander = Vector3? }.
 function BotBrain.deathGoal(view): Goal?
 	local blowable = view.blowable or {}
 	if #blowable > 0 then
@@ -128,7 +160,8 @@ function BotBrain.deathGoal(view): Goal?
 			table.insert(if trap.state == Traps.State.Preparing then started else fresh, trap)
 		end
 	end
-	local trap = BotBrain.nearest(started, view.position) or BotBrain.nearest(fresh, view.position)
+	local trap = BotBrain.nearest(started, view.position)
+		or BotBrain.closestToMortals(fresh, view.mortals or {}, view.position)
 	if trap then
 		return {
 			kind = Goal.Prepare,
@@ -162,6 +195,21 @@ function BotBrain.pickWander(spots: { Vector3 }, current: Vector3?, pick: (numbe
 		return spots[1]
 	end
 	return pool[pick(#pool)]
+end
+
+-- Cette méthode permet de proposer où se tenir pour atteindre une cible hors du sol praticable (clé sur un meuble, pied
+-- d'une étagère, voiture) lorsque le chemin vers la cible elle-même échoue : la cible, puis 8 points autour d'elle à
+-- chaque rayon de APPROACH_RADII (studs), les plus proches d'abord ; tous sous la plus petite portée d'action.
+BotBrain.APPROACH_RADII = table.freeze({ 2.5, 3.5 })
+function BotBrain.approachPoints(target: Vector3, radii: { number }?): { Vector3 }
+	local points = { target }
+	for _, radius in radii or BotBrain.APPROACH_RADII do
+		for k = 0, 7 do
+			local angle = k * math.pi / 4
+			table.insert(points, target + Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius))
+		end
+	end
+	return points
 end
 
 -- Cette méthode permet de nommer un objectif lorsqu'on veut savoir s'il a changé (le maintien repart de zéro).

@@ -1096,18 +1096,21 @@ end
 -- Bots qui jouent (#66, Studio) ----------------------------------------------------------------------------------
 
 -- Cette méthode permet de décrire les points fragiles à un bot Mort lorsqu'il choisit quoi préparer (Server.BotDriver) :
--- état, point au sol, durée de l'étape suivante, et s'il peut y travailler maintenant (mêmes règles que l'invite :
--- Mort dans l'ombre, piège dans l'ombre, limite de pièges). Triés par identifiant.
-function TrapService:botTraps(bot): { any }
+-- état, point au sol, durée de l'étape suivante, et s'il vaut la peine d'y aller (piège dans l'ombre, sous la limite).
+-- L'exposition de la Mort n'y entre pas (elle change en marchant : le bot hésiterait à chaque lampe) ; elle est
+-- vérifiée au moment d'agir (botCanWork). Triés par identifiant.
+function TrapService:botTraps(): { any }
 	local list = {}
+	local lights = self.deps.lights
 	for id, entry in self.entries do
 		local trap = self.rules:get(id)
 		local open = trap.state == State.Idle or trap.state == State.Preparing
+		local inShadow = not lights or lights:canPrepareAt(entry.floor + Vector3.new(0, 1, 0))
 		table.insert(list, {
 			id = id,
 			state = trap.state,
 			position = entry.floor,
-			preparable = open and (self:_canWork(bot, id)),
+			preparable = open and inShadow and (self.rules:canPrepare(id)),
 			nextStep = self.rules:nextStepDuration(id),
 		})
 	end
@@ -1115,6 +1118,12 @@ function TrapService:botTraps(bot): { any }
 		return a.id < b.id
 	end)
 	return list
+end
+
+-- Cette méthode permet de savoir si un bot Mort peut faire l'étape de préparation lorsque son maintien est fini : mêmes
+-- règles que l'invite (Mort et piège dans l'ombre, limite) ; renvoie aussi la raison d'un refus.
+function TrapService:botCanWork(bot, id: string): (boolean, string?)
+	return self:_canWork(bot, id)
 end
 
 -- Cette méthode permet de lister les pièges qu'il vaut la peine de souffler lorsqu'un bot Mort réfléchit : armés, un

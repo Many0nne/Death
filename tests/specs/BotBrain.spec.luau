@@ -38,6 +38,20 @@ return function(T, Loader)
 			T.expectEqual(goal.id, "Pres")
 			T.expectEqual(goal.hold, GameConfig.KEY_PICKUP_DURATION)
 		end)
+		T.it("ne voit pas une clé trop loin ou à un autre étage : il fouille", function()
+			local far = { { id = "Loin", position = Vector3.new(BotBrain.KEY_SIGHT + 5, 3, 0) } }
+			T.expectEqual(BotBrain.mortalGoal(mortalView({ keys = far })).kind, Goal.Wander)
+			local upstairs = { { id = "Haut", position = Vector3.new(2, 3 + Traps.LEVEL_HEIGHT + 4, 0) } }
+			T.expectEqual(BotBrain.mortalGoal(mortalView({ keys = upstairs })).kind, Goal.Wander)
+		end)
+		T.it("la voiture s'approche de plus loin (carrosserie)", function()
+			local car = { position = Vector3.new(50, 0, 0), available = true }
+			local goal = BotBrain.mortalGoal(mortalView({ car = car }))
+			T.expectEqual(goal.approach, BotBrain.CAR_APPROACH)
+			for _, radius in goal.approach do
+				T.expect(radius < goal.reach, "rayon d'approche sous la portée")
+			end
+		end)
 		T.it("voiture démarrable avant les clés, sortie ouverte avant tout", function()
 			local keys = { { id = "K", position = Vector3.new(5, 0, 0) } }
 			local car = { position = Vector3.new(50, 0, 0), available = true }
@@ -127,6 +141,28 @@ return function(T, Loader)
 				T.expectEqual(BotBrain.advance(BotBrain.newMemory(), nil, ORIGIN, 0), "idle")
 			end
 		)
+	end)
+
+	T.describe("BotBrain pièges et approche", function()
+		T.it("la Mort choisit le piège libre le plus proche d'un mortel, d'elle sans mortel", function()
+			local nearDeath = { id = "Cave", position = Vector3.new(2, 0, 0) }
+			local nearMortal = { id = "Salon", position = Vector3.new(60, 0, 0) }
+			local traps = { nearDeath, nearMortal }
+			T.expectEqual(BotBrain.closestToMortals(traps, { Vector3.new(58, 3, 0) }, ORIGIN), nearMortal)
+			T.expectEqual(BotBrain.closestToMortals(traps, {}, ORIGIN), nearDeath)
+			T.expectEqual(BotBrain.closestToMortals({}, { ORIGIN }, ORIGIN), nil)
+		end)
+		T.it("points d'approche : la cible, puis 8 points par rayon, à portée d'action", function()
+			local target = Vector3.new(10, 3, 10)
+			local points = BotBrain.approachPoints(target)
+			T.expectEqual(#points, 1 + 8 * #BotBrain.APPROACH_RADII)
+			T.expectEqual(points[1], target)
+			for k = 2, #points do
+				local distance = BotBrain.flatDistance(points[k], target)
+				T.expect(distance <= BotBrain.KEY_REACH, "point d'approche hors de portée d'une clé")
+				T.expectNear(points[k].Y, target.Y)
+			end
+		end)
 	end)
 
 	T.describe("BotBrain lampe et errance", function()
