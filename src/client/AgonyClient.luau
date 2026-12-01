@@ -5,6 +5,9 @@
 -- - agonisant : temps qui reste, et la lutte quand la faux tire son âme ;
 -- - Mort : la lutte en cours, et chaque mortel ranimé surligné à travers les murs tant que RevealedUntil n'est pas
 --   passé.
+-- Studio : un faux joueur de debug (mannequin tagué MatchAttributes.BotTag, attributs sur le mannequin) est vu comme un
+-- joueur (#63) : ranimé, il est montré à la Mort, et la lutte pour son âme s'affiche.
+local CollectionService = game:GetService("CollectionService")
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +26,8 @@ local LA = LightAttributes
 
 local ACTION = "AgonyCompression"
 local REVEAL_COLOR = Color3.fromRGB(220, 40, 40)
+-- Faux joueurs de debug : Studio seulement
+local IS_STUDIO = RunService:IsStudio()
 -- Durée d'affichage du verdict d'une compression (secondes)
 local VERDICT_TIME = 0.6
 
@@ -80,6 +85,45 @@ local function verdict(quality: number, interval: number?): string
 	return if tooFast then "trop vite" else "trop lent"
 end
 
+-- Cette méthode permet de lister les participants visibles (porteur des attributs, personnage, UserId) lorsqu'une
+-- frame cherche un mortel ranimé ou une lutte : joueurs, puis mannequins des faux joueurs de debug (#63).
+local function participants(): { { subject: Instance, character: Model?, userId: number? } }
+	local list = {}
+	for _, other in Players:GetPlayers() do
+		table.insert(list, { subject = other, character = other.Character, userId = other.UserId })
+	end
+	-- Aucun bot hors Studio : pas de recherche à chaque image en jeu publié
+	if not IS_STUDIO then
+		return list
+	end
+	for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
+		if mannequin:IsA("Model") then
+			local userId = mannequin:GetAttribute(MatchAttributes.BotUserId)
+			table.insert(list, {
+				subject = mannequin,
+				character = mannequin,
+				userId = if type(userId) == "number" then userId else nil,
+			})
+		end
+	end
+	return list
+end
+
+-- Cette méthode permet de retrouver le porteur des attributs d'un participant par son UserId lorsque le masseur suit
+-- la lutte de son agonisant (joueur ou faux joueur de debug).
+local function subjectOf(userId: number): Instance?
+	local player = Players:GetPlayerByUserId(userId)
+	if player or not IS_STUDIO then
+		return player
+	end
+	for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
+		if mannequin:GetAttribute(MatchAttributes.BotUserId) == userId then
+			return mannequin
+		end
+	end
+	return nil
+end
+
 -- Cette méthode permet de démarrer l'agonie côté client lorsque le client se lance.
 function AgonyClient.start()
 	local player = Players.LocalPlayer
@@ -132,9 +176,9 @@ function AgonyClient.start()
 		local now = workspace:GetServerTimeNow()
 		local seen = {}
 		if isDeath then
-			for _, other in Players:GetPlayers() do
-				local untilTime = other:GetAttribute(AA.RevealedUntil)
-				local character = other.Character
+			for _, other in participants() do
+				local untilTime = other.subject:GetAttribute(AA.RevealedUntil)
+				local character = other.character
 				if character and type(untilTime) == "number" and now < untilTime then
 					seen[character] = true
 					if not highlights[character] then
@@ -161,8 +205,8 @@ function AgonyClient.start()
 
 	-- Cette méthode permet de trouver la lutte pour l'âme en cours lorsque la Mort regarde son panneau (part sortie).
 	local function strugglePull(): number?
-		for _, other in Players:GetPlayers() do
-			local pull = other:GetAttribute(AA.SoulPull)
+		for _, other in participants() do
+			local pull = other.subject:GetAttribute(AA.SoulPull)
 			if type(pull) == "number" then
 				return pull
 			end
@@ -180,7 +224,7 @@ function AgonyClient.start()
 			local size = 44 + 20 * (1 - metronome) ^ 3
 			pulse.Size = UDim2.fromOffset(size, size)
 			-- La lutte commence et avance sans compression : lue sur l'agonisant, pas seulement au retour d'un appui
-			local target = Players:GetPlayerByUserId(massaging)
+			local target = subjectOf(massaging)
 			local livePull = target and target:GetAttribute(AA.SoulPull)
 			if type(livePull) == "number" then
 				beat.pull = livePull

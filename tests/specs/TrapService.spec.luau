@@ -807,6 +807,81 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("TrapService : bots qui jouent (#66)", function()
+		T.it("décrit les pièges à préparer (ombre, limite), l'exposition comptant au moment d'agir", function()
+			local service, env = setup()
+			local death = env.join("Bot Mort 1", "Death", env.near("WetFloorKitchen"))
+			local list = service:botTraps()
+			T.expect(#list > 0, "aucun piège décrit")
+			for k = 2, #list do
+				T.expect(list[k - 1].id < list[k].id, "pièges triés par identifiant")
+			end
+			local kitchen
+			for _, trap in list do
+				if trap.id == "WetFloorKitchen" then
+					kitchen = trap
+				end
+			end
+			T.expect(kitchen.preparable, "piège libre dans l'ombre")
+			T.expectEqual(kitchen.nextStep, Traps.KINDS.WetFloor.steps[1])
+			T.expectEqual(kitchen.position, service.entries.WetFloorKitchen.floor)
+			T.expect(service:botCanWork(death, "WetFloorKitchen"), "Mort dans l'ombre")
+			env.lit = true
+			T.expect(not service:botTraps()[1].preparable, "piège éclairé")
+			env.lit = false
+			env.exposed = true
+			T.expect(service:botTraps()[1].preparable, "l'exposition de la Mort ne change pas le choix")
+			local ok, err, exposed = service:botCanWork(death, "WetFloorKitchen")
+			T.expect(not ok and type(err) == "string", "Mort exposée : pas d'étape de préparation")
+			T.expect(exposed, "refus dû à la Mort éclairée, pas au piège")
+			env.exposed = false
+			-- Portée et vue de l'invite, comme pour un joueur : de loin ou à travers un mur, refusé
+			death:moveTo(env.near("WetFloorKitchen", Vector3.new(60, 0, 0)))
+			T.expect(not service:botCanWork(death, "WetFloorKitchen"), "trop loin pour préparer")
+			T.expect(not service:botCanBlow(death, "WetFloorKitchen"), "trop loin pour souffler")
+			death:moveTo(env.near("WetFloorKitchen"))
+			T.expect(service:botCanBlow(death, "WetFloorKitchen"), "à portée de souffle")
+			env.los = false
+			T.expect(not service:botCanBlow(death, "WetFloorKitchen"), "pas de souffle à travers un mur")
+		end)
+		T.it("ne propose de souffler qu'un piège armé, un mortel dans sa zone, une charge disponible", function()
+			local service, env = setup()
+			local id = "WetFloorKitchen"
+			repeat
+				local ok, _, state = service:prepare(id)
+			until not ok or state == Traps.State.Armed
+			local death = env.join("Bot Mort 1", "Death", env.near(id))
+			T.expectEqual(#service:botBlowable(), 0)
+			local mortal = env.join("Bot Mortel 1", "Mortal", env.near(id))
+			T.expectEqual(service:botBlowable()[1].id, id)
+			T.expectEqual(service:botBlowable()[1].position, service.entries[id].floor)
+			-- Mort éclairée : le piège reste l'objectif, mais le souffle attend l'ombre, comme l'invite
+			env.exposed = true
+			T.expectEqual(#service:botBlowable(), 1)
+			T.expect(not service:botCanBlow(death, id), "pas de souffle éclairée")
+			env.exposed = false
+			-- Mortel en agonie dans la zone : l'accident serait refusé
+			env.match.getMortalState = function(_, player)
+				return if player == mortal then Match.MortalState.Agony else Match.MortalState.Alive
+			end
+			T.expectEqual(#service:botBlowable(), 0)
+			env.match.getMortalState = nil
+			while service:breath() > 0 do
+				service:removeBreathCharge()
+			end
+			T.expectEqual(#service:botBlowable(), 0)
+		end)
+		T.it("joue puis coupe le bruit de préparation d'un bot", function()
+			local service, env = setup()
+			local noise = service.entries.WetFloorKitchen.noise
+			service:botNoise("WetFloorKitchen", true)
+			T.expect(env.playing[noise], "bruit joué")
+			service:botNoise("WetFloorKitchen", false)
+			T.expect(not env.playing[noise], "bruit coupé")
+			service:botNoise("Inconnu", true) -- sans effet
+		end)
+	end)
+
 	T.describe("TrapService : debug", function()
 		T.it("exécute arm, blow, drain et reset, puis efface la commande", function()
 			local service, env = setup()

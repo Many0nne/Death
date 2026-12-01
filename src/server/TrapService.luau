@@ -1093,6 +1093,90 @@ function TrapService:_forget(player)
 	end
 end
 
+-- Bots qui jouent (#66, Studio) ----------------------------------------------------------------------------------
+-- botTraps et botBlowable ne tiennent pas compte de l'exposition de la Mort (elle change en marchant : le bot hésiterait
+-- à chaque lampe) ; elle est vérifiée au moment d'agir (botCanWork, botCanBlow), comme pour l'invite.
+
+-- Cette méthode permet de décrire les points fragiles à un bot Mort lorsqu'il choisit quoi préparer : état, point au
+-- sol, étape suivante, et s'il vaut la peine d'y aller (piège dans l'ombre, sous la limite) ; triés par identifiant.
+function TrapService:botTraps(): { any }
+	local list = {}
+	local lights = self.deps.lights
+	for id, entry in self.entries do
+		local trap = self.rules:get(id)
+		local open = trap.state == State.Idle or trap.state == State.Preparing
+		local inShadow = not lights or lights:canPrepareAt(entry.floor + Vector3.new(0, 1, 0))
+		table.insert(list, {
+			id = id,
+			state = trap.state,
+			position = entry.floor,
+			preparable = open and inShadow and (self.rules:canPrepare(id)),
+			nextStep = self.rules:nextStepDuration(id),
+		})
+	end
+	table.sort(list, function(a, b)
+		return a.id < b.id
+	end)
+	return list
+end
+
+-- Cette méthode permet de savoir si un bot Mort peut faire l'étape de préparation lorsque son maintien est fini (règles
+-- de l'invite) ; renvoie aussi la raison d'un refus et si la Mort elle-même est éclairée (le piège n'y est pour rien).
+function TrapService:botCanWork(bot, id: string): (boolean, string?, boolean)
+	local ok, err = self:_canWork(bot, id)
+	local item = self.deathItems[id] and self.deathItems[id][Action.Work]
+	local blocked = if ok and item then self:_reach(bot, item) else nil
+	if blocked then
+		ok, err = false, blocked -- portée et vue de l'invite, comme pour un joueur
+	end
+	return ok, err, self.deps.isExposed(bot)
+end
+
+-- Cette méthode permet de savoir si un bot Mort peut souffler ce piège d'où il est lorsqu'il s'apprête à le faire :
+-- Mort dans l'ombre, portée et vue de l'invite « Souffler » (pas à travers un mur) ; renvoie la raison d'un refus.
+function TrapService:botCanBlow(bot, id: string): (boolean, string?)
+	if self.deps.isExposed(bot) then
+		return false, "dans la lumière, impossible d'agir sur un piège"
+	end
+	local item = self.deathItems[id] and self.deathItems[id][Action.Blow]
+	local blocked = if item then self:_reach(bot, item) else "piège inconnu"
+	return blocked == nil, blocked
+end
+
+-- Cette méthode permet de lister les pièges qu'un bot Mort peut utilement souffler lorsqu'il réfléchit : charge
+-- disponible, piège armé avec un mortel vivant dans sa zone.
+function TrapService:botBlowable(): { { id: string, position: Vector3 } }
+	local list = {}
+	if self:breath() <= 0 then
+		return list
+	end
+	local match = self.deps.match
+	for _, id in self.rules:armed() do
+		for _, victim in self:_victims(self.entries[id]) do
+			-- Un agonisant (ou un mort) dans la zone : l'accident serait refusé, charge et piège perdus
+			if not (match and match.getMortalState) or match:getMortalState(victim) == Match.MortalState.Alive then
+				table.insert(list, { id = id, position = self.entries[id].floor })
+				break
+			end
+		end
+	end
+	return list
+end
+
+-- Cette méthode permet de jouer ou couper le bruit de préparation d'un piège lorsqu'un bot Mort commence ou arrête de
+-- le préparer : les mortels l'entendent comme celui de la vraie Mort.
+function TrapService:botNoise(id: string, on: boolean)
+	local entry = self.entries[id]
+	if not entry or not entry.noise then
+		return
+	end
+	if on then
+		self.deps.play(entry.noise)
+	else
+		self.deps.stop(entry.noise)
+	end
+end
+
 -- Debug ----------------------------------------------------------------------------------------------------------
 
 -- Cette méthode permet d'écouter la commande DebugTrap d'un joueur lorsqu'il rejoint le serveur (Studio seulement).

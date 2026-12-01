@@ -1,0 +1,529 @@
+-- Bots qui jouent (#66), Studio seulement : fait jouer les faux joueurs de debug (Server.DebugBots) d'une manche, de
+-- quoi tester seul. Les choix viennent des règles pures de Shared.BotBrain ; ce module fournit leurs vues (clés,
+-- voiture, sortie, pièges, agonisants) et applique les actions par les API des services, qui gardent leurs règles :
+-- - déplacement par PathfindingService, cinématique : le bot, ancré pendant la manche, glisse de point en point à la
+--   WalkSpeed de son Humanoid, réglée par les services (Mort lente à la lumière : Server.DeathController ; reptation en
+--   agonie, immobile pendant un massage : Server.AgonyService). La Mort bot (vrai modèle, non ancrée hors manche) ne
+--   passait pas l'escalier de la cave avec Humanoid:MoveTo (marche trop haute, constaté en Studio) ; sa vitesse est posée sur la
+--   racine pour la traîne de fumée et la cape (Client.DeathView, Client.CloakAnimator) ;
+-- - mortel : lampe (Server.FlashlightService), clés et voiture (API de Server.EscapeService), sortie (sauvé par la
+--   surveillance de la sortie, comme un joueur) ;
+-- - Mort : préparation des pièges avec leur bruit et souffle (Server.TrapService), fauchage (Server.AgonyService).
+local PathfindingService = game:GetService("PathfindingService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AgonyAttributes = require(Shared.AgonyAttributes)
+local BotBrain = require(Shared.BotBrain)
+local LightAttributes = require(Shared.LightAttributes)
+local LineOfSight = require(Shared.LineOfSight)
+local MapTags = require(Shared.MapTags)
+local Match = require(Shared.Match)
+local Traps = require(Shared.Traps)
+
+local Goal = BotBrain.Goal
+local Role = Match.Role
+
+local BotDriver = {}
+
+-- Intervalle de réflexion d'un bot (s) : le déplacement, lui, avance à chaque frame
+local THINK_PERIOD = 0.25
+-- Chemin recalculé au plus tard après ce délai (porte du garage ouverte, cible qui a bougé)
+local REPATH_PERIOD = 4
+-- Distance horizontale à laquelle un point du chemin est atteint (studs)
+local WAYPOINT_REACH = 2
+-- Piège refusé au moment d'agir (Mort éclairée là où elle se tient) : laissé de côté ce temps-là (s)
+local REFUSED_TRAP_DELAY = 20
+-- Souffle refusé (piège hors de vue d'ici) : réessayé après ce délai (s)
+local REFUSED_BLOW_DELAY = 3
+-- Mort bot éclairée à côté d'un piège : elle attend l'ombre ce temps-là, puis laisse ce piège de côté (s)
+local EXPOSED_WAIT = 5
+-- Hauteur des yeux d'un mortel bot au-dessus de sa racine, pour apercevoir une clé (studs)
+local EYE_HEIGHT = 1.5
+-- Cible déplacée de plus de cette distance : chemin recalculé
+local TARGET_MOVED = 3
+-- Gabarit de l'agent pour PathfindingService : passe les portes de la maison, ne saute pas
+local AGENT = { AgentRadius = 1.5, AgentHeight = 5, AgentCanJump = false, WaypointSpacing = 4 }
+
+-- Cette méthode permet de lire la racine et l'Humanoid d'un bot lorsqu'il réfléchit ou avance (nil sans mannequin).
+local function bodyOf(bot): (BasePart?, Humanoid?)
+	local character = bot.Character
+	if not character or not character.Parent then
+		return nil, nil
+	end
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not humanoid then
+		return nil, nil
+	end
+	return root, humanoid
+end
+
+-- Cette méthode permet de donner la hauteur de la racine au-dessus du sol lorsqu'un bot glisse sur son chemin :
+-- HipHeight plus la demi-hauteur de la racine (mannequin : 0 + 2,5 ; Mort : 2,65 + 1 = 3,65, cf. Shared.CameraRules).
+local function rootHeight(root: BasePart, humanoid: Humanoid): number
+	return humanoid.HipHeight + root.Size.Y / 2
+end
+
+-- Cette méthode permet de poser la racine d'un bot à `cframe` lorsqu'il glisse ou se pose au sol : PivotTo place le
+-- pivot du modèle, décalé de la racine par son PivotOffset (3 studs sous la racine sur le modèle de la Mort, mesuré).
+local function placeRoot(character: Model, root: BasePart, cframe: CFrame)
+	character:PivotTo(cframe * root.PivotOffset)
+end
+
+-- Cette méthode permet de lister les points d'errance (centre au sol de chaque pièce intérieure) lorsque le pilote
+-- démarre.
+local function wanderSpots(house: Instance): { Vector3 }
+	local spots = {}
+	for _, d in house:GetDescendants() do
+		if d:IsA("BasePart") and d:HasTag(MapTags.Room) and d:GetAttribute(MapTags.Attributes.Outdoor) ~= true then
+			table.insert(spots, d.Position - Vector3.new(0, d.Size.Y / 2, 0))
+		end
+	end
+	return spots
+end
+
+-- Cette méthode permet de faire jouer les bots des manches de test lorsque le serveur démarre (Studio seulement) ;
+-- `services` : { match, traps, agony, flashlight, lights, escape (API de Server.EscapeService), house }.
+function BotDriver.start(services)
+	if not RunService:IsStudio() then
+		return
+	end
+	local match = services.match
+	local rng = Random.new()
+	local spots = wanderSpots(services.house)
+	local brains: { [any]: any } = {} -- bot -> état du pilote (mémoire de BotBrain, chemin, errance, bruit)
+	local thinkClock = 0
+
+	-- Cette méthode permet de tirer un index de 1 à n lorsque le bot choisit où errer.
+	local function pick(n: number): number
+		return rng:NextInteger(1, n)
+	end
+
+	-- Cette méthode permet de lire (ou créer) l'état d'un bot lorsqu'il entre en jeu.
+	local function stateOf(bot)
+		local st = brains[bot]
+		if not st then
+			st = {
+				memory = BotBrain.newMemory(),
+				path = nil,
+				computing = false,
+				wander = BotBrain.pickWander(spots, nil, pick),
+				noise = nil :: string?,
+				action = "idle",
+				approach = {} :: { [string]: Vector3 }, -- objectif -> point d'approche praticable trouvé
+				released = nil :: BasePart?, -- racine ancrée par le pilote, rendue à la physique en fin de manche
+				refused = {} :: { [string]: number }, -- piège -> heure jusqu'à laquelle il est laissé de côté
+			}
+			brains[bot] = st
+		end
+		return st
+	end
+
+	-- Cette méthode permet de couper le bruit de préparation d'un bot lorsqu'il lâche le piège (ou la manche finit).
+	local function setNoise(st, id: string?)
+		if st.noise == id then
+			return
+		end
+		if st.noise then
+			services.traps:botNoise(st.noise, false)
+		end
+		if id then
+			services.traps:botNoise(id, true)
+		end
+		st.noise = id
+	end
+
+	-- Cette méthode permet d'arrêter un bot sur place lorsqu'il n'a plus à marcher (maintien, fin de manche).
+	local function halt(st, root: BasePart, humanoid: Humanoid)
+		st.path = nil
+		if root.Anchored then
+			root.AssemblyLinearVelocity = Vector3.zero
+		else
+			humanoid:MoveTo(root.Position)
+		end
+	end
+
+	-- Cette méthode permet de lister les positions des mortels vivants lorsqu'une Mort bot choisit où poser un piège.
+	local function aliveMortals(): { Vector3 }
+		local list = {}
+		for _, other in match:roster():GetPlayers() do
+			if match:getRole(other) == Role.Mortal and match:getMortalState(other) == Match.MortalState.Alive then
+				local root = bodyOf(other)
+				if root then
+					table.insert(list, root.Position)
+				end
+			end
+		end
+		return list
+	end
+
+	-- Cette méthode permet de lister les agonisants qu'une Mort bot peut faucher lorsqu'elle réfléchit (pas ceux dont
+	-- l'âme est déjà disputée : la lutte suit son cours).
+	local function agonizing(bot): { { id: number, position: Vector3 } }
+		local list = {}
+		-- Sa faux tire déjà une âme : elle reste à la lutte
+		if services.agony:isReaping(bot) then
+			return list
+		end
+		for _, other in match:roster():GetPlayers() do
+			if
+				match:getRole(other) == Role.Mortal
+				and match:getMortalState(other) == Match.MortalState.Agony
+				and other:GetAttribute(AgonyAttributes.SoulPull) == nil
+			then
+				local root = bodyOf(other)
+				if root then
+					table.insert(list, { id = other.UserId, position = root.Position })
+				end
+			end
+		end
+		return list
+	end
+
+	-- Cette méthode permet de poser un point d'approche sur le sol lorsqu'un chemin le vise (premier sol sous lui, à
+	-- moins de 12 studs ; le point tel quel sinon).
+	local function onFloor(point: Vector3, ignore: Instance): Vector3
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { ignore }
+		params.RespectCanCollide = true
+		local hit = workspace:Raycast(point + Vector3.new(0, 1, 0), Vector3.new(0, -12, 0), params)
+		return if hit then hit.Position else point
+	end
+
+	-- Cette méthode permet de calculer un chemin praticable de `from` à `to` lorsqu'un bot doit marcher ; renvoie ses
+	-- points (nil si PathfindingService n'en trouve pas).
+	local function compute(from: Vector3, to: Vector3): { Vector3 }?
+		local path = PathfindingService:CreatePath(AGENT)
+		local ok = pcall(function()
+			path:ComputeAsync(from, to)
+		end)
+		if not ok or path.Status ~= Enum.PathStatus.Success then
+			return nil
+		end
+		local points = {}
+		for _, waypoint in path:GetWaypoints() do
+			table.insert(points, waypoint.Position)
+		end
+		return if #points > 0 then points else nil
+	end
+
+	-- Cette méthode permet de calculer en tâche de fond le chemin d'un bot lorsqu'il doit marcher : vers la cible, sinon
+	-- vers un point d'approche au sol autour d'elle (retenu pour les recalculs) ; sans chemin, il change d'objectif.
+	local function requestPath(bot, st, goal, from: Vector3)
+		if st.computing then
+			return
+		end
+		st.computing = true
+		local key = st.memory.key
+		local target = goal.position
+		-- La cible fait partie de la clé : toutes les errances partagent le même objectif
+		local cacheKey = string.format("%s@%.0f,%.0f,%.0f", tostring(key), target.X, target.Y, target.Z)
+		task.spawn(function()
+			local points = nil
+			local known = st.approach[cacheKey]
+			if known then
+				points = compute(from, known)
+			end
+			if not points then
+				for k, candidate in BotBrain.approachPoints(target, goal.approach) do
+					local spot = if k == 1 then candidate else onFloor(candidate, bot.Character)
+					points = compute(from, spot)
+					if points then
+						st.approach[cacheKey] = spot
+						break
+					end
+					if brains[bot] ~= st or st.memory.key ~= key then
+						break
+					end
+				end
+			end
+			st.computing = false
+			if brains[bot] ~= st or st.memory.key ~= key then
+				return
+			end
+			if not points then
+				-- Aucun chemin : jamais de ligne droite à travers les murs (le corps ancré ne heurte rien)
+				st.path = nil
+				if goal.kind == Goal.Wander then
+					st.wander = BotBrain.pickWander(spots, st.wander, pick)
+					return
+				elseif goal.kind == Goal.Key or goal.kind == Goal.Prepare or goal.kind == Goal.Blow then
+					st.refused[goal.id] = os.clock() + REFUSED_TRAP_DELAY -- un autre objectif en attendant
+				else
+					st.retryAt = os.clock() + REPATH_PERIOD -- voiture, sortie, agonisant : réessayé plus tard
+				end
+				warn(string.format("[Bots] %s : pas de chemin vers %s", bot.Name, tostring(key)))
+				return
+			end
+			-- Le premier point d'un chemin est le départ : on vise directement le suivant
+			st.path = { key = key, target = target, points = points, index = math.min(2, #points), at = os.clock() }
+		end)
+	end
+
+	-- Cette méthode permet d'exécuter l'action d'un objectif lorsque le maintien est fini : mêmes API (et règles) que
+	-- les actions d'un joueur.
+	local function perform(bot, st, goal)
+		local ok, err = true, nil
+		if goal.kind == Goal.Key then
+			ok, err = services.escape.collect(bot, goal.id)
+		elseif goal.kind == Goal.Car then
+			ok, err = services.escape.startCar(bot)
+		elseif goal.kind == Goal.Prepare then
+			local exposed, state
+			ok, err, exposed = services.traps:botCanWork(bot, goal.id)
+			if ok then
+				ok, err, state = services.traps:prepare(goal.id)
+				if state == Traps.State.Armed then
+					setNoise(st, nil) -- armé : plus de bruit de préparation
+				end
+			elseif not exposed then
+				-- Le piège lui-même pose problème (éclairé, limite, hors de vue) : un autre plutôt que celui-ci en boucle
+				st.refused[goal.id] = os.clock() + REFUSED_TRAP_DELAY
+			end
+		elseif goal.kind == Goal.Blow then
+			ok, err = services.traps:botCanBlow(bot, goal.id)
+			if ok then
+				ok, err = services.traps:blow(goal.id)
+			else
+				st.refused[goal.id] = os.clock() + REFUSED_BLOW_DELAY -- hors de vue d'ici : réessayé un peu plus tard
+			end
+		elseif goal.kind == Goal.Reap then
+			if services.agony:botCanReap(bot, goal.id) then
+				local outcome
+				outcome, err = services.agony:reap(goal.id, bot)
+				ok = outcome ~= nil
+			else
+				ok, err = false, "hors de portée ou de vue"
+			end
+		elseif goal.kind == Goal.Wander then
+			st.wander = BotBrain.pickWander(spots, st.wander, pick)
+			return
+		else
+			return -- sortie : être dessus suffit
+		end
+		if ok then
+			print(string.format("[Bots] %s : %s %s", bot.Name, goal.kind, tostring(goal.id or "")))
+		else
+			warn(string.format("[Bots] %s : %s %s refusé (%s)", bot.Name, goal.kind, tostring(goal.id), tostring(err)))
+		end
+	end
+
+	-- Cette méthode permet de faire réfléchir un bot de la manche lorsque son tour vient : lampe, objectif (Shared.BotBrain),
+	-- puis marcher, tenir ou agir.
+	local function think(bot, now: number)
+		local root, humanoid = bodyOf(bot)
+		if not root or not humanoid then
+			return
+		end
+		local st = stateOf(bot)
+		local role = match:getRole(bot)
+		if role == Role.Death and not root.Anchored then
+			-- Mort bot : ancrée pendant la manche (déplacement cinématique), posée sur le sol sous elle
+			root.Anchored = true
+			st.released = root
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { bot.Character }
+			params.RespectCanCollide = true
+			local hit = workspace:Raycast(root.Position, Vector3.new(0, -12, 0), params)
+			if hit then
+				local standing = hit.Position + Vector3.new(0, rootHeight(root, humanoid), 0)
+				placeRoot(bot.Character, root, root.CFrame.Rotation + standing)
+			end
+		end
+		local position = root.Position
+		local goal = nil
+		if role == Role.Mortal then
+			local state = match:getMortalState(bot)
+			-- Hors de l'état vivant, Server.FlashlightService éteint lui-même la lampe (agonie, mort, sauvé)
+			if state == Match.MortalState.Alive then
+				local flashlight = services.flashlight
+				local view = {
+					alive = true,
+					lit = services.lights:isLit(position),
+					on = flashlight:isOn(bot),
+					battery = flashlight:batteryOf(bot),
+				}
+				if BotBrain.shouldToggleLight(st.memory, view, now) then
+					flashlight:toggle(bot)
+				end
+			end
+			local escape = services.escape
+			-- Une clé ne s'aperçoit pas à travers un mur (la portée, elle, est dans Shared.BotBrain)
+			local eye = position + Vector3.new(0, EYE_HEIGHT, 0)
+			local keys = {}
+			for _, key in escape.keys() do
+				local near = (key.position - eye).Magnitude <= BotBrain.KEY_SIGHT
+				local skipped = (st.refused[key.id] or 0) > now -- injoignable d'ici (aucun chemin)
+				if near and not skipped and LineOfSight.clear(eye, key.position, key.part) then
+					table.insert(keys, key)
+				end
+			end
+			goal = BotBrain.mortalGoal({
+				state = state,
+				position = position,
+				keys = keys,
+				car = escape.car(),
+				exit = escape.exit(),
+				wander = st.wander,
+			})
+		elseif role == Role.Death then
+			local traps = services.traps:botTraps()
+			for _, trap in traps do
+				if (st.refused[trap.id] or 0) > now then
+					trap.preparable = false
+				end
+			end
+			local blowable = {}
+			for _, trap in services.traps:botBlowable() do
+				if (st.refused[trap.id] or 0) <= now then
+					table.insert(blowable, trap)
+				end
+			end
+			goal = BotBrain.deathGoal({
+				position = position,
+				blowable = blowable,
+				agonizing = agonizing(bot),
+				mortals = aliveMortals(),
+				traps = traps,
+				wander = st.wander,
+			})
+		end
+		local previousKey = st.memory.key
+		local action = BotBrain.advance(st.memory, goal, position, now)
+		if st.memory.key ~= previousKey or action == "move" then
+			st.exposedSince = nil -- l'attente à l'ombre vaut pour un piège, une fois arrivé
+		end
+		local onTrap = goal and (goal.kind == Goal.Prepare or goal.kind == Goal.Blow)
+		if goal and onTrap and action ~= "move" then
+			-- Éclairée à portée du piège : l'invite refuserait tout de suite ; elle attend l'ombre, sans bruit, puis renonce
+			if bot:GetAttribute(LightAttributes.Exposed) == true then
+				st.memory.since = nil
+				st.exposedSince = st.exposedSince or now
+				if now - st.exposedSince >= EXPOSED_WAIT then
+					st.refused[goal.id] = now + REFUSED_TRAP_DELAY
+					st.exposedSince = nil
+				end
+				action = "wait"
+			else
+				st.exposedSince = nil
+			end
+		end
+		-- Bruit continu d'une étape à la suivante du même piège (comme une Mort qui garde l'invite)
+		local working = (action == "hold" or action == "act") and goal and goal.kind == Goal.Prepare
+		setNoise(st, if working and goal then goal.id else nil)
+		st.action = action
+		if action == "move" and goal and goal.position then
+			local path = st.path
+			if
+				(not path and now >= (st.retryAt or 0))
+				or path and path.key ~= st.memory.key
+				or now - path.at > REPATH_PERIOD
+				or path and (path.target - goal.position).Magnitude > TARGET_MOVED
+				or path and path.index > #path.points
+			then
+				requestPath(bot, st, goal, position)
+			end
+		else
+			halt(st, root, humanoid)
+			if action == "act" then
+				perform(bot, st, goal)
+			end
+		end
+	end
+
+	-- Cette méthode permet d'avancer un bot sur son chemin à chaque frame lorsqu'il marche : point suivant atteint, puis
+	-- glissement du corps ancré à la WalkSpeed de son Humanoid, tourné vers sa marche.
+	local function move(bot, dt: number)
+		local st = brains[bot]
+		local path = st and st.path
+		if not path or st.action ~= "move" then
+			return
+		end
+		local root, humanoid = bodyOf(bot)
+		if not root or not humanoid then
+			return
+		end
+		local point = path.points[path.index]
+		if point and BotBrain.flatDistance(root.Position, point) < WAYPOINT_REACH then
+			path.index += 1
+			point = path.points[path.index]
+		end
+		if not point or not root.Anchored then
+			if root.Anchored then
+				root.AssemblyLinearVelocity = Vector3.zero -- au bout du chemin : traîne et cape au repos
+			end
+			return
+		end
+		local speed = humanoid.WalkSpeed
+		local target = point + Vector3.new(0, rootHeight(root, humanoid), 0)
+		local delta = target - root.Position
+		local distance = delta.Magnitude
+		if speed <= 0 or distance < 1e-3 then
+			root.AssemblyLinearVelocity = Vector3.zero
+			return
+		end
+		local step = math.min(speed * dt, distance)
+		local nextPosition = root.Position + delta.Unit * step
+		local flat = Vector3.new(delta.X, 0, delta.Z)
+		local look = if flat.Magnitude > 0.05 then flat.Unit else root.CFrame.LookVector
+		placeRoot(bot.Character, root, CFrame.lookAt(nextPosition, nextPosition + look))
+		-- Sans effet physique sur une pièce ancrée, mais lu par les effets qui suivent la vitesse (traîne, cape)
+		root.AssemblyLinearVelocity = delta.Unit * (step / math.max(dt, 1e-3))
+	end
+
+	-- Cette méthode permet d'oublier un bot lorsqu'il quitte la manche ou que la manche s'arrête : bruit coupé, arrêt.
+	local function forget(bot)
+		local st = brains[bot]
+		if not st then
+			return
+		end
+		brains[bot] = nil
+		setNoise(st, nil)
+		local root, humanoid = bodyOf(bot)
+		if root and humanoid then
+			halt(st, root, humanoid)
+		end
+		-- Mort bot rendue à la physique (debout dans la zone d'attente, comme le corps d'un joueur)
+		if st.released and st.released.Parent then
+			st.released.Anchored = false
+		end
+	end
+
+	RunService.Heartbeat:Connect(function(dt)
+		if match:getPhase() ~= Match.Phase.Running then
+			for bot in brains do
+				forget(bot)
+			end
+			return
+		end
+		local bots = match:listBots()
+		local present = {}
+		for _, bot in bots do
+			present[bot] = true
+		end
+		for bot in brains do
+			if not present[bot] then
+				forget(bot)
+			end
+		end
+		thinkClock += dt
+		if thinkClock >= THINK_PERIOD then
+			thinkClock = 0
+			local now = os.clock()
+			for _, bot in bots do
+				if match:getRole(bot) then
+					think(bot, now)
+				end
+			end
+		end
+		for _, bot in bots do
+			move(bot, dt)
+		end
+	end)
+end
+
+return BotDriver

@@ -38,6 +38,7 @@ toujours avec lui.
 | Plan de la carte sans Studio (généré : `lune run tools/house-map`) | `docs/plan/plan.svg`, `docs/plan/maison-3d.html` |
 | Captures de la carte dans Studio, versionnées (procédure de reprise) | `docs/captures/README.md` |
 | Modèles 3D (`assets/rbx`), production par l'IA de Studio, export `.rbxm` | `docs/assets.md` |
+| Panneau de debug (manche seul face à des bots, Studio) : utilisation, captures | `docs/debug/README.md` |
 | Référence anatomique du bras squelettique (forme des bras et mains de la Mort), sources et écarts | `docs/reference/bras-squelette.html`, `docs/reference/bras/sources.md` |
 
 ## Rojo et Studio
@@ -67,9 +68,17 @@ toujours avec lui.
   `MatchService:roster()` (joueurs + bots, API de `Players`) : un bot mortel est touché par un piège, porte une lampe
   (`DebugFlashlight = "on"` sur le mannequin), un bot Mort est exposé par la lumière (attribut `DeathExposed` sur le
   mannequin). Un bot Mort porte le vrai modèle de la Mort (cape animée) : `Client.DeathView` le rend comme un joueur
-  (ombre, faisceau : `DebugFlashlight = "beam"` sur le mannequin), de quoi capturer la vue d'un mortel en Play Solo. Limites : `Client.AgonyClient` parcourt encore
-  `Players` ; `Server.EscapeService` aussi, donc un bot mortel ne peut pas s'échapper. Code : `Server.DebugBots`,
-  `Server.Roster`.
+  (ombre, faisceau : `DebugFlashlight = "beam"` sur le mannequin), de quoi capturer la vue d'un mortel en Play Solo.
+  `Client.AgonyClient` montre à la Mort un bot ranimé et la lutte pour l'âme d'un bot ; `Server.EscapeService` sauve un
+  bot mortel à la sortie (`DebugEscape = "Key"` ou `"Car"` sur le mannequin). Code : `Server.DebugBots`, `Server.Roster`.
+- **Manche seul (panneau de debug, Studio seulement)** : en Play Solo, panneau à gauche (`P` le replie, le déplie et
+  libère la souris en première personne). « Jouer mortel » lance une manche face à une Mort bot, « Jouer la Mort » face à
+  des mortels bots (nombre réglable) ; recliquer l'autre rôle relance la manche dans ce rôle ; sablier x1, x10, x30 ;
+  « Arrêter » retire les bots. Les bots jouent (`Server.BotDriver`, règles `Shared.BotBrain`) : un mortel bot marche
+  (pathfinding), allume sa lampe dans le noir, ramasse les clés, démarre la voiture et file à la sortie ; la Mort bot
+  prépare les pièges dans l'ombre (bruit compris), souffle (à portée de souffle) quand un mortel vivant est dans la zone et fauche les agonisants.
+  Via MCP, les mêmes commandes passent par l'événement `DebugPanelEvent` ou par `Server.DebugPanelService.play`.
+  Code : `Client.DebugPanel`, `Server.DebugPanelService`, `Shared.DebugPanel`. Captures : `docs/debug/`.
 
 ## Qualité
 - Outils Rokit (`rokit.toml`) : `rojo`, `stylua`, `selene`, `luau-lsp`, `lune`. Installer avec `rokit install`.

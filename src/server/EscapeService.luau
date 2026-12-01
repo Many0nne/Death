@@ -7,7 +7,9 @@
 -- - retour à l'attente (fin ou annulation) : clés retirées, voiture et porte remises en place, après le renvoi des
 --   joueurs dans la zone d'attente (Server.MatchSpawner est abonné avant).
 -- État répliqué pour le HUD (#9) sur ReplicatedStorage : MatchAttributes.KeysFound, KeysNeeded, CarStarted.
-local Players = game:GetService("Players")
+-- Participants : `MatchService:roster()` (joueurs et faux joueurs de debug, #63), si bien qu'un bot mortel est sauvé
+-- à la sortie et que DebugEscape se pose aussi sur un mannequin. `start` renvoie une API de lecture et d'action pour
+-- les bots qui jouent (Server.BotDriver, #66), soumise aux mêmes règles que les actions en jeu.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
@@ -67,8 +69,9 @@ local function makePrompt(
 end
 
 -- Cette méthode permet de brancher l'objectif de fuite sur le service de manche lorsque le serveur démarre ; `house`
--- est le modèle construit par Server.HouseBuilder (KeySpot, EscapeCar, Exit, GarageDoor).
+-- est le modèle construit par Server.HouseBuilder (KeySpot, EscapeCar, Exit, GarageDoor) ; renvoie l'API des bots.
 function EscapeService.start(matchService, house: Instance)
+	local roster = matchService:roster()
 	local exit = findTagged(house, MapTags.Exit) :: BasePart
 	local car = findTagged(house, MapTags.EscapeCar) :: Model
 	local garageDoor = findTagged(house, MapTags.GarageDoor) :: BasePart?
@@ -108,7 +111,7 @@ function EscapeService.start(matchService, house: Instance)
 	end
 
 	-- Cette méthode permet de savoir si un joueur peut agir sur l'objectif lorsqu'il déclenche une action.
-	local function canAct(player: Player): boolean
+	local function canAct(player): boolean
 		return Escape.canAct(matchService:getRole(player), matchService:getMortalState(player))
 	end
 
@@ -137,7 +140,7 @@ function EscapeService.start(matchService, house: Instance)
 
 	-- Cette méthode permet de ramasser une clé pour le groupe lorsqu'un mortel vivant termine l'action ; la dernière
 	-- clé rend la voiture démarrable. Renvoie (true) ou (false, raison).
-	local function collect(player: Player, spotId: string): (boolean, string?)
+	local function collect(player, spotId: string): (boolean, string?)
 		if not active() then
 			return false, "aucune manche en cours"
 		end
@@ -168,7 +171,7 @@ function EscapeService.start(matchService, house: Instance)
 
 	-- Cette méthode permet de démarrer la voiture lorsqu'un mortel vivant termine l'action, toutes clés trouvées ;
 	-- renvoie (true) ou (false, raison).
-	local function startCar(player: Player): (boolean, string?)
+	local function startCar(player): (boolean, string?)
 		if not active() then
 			return false, "aucune manche en cours"
 		end
@@ -293,7 +296,7 @@ function EscapeService.start(matchService, house: Instance)
 			return
 		end
 		local floor = exit.Position - Vector3.new(0, exit.Size.Y / 2, 0)
-		for _, player in Players:GetPlayers() do
+		for _, player in roster:GetPlayers() do
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")
 			if
@@ -319,7 +322,7 @@ function EscapeService.start(matchService, house: Instance)
 	-- Debug (Studio) : DebugEscape = "Key" ou "Car" sur un joueur agit comme si ce joueur avait terminé l'action
 	if RunService:IsStudio() then
 		-- Cette méthode permet d'exécuter une commande DebugEscape lorsqu'elle est posée sur un joueur.
-		local function onDebug(player: Player)
+		local function onDebug(player)
 			local value = player:GetAttribute(A.DebugEscape)
 			if value == nil then
 				return
@@ -342,19 +345,58 @@ function EscapeService.start(matchService, house: Instance)
 				warn("[Fuite] DebugEscape " .. tostring(value) .. " refusé : " .. tostring(err))
 			end
 		end
-		-- Cette méthode permet d'écouter DebugEscape sur un joueur lorsqu'il rejoint le serveur.
-		local function watch(player: Player)
-			player:GetAttributeChangedSignal(A.DebugEscape):Connect(function()
-				onDebug(player)
+		-- Cette méthode permet d'écouter DebugEscape sur un participant lorsqu'il rejoint le serveur ; AttributeChanged
+		-- filtré par nom, qu'un bot a aussi (pas GetAttributeChangedSignal).
+		local function watch(player)
+			player.AttributeChanged:Connect(function(name)
+				if name == A.DebugEscape then
+					onDebug(player)
+				end
 			end)
 		end
-		for _, player in Players:GetPlayers() do
+		for _, player in roster:GetPlayers() do
 			watch(player)
 		end
-		Players.PlayerAdded:Connect(watch)
+		roster.PlayerAdded:Connect(watch)
 	end
 
 	publish()
+
+	-- API des bots qui jouent (#66) : ce qu'un mortel verrait (clés posées, voiture, sortie) et les actions en jeu
+	local api = {}
+
+	-- Cette méthode permet de lister les clés encore posées (emplacement, position) lorsqu'un bot mortel choisit son
+	-- objectif ; vide hors manche.
+	function api.keys(): { { id: string, position: Vector3, part: BasePart } }
+		local list = {}
+		if active() then
+			for spotId, part in keyParts do
+				table.insert(list, { id = spotId, position = part.Position, part = part })
+			end
+		end
+		return list
+	end
+
+	-- Cette méthode permet de dire où est la voiture et si elle peut démarrer lorsqu'un bot mortel choisit son objectif.
+	function api.car(): { position: Vector3, available: boolean }
+		return {
+			position = car.PrimaryPart.Position,
+			available = active() and objective:canStartCar(),
+		}
+	end
+
+	-- Cette méthode permet de dire où est la sortie (au sol) et si elle est ouverte lorsqu'un bot mortel choisit son
+	-- objectif.
+	function api.exit(): { position: Vector3, open: boolean }
+		return {
+			position = exit.Position - Vector3.new(0, exit.Size.Y / 2, 0),
+			open = active() and objective:isComplete(),
+		}
+	end
+
+	api.collect = collect
+	api.startCar = startCar
+	return api
 end
 
 return EscapeService
