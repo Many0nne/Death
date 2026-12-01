@@ -18,6 +18,11 @@ Flashlight.VISUAL_ANGLE = 45
 -- luminosité : à 8 la tache se devine à peine dans une pièce sombre, à 16 elle se détache (comparé en jeu)
 Flashlight.HOLD_OFFSET = CFrame.new(0.4, -0.4, -1.5)
 Flashlight.BRIGHTNESS = 16
+-- Couleur chaude d'une ampoule à incandescence
+Flashlight.BEAM_COLOR = Color3.fromRGB(255, 240, 205)
+-- Regard : envoyé par le client au plus AIM_RATE fois par seconde, republié par le serveur au même rythme au plus
+-- (attribut FlashlightLook, faisceau vu des autres, Shared.FlashlightBeam)
+Flashlight.AIM_RATE = 15
 -- Rayon du corps de la Mort (studs) : elle est touchée dès que le bord de son corps entre dans le cône
 Flashlight.BODY_RADIUS = 1.5
 -- Dissipation : secondes de faisceau tenu sur la Mort ; coupure tolérée (latence, tremblement) sans perdre le cumul ;
@@ -51,6 +56,18 @@ function Flashlight.inBeam(origin: Vector3, direction: Vector3, point: Vector3, 
 	local half = math.rad(Flashlight.HALF_ANGLE)
 	local slack = math.min(math.asin(math.min(1, r / distance)), half)
 	return math.acos(math.clamp(cos, -1, 1)) - slack <= half
+end
+
+-- Cette méthode permet de régler la lumière d'un faisceau (couleur, portée, angle, ombres) lorsque le serveur pose celui
+-- d'un mortel ou que le client pose celui du porteur local : le même rendu des deux côtés.
+function Flashlight.styleBeam(light: SpotLight)
+	light.Name = "Beam"
+	light.Face = Enum.NormalId.Front
+	light.Color = Flashlight.BEAM_COLOR
+	light.Brightness = Flashlight.BRIGHTNESS
+	light.Range = Flashlight.RANGE
+	light.Angle = Flashlight.VISUAL_ANGLE
+	light.Shadows = true
 end
 
 -- Cette méthode permet de vider la batterie (0 à 1) lorsque la lampe reste allumée `dt` secondes.
