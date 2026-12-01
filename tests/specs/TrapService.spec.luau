@@ -850,25 +850,26 @@ return function(T, Loader)
 			repeat
 				local ok, _, state = service:prepare(id)
 			until not ok or state == Traps.State.Armed
-			local death = env.join("Bot Mort 1", "Death")
-			T.expectEqual(#service:botBlowable(death), 0)
+			local death = env.join("Bot Mort 1", "Death", env.near(id))
+			T.expectEqual(#service:botBlowable(), 0)
 			local mortal = env.join("Bot Mortel 1", "Mortal", env.near(id))
-			T.expectEqual(service:botBlowable(death)[1].id, id)
-			T.expectEqual(service:botBlowable(death)[1].position, service.entries[id].floor)
-			-- Mort éclairée : pas de souffle, comme l'invite
+			T.expectEqual(service:botBlowable()[1].id, id)
+			T.expectEqual(service:botBlowable()[1].position, service.entries[id].floor)
+			-- Mort éclairée : le piège reste l'objectif, mais le souffle attend l'ombre, comme l'invite
 			env.exposed = true
-			T.expectEqual(#service:botBlowable(death), 0)
+			T.expectEqual(#service:botBlowable(), 1)
+			T.expect(not service:botCanBlow(death, id), "pas de souffle éclairée")
 			env.exposed = false
 			-- Mortel en agonie dans la zone : l'accident serait refusé
 			env.match.getMortalState = function(_, player)
 				return if player == mortal then Match.MortalState.Agony else Match.MortalState.Alive
 			end
-			T.expectEqual(#service:botBlowable(death), 0)
+			T.expectEqual(#service:botBlowable(), 0)
 			env.match.getMortalState = nil
 			while service:breath() > 0 do
 				service:removeBreathCharge()
 			end
-			T.expectEqual(#service:botBlowable(death), 0)
+			T.expectEqual(#service:botBlowable(), 0)
 		end)
 		T.it("joue puis coupe le bruit de préparation d'un bot", function()
 			local service, env = setup()

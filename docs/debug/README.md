@@ -29,5 +29,5 @@ Jouer une manche seul, dans un seul Play Solo, sans commande Luau (#66). Code : 
 | En attente, panneau déplié | ![](panneau-attente.jpg) |
 | En manche (mortel), panneau déplié par `P` | ![](panneau-manche-deplie.jpg) |
 | En manche (mortel), panneau replié après un changement de rôle | ![](panneau-manche-replie.jpg) |
-| En manche (la Mort), panneau déplié par `P` | ![](panneau-mort.jpg) |
+| En manche (la Mort), panneau replié | ![](panneau-mort.jpg) |
 | Bilan d'une manche jouée en Mort (fin au sablier) | ![](bilan-mort.jpg) |

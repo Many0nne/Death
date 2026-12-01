@@ -288,7 +288,7 @@ function BotDriver.start(services)
 			if ok then
 				ok, err = services.traps:blow(goal.id)
 			else
-				st.refused[goal.id] = os.clock() + REFUSED_BLOW_DELAY -- hors de vue : on réessaie un peu plus tard
+				st.refused[goal.id] = os.clock() + REFUSED_BLOW_DELAY -- hors de vue d'ici : réessayé un peu plus tard
 			end
 		elseif goal.kind == Goal.Reap then
 			if services.agony:botCanReap(bot, goal.id) then
@@ -378,7 +378,7 @@ function BotDriver.start(services)
 				end
 			end
 			local blowable = {}
-			for _, trap in services.traps:botBlowable(bot) do
+			for _, trap in services.traps:botBlowable() do
 				if (st.refused[trap.id] or 0) <= now then
 					table.insert(blowable, trap)
 				end
@@ -397,8 +397,9 @@ function BotDriver.start(services)
 		if st.memory.key ~= previousKey or action == "move" then
 			st.exposedSince = nil -- l'attente à l'ombre vaut pour un piège, une fois arrivé
 		end
-		if goal and goal.kind == Goal.Prepare and action ~= "move" then
-			-- Éclairée à côté du piège : l'invite refuserait tout de suite ; elle attend l'ombre, sans bruit, puis renonce
+		local onTrap = goal and (goal.kind == Goal.Prepare or goal.kind == Goal.Blow)
+		if goal and onTrap and action ~= "move" then
+			-- Éclairée à portée du piège : l'invite refuserait tout de suite ; elle attend l'ombre, sans bruit, puis renonce
 			if bot:GetAttribute(LightAttributes.Exposed) == true then
 				st.memory.since = nil
 				st.exposedSince = st.exposedSince or now

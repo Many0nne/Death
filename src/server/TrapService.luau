@@ -1094,8 +1094,8 @@ function TrapService:_forget(player)
 end
 
 -- Bots qui jouent (#66, Studio) ----------------------------------------------------------------------------------
--- botTraps ne tient pas compte de l'exposition de la Mort (elle change en marchant : le bot hésiterait à chaque
--- lampe) ; elle est vérifiée au moment d'agir (botCanWork) et de souffler (botBlowable), comme pour l'invite.
+-- botTraps et botBlowable ne tiennent pas compte de l'exposition de la Mort (elle change en marchant : le bot hésiterait
+-- à chaque lampe) ; elle est vérifiée au moment d'agir (botCanWork, botCanBlow), comme pour l'invite.
 
 -- Cette méthode permet de décrire les points fragiles à un bot Mort lorsqu'il choisit quoi préparer : état, point au
 -- sol, étape suivante, et s'il vaut la peine d'y aller (piège dans l'ombre, sous la limite) ; triés par identifiant.
@@ -1133,18 +1133,21 @@ function TrapService:botCanWork(bot, id: string): (boolean, string?, boolean)
 end
 
 -- Cette méthode permet de savoir si un bot Mort peut souffler ce piège d'où il est lorsqu'il s'apprête à le faire :
--- portée et vue de l'invite « Souffler » (un joueur ne souffle pas à travers un mur) ; renvoie la raison d'un refus.
+-- Mort dans l'ombre, portée et vue de l'invite « Souffler » (pas à travers un mur) ; renvoie la raison d'un refus.
 function TrapService:botCanBlow(bot, id: string): (boolean, string?)
+	if self.deps.isExposed(bot) then
+		return false, "dans la lumière, impossible d'agir sur un piège"
+	end
 	local item = self.deathItems[id] and self.deathItems[id][Action.Blow]
 	local blocked = if item then self:_reach(bot, item) else "piège inconnu"
 	return blocked == nil, blocked
 end
 
--- Cette méthode permet de lister les pièges qu'un bot Mort peut utilement souffler lorsqu'il réfléchit : Mort dans
--- l'ombre (comme l'invite), charge disponible, piège armé avec un mortel vivant dans sa zone.
-function TrapService:botBlowable(bot): { { id: string, position: Vector3 } }
+-- Cette méthode permet de lister les pièges qu'un bot Mort peut utilement souffler lorsqu'il réfléchit : charge
+-- disponible, piège armé avec un mortel vivant dans sa zone.
+function TrapService:botBlowable(): { { id: string, position: Vector3 } }
 	local list = {}
-	if self.deps.isExposed(bot) or self:breath() <= 0 then
+	if self:breath() <= 0 then
 		return list
 	end
 	local match = self.deps.match
