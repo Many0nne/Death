@@ -1,231 +1,179 @@
 # Faucheuse — document de conception
 
-Titre provisoire. Statut : concept, avant prototype. Toutes les durées et distances sont des réglages de départ, à
-ajuster en test.
+Titre provisoire. **Statut : concept v2 (#140, 2026-12-01), avant prototype v2.** Toutes les durées, vitesses et
+distances sont des réglages de départ, à ajuster en test. Les mécaniques déjà codées en v1 et gardées sont signalées
+« (codé) » ; le reste est à faire.
+
+## Pourquoi une v2
+Le test du prototype v1 (manche solo, #66) a montré que le cœur ne tenait pas :
+- **Le piège comme moyen de tuer** : la Mort arme sans savoir où sont les mortels, attend sans retour, et un mortel
+  loin de tout piège ne peut pas être tué. Une carte assez piégée partout est irréalisable, et ce n'est pas satisfaisant.
+- **La lumière se contredisait** : près des mortels, c'est éclairé, donc la Mort y était vue, ralentie et sans pouvoir.
+- **La maison était trop fermée** : murs et pièces coupaient la vue dans les deux sens.
+
+La v2 fait de la Mort une **chasseuse** : elle trouve les mortels (cœurs), les approche sans être vue (voile), se révèle
+pour frapper (faux). Les pièges deviennent un outil pour couper la route. La carte s'ouvre : une ferme isolée, moitié
+dehors, moitié bâtiments.
 
 ## Le jeu en une phrase
-Horreur asymétrique (1 contre 4) : on joue la Mort, qui ne peut pas tuer directement. Elle arme des accidents
-cachés dans le décor et les déclenche au bon moment, puis vient faucher l'âme des mortels à terre. Les mortels doivent
-accomplir des objectifs pour fuir avant la fin de la nuit, en repérant les présages et en se protégeant par la lumière.
+Horreur asymétrique (1 contre 4) : la Mort, voilée et presque invisible, traque les mortels au bruit de leur cœur, se
+révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme avant la fin de la nuit.
 
 ## Intentions
-- **Original** : *Destination Finale* du point de vue de la Mort.
-- **Lisible** : pièges prévus dans la carte, actions contextuelles, pas de construction libre.
-- **Profond** : la difficulté vient du placement, du timing et des enchaînements, pas des commandes.
-- **Sans gore** : mort indirecte (accidents), pour garder une classification large.
-- **Immersif** : première personne verrouillée pour les deux rôles pendant la manche (décision de l'utilisateur,
-  2026-11-24), sans dézoom. Hors manche (attente, résultat, spectateur), caméra libre. Champ de vision 80°, sensibilité
-  par défaut de Roblox, pas d'animation de tête. Un mortel en agonie garde la première personne, depuis la tête de son personnage tombé.
-- **Réalisme sobre** : matériaux réalistes, éclairage avancé, brouillard, palette désaturée. Le réalisme physique compte
-  plus que le photoréalisme (impossible sur Roblox).
+- **Original** : la Mort de *Destination Finale* en chasseuse ; ses coups sont des accidents, pas des blessures.
+- **Lisible** : deux états clairs pour la Mort (voilée / révélée), une seule ressource à gérer pour les mortels (leur
+  cœur).
+- **Tension** : la Mort sait *à peu près* où l'on est quand on panique ; on ne sait jamais exactement où elle est.
+- **Sans gore** : le coup de faux fait trébucher, chuter, heurter ; jamais de plaie.
+- **Immersif** (codé) : première personne verrouillée pour les deux rôles pendant la manche, sans dézoom. Hors manche
+  (attente, résultat, spectateur), caméra libre. Champ de vision 80°. Un mortel en agonie garde la première personne.
+- **Réalisme sobre** : matériaux réalistes, éclairage avancé, brouillard, palette désaturée.
 
 ## Manche
-- 1 Mort contre 4 mortels, environ 8 minutes (sablier visible par tous).
-- **Mortels** : fuir en accomplissant les objectifs (ex. trouver les clés et réparer la voiture, ou rétablir le
-  téléphone et appeler les secours). Un mortel qui atteint la sortie une fois l'objectif rempli est sauvé.
-- **Fin du sablier** : l'heure de tous les mortels encore présents est venue, ils meurent. Pas de victoire passive en
-  se cachant.
-- **Résultat** : compté par mortel (sauvé ou mort), et par âme pour la Mort (voir « Âmes »).
-
-## Ce qui force les mortels à bouger
-- Pas de victoire passive (fin du sablier = mort).
-- Objectifs et objets placés au hasard à chaque partie.
-- Environ 30 points fragiles par carte, dont seule la Mort sait lesquels sont armés. Chaque pièce en contient plusieurs.
-- 4 pièges armés au plus en même temps. La Mort peut en désarmer un pour le replacer : les pièges bougent pendant la
-  partie.
-- Camper dans une pièce indique à la Mort où concentrer ses pièges.
+- 1 Mort contre 4 mortels, environ 10 minutes (sablier visible par tous, codé).
+- **Mortels** : réunir les pièces d'une sortie (voir « Objectifs »), puis l'atteindre. Un mortel qui sort est sauvé.
+- **Fin du sablier** (codé) : tous les mortels encore présents meurent. Pas de victoire passive en se cachant.
+- **Résultat** : par mortel (sauvé ou mort), et par âme pour la Mort (voir « Âmes »).
 
 ## La Mort
-- **Déplacement** : d'ombre en ombre. Pas d'attaque directe sur un vivant.
-- **Apparence** (#73, refaite en #76) : un voile, pas un corps. Robe et pèlerine en lambeaux jusqu'au sol, capuche
-  vide (noir pur, aucune tête), aucun pied : on ne doit pas deviner un humanoïde. Seuls dépassent le bras squelette et
-  la main qui tiennent la faux. La Mort **glisse** (aucun pas) ; la cape n'est jamais figée : elle ondule au repos,
-  traîne derrière elle en mouvement, et une fumée d'ombre monte du bas de la robe et sort de la capuche. Le joueur Mort
-  revêt ce modèle pendant la manche et retrouve son avatar ensuite (`docs/assets.md`).
-- **Ce que voit un mortel** (#80, règles `src/shared/DeathLook.luau`, rendu `Client.DeathView`) :
-  - **dans l'ombre** : rien (ni corps, ni ombre portée, ni fumée) ;
-  - **à la lumière ambiante** : une **colonne d'ombre pleine** qui avale toute la Mort (#98, après « épouse la
-    silhouette » de #80/#90, qui laissait voir des taches d'ombre et des mains). **Presque informe** : une colonne à
-    peu près régulière au flanc lisse (pas de pile de boules), évasée progressivement vers le sol, juste une pointe
-    de capuche en haut, ni bras, ni mains, ni manches ; une onde lente et asymétrique la déforme à peine (elle n'est
-    jamais figée). **Cœur plein** : noir bleuté opaque, sans contour (un liseré faisait un objet sélectionné, #96), le
-    vrai corps caché dessous. **Bords qui bouillonnent** : du pied aux épaules (rien au-dessus : la capuche reste
-    nette), des bouffées de fumée presque noire naissent sur le flanc et s'en écartent de moins de 0,8 stud avant de
-    se défaire, plus denses en bas ; elles suivent la Mort, sans rester en arrière. **Bas qui lèche le sol** : le pied
-    ne touche pas le plancher en ellipse nette, il se perd dans une fumée épaisse qui l'entoure, devant compris ; quand
-    elle glisse, une langue s'effile derrière elle au ras du sol (au plus 4 studs), couverte de fumée ; quelques
-    braises claires. **Pas de faux** ;
-  - **dans le faisceau d'une lampe** (les 3 s avant la dissipation) : la colonne se déchire (bouffée de fumée, 0,4 s) et
-    laisse voir le **vrai corps** et la **faux** ; hors du faisceau, elle se referme en 0,8 s. Puis la dissipation se
-    joue comme avant.
-  - **Le joueur Mort** voit toujours ses mains et sa faux, voilées dans l'ombre et pleines à la lumière (en première
-    personne : le viewmodel, ci-dessous).
-- **Vue** : première personne verrouillée, **aux yeux du spectre** (#91 : 6,3 studs au-dessus du sol, contre 5,8
-  avant, à hauteur de poitrine). Elle prépare un piège, coupe le disjoncteur ou grille une ampoule **en le
-  regardant** (les invites n'apparaissent que sur la cible dans le cône du regard, environ 37°, ou tout près d'elle) ;
-  son corps ne la gêne pas : il est caché pour elle seule (voile, suaire, manches, mains, faux, fumée du modèle ; les
-  mortels la voient comme avant), l'indicateur ombre/lumière reste.
-- **Vue dans l'ombre** (#69, `Shared.DeathSight`, pour elle seule) : l'ombre est son milieu. La maison s'y lit
-  nettement, teintée de violet ; la lumière des lampes lui paraît rouge-orangé et plus forte (l'ampoule garde sa
-  couleur), elle se lit comme un danger ; exposée, sa vue « brûle » (teinte chaude) le temps de l'exposition. Les mortels en jeu (et en agonie)
-  gardent une silhouette pâle, cachée derrière les murs. Captures : `docs/mort/v69/`.
-- **Bras, mains et faux en première personne** (#74, refaits en #111 ; `src/shared/DeathViewmodelPose.luau`,
-  `Client.DeathViewmodel`) : les vrais bras du modèle (os à nu et la vraie manche de la cape jusqu'au poignet), posés
-  os par os d'après des poses clés sur le rig (doigts compris), collés à la caméra et partant des vraies épaules,
-  visibles de la Mort seule pendant la manche. Au repos, main gauche paume vers le haut, à demi visible en bas à
-  gauche, doigts qui s'ouvrent et se referment lentement (4,6 s) ; main droite au milieu du manche, faux dressée dans
-  le tiers droit, lame derrière l'épaule. La manche bouge comme celle du corps vu par un mortel (traîne, retard sur
-  les gestes et la caméra, ondulation, `Shared.SleeveMotion`). Le centre de l'écran reste dégagé au repos ; mains et
-  faux ne passent pas sur les panneaux du HUD (la manche, opaque, peut passer derrière le panneau du rôle). États,
-  branchés sur le jeu : **repos** (flottement lent) ; **main tendue** vers l'objet tant qu'une invite de la Mort est
-  tenue ; **souffle** (poussée de la main gauche, 0,7 s, quand une charge part) ; **fauchage** (4 s, le temps de
-  l'invite : la main gauche monte sur le manche au-dessus de la droite, la faux se lève et s'arme, lame qui barre le
-  haut de l'écran, puis la lame tourne autour de la douille et descend devant le centre) ; **traction** pendant la
-  lutte pour l'âme (deux mains sur le manche, lame crochetée au-dessus du centre, saccades d'une seconde vers la
-  caméra). La faux suit la main droite (elle ne glisse plus) ; la main gauche, sur le manche, y est recollée à chaque
-  image. Changements d'état fondus (0,35 s).
-- **Vision de la Mort** (touche) : écran gris, fils du destin reliant les points fragiles et leurs enchaînements
-  possibles. Aide le débutant, récompense l'expert.
-- **Préparer** un point fragile : maintenir une touche (durée selon la taille du piège).
-- **Souffle** : petite poussée qui déclenche un piège armé. 3 charges, recharge lente. Sert aussi à éteindre une
-  bougie.
-- **Sabotage de la lumière** : couper le disjoncteur (éteint une aile, bruyant, prévient tout le monde), griller une
-  ampoule (une pièce, discret).
-- **Faucher** : sur un mortel en agonie, 4 s d'animation.
 
-## Pièges
-| Taille | Préparation | Exemples | Bruit pendant la préparation |
-|---|---|---|---|
-| Petit | 2 à 3 s | carrelage mouillé, marche fêlée | presque rien |
-| Moyen | 5 à 6 s | étagère dévissée, câble dénudé | grincement audible à environ 15 m |
-| Grand | 10 s en 2 étapes | lustre, fuite de gaz et étincelle | bruit fort, entendu dans les pièces voisines |
+### Voilée / révélée (cœur de la v2)
+| | Voilée | Révélée |
+|---|---|---|
+| Vue des mortels | un **trouble** dans l'air (l'air ondule, un filet de fumée au ras du sol) ; dans le noir presque rien, à la lumière lisible de près | le vrai modèle et la faux, pleinement visibles |
+| Vitesse | 22 studs/s | 18,5 studs/s (un peu plus qu'un mortel qui court) |
+| Frapper | non | oui (faux) |
+| Ce qu'elle voit | vue voilée : nette à 15 studs, brouillée au-delà ; **perçoit les cœurs** à travers les murs | vue normale ; ne perçoit plus les cœurs |
+| Souffle (pièges) | oui | non |
 
-- Un grand piège peut toucher plusieurs mortels.
-- **Réglages du prototype (#5)**, source `src/shared/Traps.luau` : carrelage 2,5 s, étagère 5,5 s, lustre 2 × 5 s ;
-  un piège commencé compte dans la limite de 4 ; souffle 3 charges, une charge rendue toutes les 45 s, portée 24 studs ;
-  zone touchée : carrelage 3 studs, étagère la bande où elle s'abat (sa largeur, sa hauteur devant elle), lustre
-  8 studs ; désamorcer 4 / 6 / 8 s. Éclairée, la Mort ne prépare, ne désarme ni ne souffle ; un piège éclairé (lustre
-  allumé, cuisine) ne se prépare pas : il faut d'abord éteindre. Un grand piège commencé se finit, s'abandonne (touche du
-  souffle, sans charge dépensée) ou se fait désamorcer.
-  Buée et accidents seulement dans la pièce du piège (rien à travers un mur). Le lustre tombé s'éteint jusqu'à la fin
-  de la manche.
-- **Enchaînements** : un piège peut en déclencher un autre (l'étagère renverse la bougie, qui enflamme le rideau).
-- **Technique** : accidents scriptés (résultat maîtrisé, pas de raté dû à la latence), joués avec la vraie physique
-  pour le rendu.
+- **Se révéler** : elle **rabat sa capuche** et la cape se déploie, en **1,2 s**, sans pouvoir frapper pendant ce
+  temps (elle avance au pas). Signal pour les mortels proches (25 studs) : l'air se glace (buée de respiration), les
+  lumières vacillent, un souffle grave. Un mortel attentif a le temps de partir.
+- **Se voiler** : **2 s** immobile, la cape se referme et se dissout. Recharge de 4 s avant de pouvoir se révéler à
+  nouveau.
+- **Faisceau de lampe sur la Mort révélée** : 2 s cumulées l'**éblouissent** (1,5 s immobile, faux baissée), puis la
+  forcent à se voiler (recharge de révélation portée à 10 s). Sur la Mort voilée, le faisceau rend le trouble net, sans
+  la gêner : c'est ainsi qu'un mortel la repère.
 
-### Indices (aucun marqueur à l'écran)
-1. **Pendant la préparation** : le bruit (tableau ci-dessus).
-2. **Piège armé** : indice visuel discret et intermittent (vis au sol, étincelle toutes les 8 à 10 s, eau qui suinte,
-   ampoule qui grésille).
-3. **À environ 3 m d'un piège armé** : buée de respiration et léger frisson à l'écran.
+### Perception des cœurs
+- Chaque mortel a un **rythme cardiaque**, de 60 (calme) à 150 battements par minute.
+- **Ce qui l'accélère** : courir, réparer ou fouiller un objectif bruyant, voir la Mort révélée ou subir sa révélation
+  de près, être marqué (le cœur reste au-dessus du seuil 20 s), voir un mortel tomber.
+- **Ce qui le calme** : marcher, rester accroupi, rester immobile dans le noir (retour vers 60 en environ 15 s).
+- **Ce que perçoit la Mort voilée** : au-dessus de **100 bpm**, le cœur d'un mortel émet une **pulsation visible** à
+  travers les murs (un anneau pâle qui s'étend depuis lui à chaque battement), jusqu'à 120 studs ; le battement
+  s'entend aussi, plus fort quand on est près. Sous le seuil, rien.
+  Choix : **visuel en plus du son**, parce que la spatialisation du son n'est pas fiable (casque ou pas, mobile) ;
+  le visuel donne la direction, le son l'ambiance et la proximité.
+- **Ce que sent le mortel** : son propre cœur s'entend et se voit (bords d'écran qui pulsent au-dessus du seuil). Il
+  sait donc quand il est « audible » par la Mort.
 
-### Contre-jeu des mortels
-- **Examiner** un objet : 1 s, révèle s'il est armé.
-- **Désamorcer** : 4 à 8 s selon la taille, en restant exposé.
-- La Mort veut des mortels pressés : plus le sablier avance, moins ils regardent.
+### Frapper : la faux en deux coups
+- **Coup de faux** : portée 7 studs, cône étroit devant elle, 0,4 s d'armé visible. Raté : 1,5 s de récupération.
+- **1er coup : marqué.** Le mortel trébuche (pas de chute), gagne une brève poussée de vitesse (2 s) pour fuir ; son
+  écran se teinte de gris et son cœur s'emballe. La Mort touchée s'arrête 2 s (essuie la faux).
+- **2e coup : agonie.** Présenté comme un **accident** : le mortel chute, se cogne contre ce qui est là (meuble, mur,
+  sol). Puis l'agonie actuelle (voir « Agonie »).
+- **Soigner une marque** : un autre mortel le **relève** en 8 s, à côté de lui (interrompu si l'un bouge). Seul, on
+  reste marqué.
+
+### Pièges : couper la route (secondaire)
+- **Souffle** (codé : 3 charges, une rendue toutes les 45 s, portée 24 studs) : seulement voilée. Il actionne un
+  **point de bascule** du décor, signalé par un léger grincement juste avant (0,6 s).
+- **Points de bascule** (une quarantaine sur la carte, sur les passages) :
+  - porte qui claque et se bloque 8 s ;
+  - étagère, palette, échelle ou branche qui tombe en travers d'un passage (un mortel la dégage en 3 s, la Mort voilée
+    passe au travers) ;
+  - outil du hangar ou de l'atelier qui fait tomber : un mortel pris dedans est **ralenti** 3 s, jamais mis à terre ;
+  - sur un objectif : fait tomber la pièce posée, qu'il faut ramasser à nouveau.
+- Plus de préparation, plus de limite de 4 pièges armés, plus de pièges posés à l'avance (v1 abandonnée).
+
+### Apparence et vue (codé, gardé de la v1)
+- **Le modèle** (#73, #76) : un voile, pas un corps. Robe et pèlerine en lambeaux jusqu'au sol, capuche vide, aucun
+  pied ; seuls dépassent le bras squelette et la main qui tiennent la faux. Elle **glisse** ; la cape ondule, traîne
+  et fume. Le joueur Mort revêt ce modèle pendant la manche (`docs/assets.md`).
+- **Vue** (#91) : première personne verrouillée aux yeux du spectre (6,3 studs). Son corps lui est caché.
+- **Bras, mains et faux en première personne** (#74, #111, `Shared.DeathViewmodelPose`, `Client.DeathViewmodel`) :
+  états repos, main tendue, souffle, fauchage, traction gardés ; à ajouter : **rabattre la capuche** (révélation),
+  **refermer la cape** (voile), **coup de faux** et **éblouie**.
+- **Vue dans l'ombre** (#69, `Shared.DeathSight`) : la teinte violette devient la **vue voilée** (nette de près,
+  brouillée au-delà) ; la teinte « brûlée » sert à l'éblouissement.
+- **Ce que voit un mortel** (#80, `Shared.DeathLook`, `Client.DeathView`) : la colonne d'ombre de la v1 est remplacée
+  par le **trouble** de la Mort voilée (on en garde la fumée au ras du sol et les braises) ; révélée, le vrai modèle.
 
 ## Lumière
-La lumière **révèle** la Mort, elle ne la bloque pas.
-- **Lumière ambiante** : Mort visible (ombre, voir « La Mort »), ralentie, ne peut pas préparer de piège. Ses pièges armés
-  fonctionnent et elle peut souffler depuis l'ombre.
-- **Faisceau de lampe torche** tenu 3 s sur elle : elle est **dissipée**, se reforme dans une ombre lointaine et perd
-  une charge de souffle.
-- **Limites** : batterie de lampe d'environ 40 s, piles rares cachées dans la carte ; courant coupable par la Mort ;
-  bougies soufflables. Rester groupés en lumière est sûr mais lent, et expose à un grand piège.
-- **Réglages du prototype (#8)**, source `src/shared/Flashlight.luau` : lampe allumée / éteinte au clic gauche
-  (gâchette droite, bouton tactile), faisceau qui suit la caméra ; batterie 40 s, une pile la remplit ; 3 piles par
-  manche (`GameConfig.FLASHLIGHT_BATTERY_COUNT`) sur les emplacements de clés restés libres, une par pièce au plus.
-  Faisceau : portée 40 studs, cône qui agit de 18° de demi-angle (la tache visible est un peu plus large : 45° au
-  total, soit 22,5° de demi-angle), arrêté par les murs. Il éclaire au sens de la règle ci-dessus (la Mort dedans est
-  visible et ralentie, ne prépare pas). Dissipation :
-  3 s de faisceau cumulées (une coupure de moins de 0,3 s est tolérée), puis bouffée de fumée, reformation sur un
-  ancrage au sol dans l'ombre à plus de 50 studs de la Mort et de chaque mortel, une charge de souffle perdue, 2 s de
-  répit.
+La lumière ne bloque plus la Mort : elle **aide à la voir**.
+- **Voilée** : dans le noir, son trouble est presque invisible ; dans une zone éclairée, il se lit à 15 studs.
+- **Lampe torche** (codé, #8) : batterie 40 s, piles cachées sur la carte, faisceau arrêté par les murs. Elle rend le
+  trouble net et éblouit la Mort révélée (voir plus haut).
+- Les lumières de la carte (porche, lampadaires, lampes de la grange) sont des **zones plus sûres** sans être des
+  abris. Pas de disjoncteur ni d'ampoule à griller dans la v2 (à reconsidérer après test).
 
-## Agonie, fauchage, réanimation
-- **Accident** : le mortel tombe **en agonie**. Il rampe lentement, son cœur s'entend à distance. 45 s avant de
-  mourir seul.
-- **Fauchage** : 4 s. Dans une pièce éclairée, la Mort doit d'abord couper la lumière ou accepter d'être exposée.
-- **Massage cardiaque** (partout) : jeu de rythme en cadence (100 à 120 battements par minute), environ 8 s. Mauvais
-  rythme = plus lent.
-- **Défibrillateur** (objet rare) : 2 s, très bruyant, 1 ou 2 charges.
-- **Lutte pour l'âme** : si la Mort fauche pendant un massage, l'âme est à moitié sortie, la faux tire d'un côté et le
-  massage de l'autre. La qualité du rythme décide.
-- **Mortel ranimé** : visible par la Mort à travers les murs pendant 20 s. Un deuxième accident le tue sans agonie.
-- **Réglages du prototype (#6)**, sources `src/shared/GameConfig.luau` et `src/shared/Agony.luau` : reptation à
-  4 studs/s sans saut ; cœur de 90 à 40 battements par minute au fil de l'agonie, entendu à environ 70 studs ;
-  « Faucher » (Mort, F, maintien 4 s, 8 studs) ; « Masser » (mortel, E) puis compressions sur Espace, clic ou bouton A,
-  masseur immobile : chaque compression notée selon l'écart avec la précédente (pleine entre 100 et 120 par minute,
-  ± 0,04 s de latence, nulle à 0,2 s au-delà), 16 compressions au rythme parfait (≈ 8 s à 110), massage abandonné
-  après 1,5 s sans compression (avancée perdue). Lutte : fauchage fini pendant un massage, l'âme part à moitié
-  sortie, la faux la tire en 4 s, chaque compression la repousse de 0,125 × qualité : il faut une qualité moyenne
-  d'environ 55 % pour gagner. Mort immobile pendant la lutte, minuterie de l'agonie arrêtée.
-- **Mort par Roblox pendant la manche (#48)** : un mortel vivant tué par Roblox (`/reset`, chute, Health = 0) subit un
-  accident (agonie, ou mort s'il a déjà été ranimé) ; un agonisant tué ainsi reste en agonie et réapparaît là où il
-  est mort.
+## Objectifs (ce qui force à bouger)
+- Deux sorties, la plus rapide choisie par les mortels selon ce qu'ils trouvent :
+  - **la camionnette** (cour) : clés + bidon d'essence + batterie ;
+  - **la barque** (étang) : rame + bouchon de coque, puis traverser l'étang.
+- Les pièces sont tirées au hasard parmi une vingtaine d'emplacements, répartis entre bâtiments et dehors. Fouiller
+  (3 s) ou poser une pièce (6 s, bruyant) accélère le cœur : le travail sur un objectif expose.
+- Sablier : pas de victoire passive.
 
-## Âmes (validé dans le principe)
+## Agonie, fauchage, réanimation (codé, gardé)
+- **Agonie** : le mortel rampe, son cœur s'entend à distance ; 45 s avant de mourir seul.
+- **Fauchage** : 4 s, la Mort doit être révélée.
+- **Massage cardiaque** : jeu de rythme (100 à 120 par minute), environ 8 s.
+- **Lutte pour l'âme** : fauchage pendant un massage, la qualité du rythme décide.
+- **Mortel ranimé** : il reste **marqué** ; un coup de plus le tue sans agonie. La Mort le perçoit à travers les murs
+  20 s.
+- Réglages et sources : `src/shared/GameConfig.luau`, `src/shared/Agony.luau` (reptation 4 studs/s, cœur de 90 à 40
+  bpm, « Faucher » F 4 s à 8 studs, 16 compressions au rythme parfait, lutte gagnée à environ 55 % de qualité).
+- **Mort par Roblox pendant la manche (#48)** : compte comme un coup de faux (marque, ou agonie si déjà marqué).
+
+## Âmes (validé dans le principe, inchangé)
 - **Âme fauchée** : la Mort la récolte. Dans la manche, elle recharge entièrement son souffle. Hors manche, c'est la
   monnaie de progression de la Mort.
-- **Âme non fauchée** (mort seul en 45 s, deuxième accident, fin du sablier) : le mortel est mort, mais son âme
-  **s'échappe**. La Mort ne gagne ni recharge ni monnaie.
-- **Âme errante (v2)** : le joueur mort incarne son âme, un feu follet qui peut, une ou deux fois, signaler un piège armé
-  à ses alliés. Laisser une âme s'échapper aide donc les vivants : c'est le vrai coût d'un mortel non fauché.
-  **Point de vigilance** : ne pas rendre l'âme errante trop forte. Pistes de réglage : signal rare (1 ou 2 par manche),
-  bref, imprécis (une zone, pas l'objet exact), et dissipable par la Mort si elle le touche.
+- **Âme non fauchée** (mort seul en 45 s, coup sur un ranimé, fin du sablier) : son âme **s'échappe**.
+- **Âme errante (v2+)** : le joueur mort incarne un feu follet qui peut, une ou deux fois, signaler à ses alliés où se
+  trouve la Mort voilée (une zone, pas un point exact).
 - **Bilan de la Mort** : 0 âme = échec, moitié des âmes = moisson, toutes = moisson parfaite.
-- **Côté mortels** : monnaie propre gagnée par objectif, réanimation, désamorçage, fuite.
-- **Dépense** : uniquement cosmétique (capes, faux, effets de fauchage ; tenues des mortels). Pas d'avantage payant.
+- **Dépense** : uniquement cosmétique. Pas d'avantage payant.
 
 ## Parcours joueur, lobby et interface
-Détaillés dans [parcours-joueur.md](parcours-joueur.md) : salle d'attente, tickets de rôle, groupes d'amis, avis
-d'échéance, HUD, bilan.
+Détaillés dans [parcours-joueur.md](parcours-joueur.md).
 
 ## Méta : les Limbes (après validation du cœur)
-Lobby explorable, brumeux : la Mort y dépose ses âmes, essaie ses capes et ses faux, croise d'autres joueurs. Version
-réduite de l'idée de petit monde ouvert.
+Lobby explorable, brumeux : la Mort y dépose ses âmes, essaie ses capes et ses faux, croise d'autres joueurs.
 
-## Première carte : maison familiale de nuit
-Maison à étage avec cave et terrain clos, au bord d'une rue (#25). Plan en boucles : on peut toujours contourner un
-piège ou la Mort, et la Mort peut couper par les pièces sombres. Description : `src/shared/HouseLayout.luau` ; mesures :
-`lune run tools/house-report` ; plan sans Studio : `docs/plan/plan.svg` (2D) et `docs/plan/maison-3d.html` (3D),
-régénérés par `lune run tools/house-map` (`check.sh` échoue s'ils ne sont plus à jour).
+## Première carte v2 : la ferme isolée, la nuit
+Remplace la maison de la v1 (#25, `src/shared/HouseLayout.luau`), qui sert de base au corps de ferme réduit.
+- **Taille** : environ 350 × 350 studs (≈ 100 m de côté), à ajuster en test. Répartition voulue : **la moitié dehors**,
+  le reste dans 4 à 5 bâtiments. Bâtiments et zones ouvertes alternent : on ne traverse jamais la carte sans passer
+  dehors.
+- **Bâtiments** :
+  - **corps de ferme** (maison réduite à environ 8 pièces sur deux niveaux, deux portes) ;
+  - **grange** (mezzanine, balles de foin, deux grandes portes et une porte arrière) ;
+  - **hangar** à machines (tracteur, établi, ouvert sur un côté) ;
+  - **étable** ou **poulailler** (couloir long, petites cases) ;
+  - **cabane** à la lisière de la forêt.
+- **Dehors** : cour en terre battue (camionnette), **champ de maïs haut** (cache facile, mais courir dedans fait
+  battre le cœur), **étang** avec ponton (barque), **lisière de forêt** (limite de carte, arbres denses), clôtures,
+  meules de foin, tas de bois, puits. Allées et murets donnent des boucles autour de chaque bâtiment.
+- **Lumières** : porche du corps de ferme, lampadaire de la cour, lampe de la grange, lanterne du ponton ; le reste dans
+  le noir, brume au sol.
+- **Contraintes** : aucun cul-de-sac, au moins une boucle autour de chaque bâtiment, chaque sortie à plus de 150 studs
+  du point d'apparition des mortels.
+- **Outils** : le plan sans Studio (`lune run tools/house-map`, `docs/plan/`) et les mesures (`tools/house-report`)
+  sont à adapter à la ferme.
 
-- **Rez-de-chaussée** : entrée (porte d'entrée fermée à clé), grand salon (lustre, porte-fenêtre sur le côté),
-  salle à manger, cuisine, dégagement sombre au centre, bibliothèque sombre, buanderie, véranda ouverte sur le jardin,
-  garage (voiture de fuite). Pièces traversantes : entrée ↔ salon ↔ dégagement ↔ entrée, entrée ↔ salle à manger ↔
-  cuisine ↔ dégagement, salon ↔ bibliothèque ↔ véranda ↔ buanderie ↔ cuisine.
-- **Étage** : palier et couloir est sombres, bureau, suite des parents (chambre, dressing sombre, salle de bain),
-  chambre d'enfant, chambre d'amis, chambre d'ado et salle d'eau communicantes, grenier sombre au-dessus du garage.
-- **Cave** : cave (disjoncteur), cellier, cave à vin, atelier sous le garage, toutes sombres ; la Mort y apparaît.
-- **Accès entre niveaux** : escalier principal (dégagement ↔ palier) et escalier du garage (garage ↔ grenier) ;
-  escalier de la cave (cuisine ↔ cave) et escalier de l'atelier (garage ↔ atelier).
-- **Dehors** (nuit) : devant de la maison, allée du garage jusqu'au portail de la rue, côté ouest, passage nord, cour,
-  potager, jardin, abri de jardin. Haie haute tout autour (limite de la carte), rue et terrains voisins au-delà.
-  Lumières : applique du porche, lampadaire de l'allée, lanterne du jardin ; tout le reste est sombre.
-- **Fuite** : clés dans trois pièces tirées au hasard (hors allée), voiture au garage ; une fois la voiture démarrée,
-  la porte du garage s'ouvre et la sortie est au bout de l'allée, devant le portail.
-- **Habillage** (#26, `src/shared/HouseStyle.luau`) : blocs travaillés, sans asset modélisé. Matériaux Roblox par
-  pièce (parquet, carrelage, moquette, papier peint, béton à la cave, brique à la cave à vin), façade crépie, haie,
-  gravier dans l'allée. Chaque meuble est un modèle : un volume invisible qui porte les tags (pièges, clés) et des blocs
-  visibles qui arrêtent joueurs et rayons. Fenêtres factices sur les façades (ni lumière ni vue au travers), habillage
-  des lampes (abat-jour, bras du lustre) et tapis sans collision ni ombre. Vue 3D : case « Rendu ».
-- **Petits objets** (#38, `HouseLayout.clutter`, `HouseStyle.clutter`) : livres un par un, bouteilles couchées, objets
-  posés sur les meubles, cadres, horloges et miroirs aux murs, jouets, vêtements et cartons au sol, toiles d'araignée
-  dans les pièces abandonnées. Une identité par pièce (soirée interrompue au salon, repas abandonné en cuisine, bureau
-  d'enquête, chambre d'ado ≠ chambre d'enfant ≠ chambre d'amis). Tous visibles, sans collision, ni rayon, ni ombre ;
-  au sol une marche de haut au plus, jamais sur un emplacement de clés, une porte, une fenêtre ou un meuble piège.
-  Variation tirée de l'identifiant (même maison à chaque construction). Budget : environ 3 150 Parts (1 300 avant).
-- **Mesures** (#25) : environ 13 500 studs² à l'intérieur et 6 500 dehors (prototype #3 : 7 900), aucun cul-de-sac,
-  au moins deux boucles par niveau, une trentaine de points fragiles répartis dans la maison et dehors.
-
-## Prototype v0 (objectif : savoir si c'est amusant)
-- Maison en blocs gris, aucun travail graphique.
-- 3 pièges : carrelage mouillé (petit), étagère (moyen), lustre (grand).
-- Lumière ambiante, lampe torche, disjoncteur.
-- Agonie, fauchage, massage cardiaque.
-- Un objectif de fuite, sablier, fin de manche.
-- Test à plusieurs, puis petit budget de pub Roblox ou clips courts pour mesurer si les joueurs restent.
+## Prototype v2 (objectif : savoir si la chasse est amusante)
+- Ferme en **blocs gris** (bâtiments, champ, étang), sans habillage.
+- Mort : voilée / révélée, perception des cœurs, faux en deux coups, souffle sur 3 types de points de bascule.
+- Mortels : course et marche, rythme cardiaque, lampe torche, relever un marqué.
+- Agonie, fauchage, massage, lutte pour l'âme (codés, branchés sur le coup de faux).
+- Une sortie (camionnette) avec 3 pièces, sablier, fin de manche.
+- Bots adaptés (une Mort bot qui chasse aux cœurs, des mortels bots qui fuient) pour la manche solo du panneau de debug.
 
 ## Décisions ouvertes
-- Âme errante : retenue, en v1 ou plus tard (recommandé : après le prototype v0), avec réglage d'équilibre en test.
+- **Endurance** des mortels : course illimitée, ou jauge d'endurance ? (Recommandé : illimitée au prototype, le cœur
+  sert déjà de coût à la course.)
+- **Cachettes** (#35) : se cacher dans un meuble, une balle de foin ou le maïs ? À décider après le prototype.
+- **Âme errante** : après le prototype v2.

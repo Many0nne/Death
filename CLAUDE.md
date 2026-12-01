@@ -1,8 +1,10 @@
 # Death
 
 ## Overview
-Jeu Roblox (projet Rojo) d'horreur asymétrique, 1 Mort contre 4 mortels : la Mort ne tue pas directement, elle arme des
-accidents cachés dans le décor ; les mortels doivent fuir avant la fin de la nuit. Titre de travail : Faucheuse.
+Jeu Roblox (projet Rojo) d'horreur asymétrique, 1 Mort contre 4 mortels (concept v2, #140) : la Mort, voilée et presque
+invisible, traque les mortels au bruit de leur cœur et se révèle pour les frapper de sa faux (deux coups, puis
+fauchage) ; les mortels doivent réunir de quoi fuir une ferme isolée avant la fin de la nuit. Le code des pièges et de
+la maison date de la v1 et sera remplacé au fil du prototype v2. Titre de travail : Faucheuse.
 Dépôt : `Many0nne/Death`. Étude de marché commune aux jeux Roblox : vault Obsidian
 `C:\Users\tbarillon\Documents\Obsidian Vault\Jeu Roblox\` (le collecteur vit dans le dépôt FlingADummy, `market/`).
 
@@ -32,7 +34,7 @@ toujours avec lui.
 ## Où trouver quoi
 | Sujet | Document |
 |---|---|
-| Règles du jeu, pièges, lumière, âmes, prototype v0 | `docs/design.md` |
+| Règles du jeu (v2 : voile, faux, cœurs, ferme), lumière, âmes, prototype v2 | `docs/design.md` |
 | Hall, salle d'attente, groupes, HUD, bilan, monétisation, architecture des places | `docs/parcours-joueur.md` |
 | Maquettes de principe (disposition, pas le rendu) | `docs/maquettes.html` |
 | Plan de la carte sans Studio (généré : `lune run tools/house-map`) | `docs/plan/plan.svg`, `docs/plan/maison-3d.html` |

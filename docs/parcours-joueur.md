@@ -83,11 +83,12 @@ d'attente** attenante à la carte (techniquement dans la place de la manche : el
 ## 3. Avant la manche : Avis d'échéance et Registre (15 s)
 - **Mortels** : un **avis d'échéance** à leur nom, tamponné, avec le lieu et l'objectif de fuite tiré pour la partie.
   Rappel des touches en bas.
-- **Mort** : le **registre** de la nuit : une ligne par mortel avec une case « Âme » à tamponner, nombre de points
-  fragiles, plafond de pièges armés.
+- **Mort** : le **registre** de la nuit : une ligne par mortel avec une case « Âme » à tamponner, et le lieu
+  des sorties tirées pour la partie.
 
 ## 4. Interface en manche
-Principe : **HUD minimal**, l'information vit dans le monde (bruits, buée, ampoules qui grésillent, cœur entendu).
+Principe : **HUD minimal**, l'information vit dans le monde (buée et lumières qui vacillent à la révélation
+de la Mort, cœurs entendus et vus par la Mort, son propre cœur pour le mortel).
 
 ### Commun aux deux rôles
 - **Haut centre** : sablier discret, sans chiffre (les chiffres apparaissent sous 1 min).
@@ -100,15 +101,18 @@ Principe : **HUD minimal**, l'information vit dans le monde (bruits, buée, ampo
   (« Réparer la voiture 2/3 »). Une touche (Tab) déplie la note complète tant qu'elle est maintenue. La ligne s'affiche
   quelques secondes à chaque progrès, puis s'estompe.
 - **Bas droite** : l'objet tenu ; la batterie de la lampe se lit sur sa LED.
-- **Au centre, contextuel** : Examiner, Désamorcer, Masser. Le massage affiche une ligne d'électrocardiogramme à frapper
+- **Son cœur** : bords d'écran qui pulsent quand il dépasse le seuil où la Mort le perçoit (design.md, « Perception
+  des cœurs ») ; écran teinté de gris quand il est marqué.
+- **Au centre, contextuel** : Fouiller, Poser une pièce, Relever, Dégager, Masser. Le massage affiche une ligne d'électrocardiogramme à frapper
   en rythme.
 - **Agonie** : écran désaturé, bords sombres, battement de plus en plus lent.
 
 ### Mort
-- **Bas droite** : souffles (3) et pièges armés (0/4). Rendu à revoir plus tard (piste : objets du monde, par exemple
-  sceaux de cire ou sablier de poche, plutôt que des icônes).
-- **Indicateur d'ombre / exposée** : la lumière change ses pouvoirs.
-- **Vision de la Mort** : écran gris, fils rouges entre les points fragiles, enchaînements possibles en pointillés.
+- **Bas droite** : souffles (3). Rendu à revoir plus tard (piste : objets du monde, par exemple sceaux de cire ou
+  sablier de poche, plutôt que des icônes).
+- **État voilée / révélée** : se lit d'abord par la vue (vue voilée brouillée au loin, cœurs visibles) et par les
+  mains ; un petit indicateur donne la recharge de la révélation.
+- **Cœurs** : pulsations à travers les murs (vue voilée seulement), pas de marqueur fixe.
 
 ### Mort ou fauché
 - Spectateur des survivants. En v2 : âme errante (design.md).
@@ -149,7 +153,7 @@ Tranchées :
   confort (voir « Monétisation »).
 
 Ouvertes :
-1. Rendu des souffles et pièges de la Mort : à revoir plus tard.
+1. Rendu des souffles de la Mort : à revoir plus tard.
 2. Achats en manche propres à Roblox (ex. payer pour se relever) : écartés pour l'instant, à rouvrir avec une réflexion
    sur l'équité.
 
@@ -161,8 +165,8 @@ rouvrir après le lancement, avec les données de fréquentation.
 - **Sûr** : serveurs privés (Robux), cosmétiques (capes, faux, effets de fauchage, tenues, certificats de décès
   personnalisés), passe de saison cosmétique, emotes en salle d'attente.
 - **Acceptable** : bonus de monnaie (×2 pendant 1 h), emplacements de tenue supplémentaires, accès anticipé à une carte.
-- **Déconseillé** : plus de pièges armés, plus de souffles, lampe plus longue. Dans un jeu asymétrique 1 contre 4,
+- **Déconseillé** : plus de souffles, révélation plus rapide, lampe plus longue. Dans un jeu asymétrique 1 contre 4,
   une Mort payante fait perdre 4 joueurs qui n'ont rien payé ; ils partent, la file des mortels se vide, et la Mort
   payante n'a plus personne à affronter. Les jeux du genre vendent l'apparence, pas la force.
-- **Variante si un avantage payant est voulu** : de la **variété** à puissance égale (pièges ou souffles alternatifs
+- **Variante si un avantage payant est voulu** : de la **variété** à puissance égale (points de bascule ou souffles alternatifs
   qui changent le style sans être plus forts, ex. souffle plus fort mais 2 charges au lieu de 3).
