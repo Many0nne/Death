@@ -40,10 +40,13 @@ local EYE_HEIGHT = 1.5
 local DROP_HEIGHT = 3
 -- Intervalle minimal entre deux interrupteurs d'un même client (secondes)
 local TOGGLE_INTERVAL = 0.15
--- Regard republié (FlashlightLook) seulement s'il bouge d'environ 1,5 degré, au plus Flashlight.AIM_RATE fois par
--- seconde : un client trop bavard ne fait pas inonder les autres
+-- Regard republié (FlashlightLook) s'il bouge d'environ 1,5 degré, au plus Flashlight.AIM_RATE fois par seconde : un
+-- client trop bavard ne fait pas inonder les autres. Un écart plus petit (au-delà d'un quart de degré) est rattrapé
+-- au bout de LOOK_SETTLE secondes : le faisceau vu des autres finit sur le vrai regard une fois le porteur immobile
 local LOOK_MIN_DOT = 0.9997
 local LOOK_INTERVAL = 1 / Flashlight.AIM_RATE
+local LOOK_SETTLE_DOT = 0.99999
+local LOOK_SETTLE = 0.25
 -- Pile : petit cylindre debout, orangé pour se voir sous le faisceau
 local BATTERY_COLOR = Color3.fromRGB(190, 110, 40)
 local BATTERY_SIZE = Vector3.new(0.8, 0.4, 0.4)
@@ -642,7 +645,8 @@ function FlashlightService:_setOn(player, holder, on: boolean)
 end
 
 -- Cette méthode permet de publier batterie (au centième), interrupteur et regard d'un mortel lorsqu'ils changent ; le
--- regard (lampe allumée seulement) au plus LOOK_INTERVAL secondes d'écart, effacé tout de suite.
+-- regard (lampe allumée seulement) au plus LOOK_INTERVAL secondes d'écart (LOOK_SETTLE pour un petit écart), effacé
+-- tout de suite.
 function FlashlightService:_publish(player, holder)
 	local level = Flashlight.quantize(holder.battery)
 	if level ~= holder.published then
@@ -660,9 +664,11 @@ function FlashlightService:_publish(player, holder)
 			holder.publishedLook = nil
 			player:SetAttribute(LA.FlashlightLook, nil)
 		end
-	elseif published == nil or published:Dot(look) < LOOK_MIN_DOT then
+	else
+		local dot = if published then published:Dot(look) else -1
+		local interval = if dot < LOOK_MIN_DOT then LOOK_INTERVAL elseif dot < LOOK_SETTLE_DOT then LOOK_SETTLE else nil
 		local now = self.deps.clock()
-		if now - holder.lookClock >= LOOK_INTERVAL then
+		if interval and now - holder.lookClock >= interval then
 			holder.lookClock = now
 			holder.publishedLook = look
 			player:SetAttribute(LA.FlashlightLook, look)

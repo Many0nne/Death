@@ -63,6 +63,7 @@ end
 
 -- Cette méthode permet de donner l'origine du faisceau du porteur local lorsqu'il est posé : la lampe tenue depuis l'œil
 -- (première personne), le centre si un mur est trop près. Point unique à déplacer pour partir du modèle de lampe (#67).
+-- Écart accepté avec la règle du serveur (tête animée * HOLD_OFFSET) : quelques dixièmes de stud, rien sur la direction.
 local function localOrigin(camera: CFrame, head: BasePart): Vector3
 	return FlashlightBeam.origin(FlashlightBeam.holdFrame(camera, head.CFrame), BEAM_OFFSET, clear)
 end
@@ -172,7 +173,7 @@ function Flashlight.start()
 			return
 		end
 		local origin = FlashlightBeam.origin(head.CFrame, BEAM_OFFSET, clear)
-		if source == Source.Head or target == nil then
+		if source == Source.Head then
 			-- Aucun regard connu (faux mortel, lampe tout juste allumée) : devant la tête, en deçà d'un mur trop proche
 			local wanted = CFrame.new(head.CFrame:PointToObjectSpace(origin))
 			if not attachment.CFrame:FuzzyEq(wanted, 1e-4) then
@@ -180,6 +181,8 @@ function Flashlight.start()
 			end
 			return
 		end
+		-- Source Aim : un regard a été reçu
+		local aimed = target :: Vector3
 		seen[attachment] = true
 		local smoother = smoothers[attachment]
 		if not smoother then
@@ -187,14 +190,15 @@ function Flashlight.start()
 			smoother = FlashlightBeam.newSmoother((head.CFrame * attachment.CFrame).LookVector)
 			smoothers[attachment] = smoother
 		end
-		FlashlightBeam.retarget(smoother, target)
+		FlashlightBeam.retarget(smoother, aimed)
 		local direction = FlashlightBeam.advance(smoother, dt)
 		attachment.CFrame = head.CFrame:ToObjectSpace(CFrame.lookAt(origin, origin + direction))
 	end
 
 	-- Cette méthode permet de poser tous les faisceaux lorsqu'une image se prépare, juste après la caméra.
+	local seen: { [Attachment]: boolean } = {}
 	local function step(dt: number)
-		local seen: { [Attachment]: boolean } = {}
+		table.clear(seen)
 		for _, owner in Players:GetPlayers() do
 			stepBeam(owner, owner.Character, dt, seen)
 		end

@@ -268,11 +268,24 @@ return function(T, Loader)
 			env.now += 1 / Flashlight.AIM_RATE
 			service:step(1 / 60)
 			T.expectEqual(mortal.attrs[LA.FlashlightLook], Vector3.new(1, 0, 0), "publié au tour suivant")
-			-- Regard à peine bougé (moins d'un degré) : rien n'est réécrit
-			env.now += 1
-			service:_onAim(mortal, Vector3.new(1, 0, 0.01).Unit)
+			-- Regard à peine bougé (moins d'un degré) : pas au rythme du mouvement, rattrapé une fois immobile
+			local settled = Vector3.new(1, 0, 0.01).Unit
+			env.now += 0.1
+			service:_onAim(mortal, settled)
 			service:step(1 / 60)
-			T.expectEqual(mortal.attrs[LA.FlashlightLook], Vector3.new(1, 0, 0), "bougé trop peu")
+			T.expectEqual(
+				mortal.attrs[LA.FlashlightLook],
+				Vector3.new(1, 0, 0),
+				"bougé trop peu pour le rythme rapide"
+			)
+			env.now += 0.2
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], settled, "rattrapé immobile")
+			-- Écart négligeable (moins d'un quart de degré) : jamais réécrit
+			env.now += 1
+			service:_onAim(mortal, Vector3.new(1, 0, 0.012).Unit)
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], settled, "négligeable")
 			service:toggle(mortal)
 			service:step(1 / 60)
 			T.expectEqual(mortal.attrs[LA.FlashlightLook], nil, "lampe éteinte")
