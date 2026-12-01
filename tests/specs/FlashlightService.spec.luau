@@ -234,29 +234,73 @@ return function(T, Loader)
 			T.expectEqual(service.holders[mortal].aim, nil)
 		end)
 
-		T.it("le faisceau vu des autres reste sur le regard quand la tête tourne", function()
+		T.it("publie le regard reçu (FlashlightLook) sans orienter le faisceau lui-même (#68)", function()
 			local service, env = setup()
 			local mortal = env.player("Mortel", "Mortal", Vector3.new(0, 3, 0))
 			service:step(0)
 			service:toggle(mortal)
+			service:step(1 / 30)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], nil, "aucun regard reçu")
 			env.now += 1
 			service:_onAim(mortal, Vector3.new(0, 0, -1))
 			service:step(1 / 30)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], Vector3.new(0, 0, -1))
+			-- Le serveur ne réécrit plus l'Attachment : chaque client l'oriente (Client.Flashlight), sans conflit de
+			-- réplication avec le faisceau du porteur
 			local attachment = mortal.Character.Head.FlashlightBeam
-			local head = mortal.Character.Head
-			-- Cette méthode permet de lire la direction du faisceau dans le monde lorsque le test la compare au regard
-			-- (WorldCFrame n'est pas calculé sous Lune).
-			local function worldLook()
-				return (head.CFrame * attachment.CFrame).LookVector
-			end
-			-- Direction attendue calculée comme le service (CFrame.lookAt) : sous Lune, lookAt renvoie le sens opposé à
-			-- celui de Roblox (mesuré), le test vérifie que le faisceau suit le regard, pas la bibliothèque
-			local expected = CFrame.lookAt(Vector3.zero, Vector3.new(0, 0, -1)).LookVector
-			T.expect(worldLook():Dot(expected) > 0.999, "sur le regard")
-			-- La tête tourne d'un quart de tour, le regard ne bouge pas
-			head.CFrame = CFrame.new(head.CFrame.Position) * CFrame.Angles(0, math.rad(90), 0)
-			service:step(1 / 30)
-			T.expect(worldLook():Dot(expected) > 0.999, "toujours sur le regard")
+			T.expect(attachment.CFrame:FuzzyEq(Flashlight.HOLD_OFFSET, 1e-4), "devant la tête, comme posé")
+			-- La règle suit toujours le regard reçu
+			T.expectEqual(service.beams[1].direction, Vector3.new(0, 0, -1))
+		end)
+
+		T.it("republie le regard au plus AIM_RATE fois par seconde, et l'efface lampe éteinte", function()
+			local service, env = setup()
+			local mortal = env.player("Mortel", "Mortal", Vector3.new(0, 3, 0))
+			service:toggle(mortal)
+			service:_onAim(mortal, Vector3.new(0, 0, -1))
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], Vector3.new(0, 0, -1))
+			-- Nouveau regard trop tôt : gardé pour plus tard, pas publié
+			env.now += 1 / 60
+			service:_onAim(mortal, Vector3.new(1, 0, 0))
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], Vector3.new(0, 0, -1), "rythme limité")
+			env.now += 1 / Flashlight.AIM_RATE
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], Vector3.new(1, 0, 0), "publié au tour suivant")
+			-- Regard à peine bougé (moins d'un degré) : pas au rythme du mouvement, rattrapé une fois immobile
+			local settled = Vector3.new(1, 0, 0.01).Unit
+			env.now += 0.1
+			service:_onAim(mortal, settled)
+			service:step(1 / 60)
+			T.expectEqual(
+				mortal.attrs[LA.FlashlightLook],
+				Vector3.new(1, 0, 0),
+				"bougé trop peu pour le rythme rapide"
+			)
+			env.now += 0.2
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], settled, "rattrapé immobile")
+			-- Écart négligeable (moins d'un quart de degré) : jamais réécrit
+			env.now += 1
+			service:_onAim(mortal, Vector3.new(1, 0, 0.012).Unit)
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], settled, "négligeable")
+			service:toggle(mortal)
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], nil, "lampe éteinte")
+			-- Rallumée : l'ancien regard est oublié, rien n'est publié avant le prochain
+			service:toggle(mortal)
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], nil, "rallumée")
+			service:_onAim(mortal, Vector3.new(0, 0, 1))
+			env.now += 1
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], Vector3.new(0, 0, 1))
+			-- Plus mortel (agonie, Mort) : effacé avec le reste
+			mortal.role = "Death"
+			service:step(1 / 60)
+			T.expectEqual(mortal.attrs[LA.FlashlightLook], nil, "plus mortel")
 		end)
 
 		T.it("nez contre un mur, le faisceau part du centre de la tête", function()
