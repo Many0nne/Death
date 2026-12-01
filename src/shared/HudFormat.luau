@@ -51,7 +51,7 @@ function HudFormat.disambiguate(entries: { { label: string, account: string } })
 	local result = {}
 	for i, entry in entries do
 		local shared = (counts[string.lower(entry.label)] or 0) > 1
-		result[i] = if shared and entry.account ~= entry.label
+		result[i] = if shared and string.lower(entry.account) ~= string.lower(entry.label)
 			then string.format("%s (@%s)", entry.label, entry.account)
 			else entry.label
 	end
