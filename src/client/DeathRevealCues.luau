@@ -4,6 +4,7 @@
 -- temps de la révélation et un souffle grave part de la Mort (son provisoire, fourni avec Roblox). Un mortel attentif a
 -- le temps de partir. Tout est local à ce client ; la Mort elle-même et les spectateurs n'ont rien.
 local CollectionService = game:GetService("CollectionService")
+local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -111,9 +112,8 @@ function DeathRevealCues.start()
 		sound.PlaybackSpeed = BREATH_SOUND.speed
 		sound.RollOffMaxDistance = BREATH_SOUND.rollOff
 		sound.Parent = root
-		sound.Ended:Once(function()
-			sound:Destroy()
-		end)
+		-- retiré au plus tard après quelques secondes : un son qui ne charge pas ne finit jamais
+		Debris:AddItem(sound, 6)
 		sound:Play()
 	end
 

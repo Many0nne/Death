@@ -37,7 +37,7 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
 
 ## La Mort
 
-### Voilée / révélée (cœur de la v2)
+### Voilée / révélée (cœur de la v2, codé #142 sauf cœurs et faisceau)
 | | Voilée | Révélée |
 |---|---|---|
 | Vue des mortels | un **trouble** dans l'air (l'air ondule, un filet de fumée au ras du sol) ; dans le noir presque rien, à la lumière lisible de près | le vrai modèle et la faux, pleinement visibles |
@@ -51,6 +51,12 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   lumières vacillent, un souffle grave. Un mortel attentif a le temps de partir.
 - **Se voiler** : **2 s** immobile, la cape se referme et se dissout. Recharge de 4 s avant de pouvoir se révéler à
   nouveau.
+- **Touche** (#142) : une seule bascule, **V** au clavier, **L1** à la manette, bouton « Voile » à l'écran tactile ; le
+  HUD dit l'état, la recharge et la touche. La Mort commence la manche voilée.
+- **Codé (#142)** : `Shared.DeathRules` (état, durées, vitesses, droits), `Server.DeathController` (attributs
+  `DeathVeil`, `DeathVeilAt`, `DeathVeilReadyAt`, `DeathLit`), gestes et rendu côté client (`Client.DeathView`,
+  `Client.CloakAnimator`, `Client.DeathViewmodel`, `Shared.DeathDrape`, `Client.DeathSight`), signal aux mortels
+  (`Client.DeathRevealCues`, souffle grave provisoire). La lumière ne ralentit plus la Mort et ne lui retire plus rien.
 - **Faisceau de lampe sur la Mort révélée** : 2 s cumulées l'**éblouissent** (1,5 s immobile, faux baissée), puis la
   forcent à se voiler (recharge de révélation portée à 10 s). Sur la Mort voilée, le faisceau rend le trouble net, sans
   la gêner : c'est ainsi qu'un mortel la repère.
@@ -94,12 +100,19 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   et fume. Le joueur Mort revêt ce modèle pendant la manche (`docs/assets.md`).
 - **Vue** (#91) : première personne verrouillée aux yeux du spectre (6,3 studs). Son corps lui est caché.
 - **Bras, mains et faux en première personne** (#74, #111, `Shared.DeathViewmodelPose`, `Client.DeathViewmodel`) :
-  états repos, main tendue, souffle, fauchage, traction gardés ; à ajouter : **rabattre la capuche** (révélation),
-  **refermer la cape** (voile), **coup de faux** et **éblouie**.
-- **Vue dans l'ombre** (#69, `Shared.DeathSight`) : la teinte violette devient la **vue voilée** (nette de près,
-  brouillée au-delà) ; la teinte « brûlée » sert à l'éblouissement.
-- **Ce que voit un mortel** (#80, `Shared.DeathLook`, `Client.DeathView`) : la colonne d'ombre de la v1 est remplacée
-  par le **trouble** de la Mort voilée (on en garde la fumée au ras du sol et les braises) ; révélée, le vrai modèle.
+  états repos, main tendue, souffle, fauchage, traction gardés ; **rabattre la capuche** (révélation : la main gauche
+  monte saisir le bord de la capuche, le rabat en arrière, les pans de la cape s'ouvrent sur les côtés du cadre, la
+  faux se dresse) et **refermer la cape** (voile : la main gauche tire le pan gauche devant la caméra, le droit vient à
+  sa rencontre, puis la cape se dissout en fumée) faits en #142 ; à ajouter : **coup de faux** (#144) et **éblouie**
+  (#145). Voilée, le bord de la capuche et les pans de la cape bordent le regard (`Shared.DeathDrape`).
+- **Vue voilée** (#69, #142, `Shared.DeathSight`) : la teinte violette, nette jusqu'à 15 studs et brouillée au-delà
+  (profondeur de champ) ; révélée, vue normale (sans teinte ni flou) ; la teinte « brûlée » est gardée pour
+  l'éblouissement (#145).
+- **Ce que voit un mortel** (#80, #142, `Shared.DeathLook`, `Client.DeathView`) : la colonne d'ombre de la v1 est
+  remplacée par le **trouble** de la Mort voilée (volumes en verre qui font onduler l'air dans sa silhouette, à peine
+  devinable, plus la fumée au ras du sol et les braises) ; révélée, le vrai modèle. Révélation vue d'un mortel : la
+  main gauche passe sur la capuche et la rabat, la cape se déploie, la silhouette sort du trouble ; voile : la cape
+  s'enroule et la silhouette se dissout dans le trouble.
 
 ## Lumière
 La lumière ne bloque plus la Mort : elle **aide à la voir**.

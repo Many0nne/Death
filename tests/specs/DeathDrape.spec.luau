@@ -41,6 +41,23 @@ return function(T, Loader)
 			T.expect(D.visible(f))
 		end)
 
+		T.it("tous les écrans : la même lisière de cape borde le regard (16:9, 4:3, Studio)", function()
+			local fov = math.rad(80)
+			for _, aspect in { 1611 / 759, 16 / 9, 4 / 3 } do
+				local half = math.atan(math.tan(fov / 2) * aspect)
+				local rest = D.restFor(fov, aspect)
+				local f = D.frame("Veiled", 0, nil, rest)
+				-- part de la demi-largeur couverte par le pan, au milieu de la hauteur
+				local covered = 1 - math.tan(-f.left) / math.tan(half)
+				T.expect(
+					covered > 0.08 and covered < 0.25,
+					string.format("rapport %.2f : pan sur %.0f %% du bord", aspect, covered * 100)
+				)
+				T.expectNear(f.right, -f.left, 1e-9, "symétrique")
+			end
+			T.expectNear(D.restFor(fov, 1611 / 759), D.CAPE.rest, math.rad(1), "valeur de référence")
+		end)
+
 		T.it("révélée : plus rien au bord du regard", function()
 			local f = D.frame("Revealed", 0)
 			T.expect(not D.visible(f))

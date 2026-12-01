@@ -587,7 +587,13 @@ function DeathViewmodel.start()
 
 		-- tissu au bord du regard : le bord du pan gauche suit la main qui referme la cape
 		local veilAge = info.veilAge or 0
-		local drapeFrame = DeathDrape.frame(veil, veilAge, DeathViewmodelPose.leftHandAngle(deltas))
+		local viewport = camera.ViewportSize
+		local drapeFrame = DeathDrape.frame(
+			veil,
+			veilAge,
+			DeathViewmodelPose.leftHandAngle(deltas),
+			DeathDrape.restFor(math.rad(camera.FieldOfView), viewport.X / math.max(viewport.Y, 1))
+		)
 		renderDrape(mount, cameraCFrame, drapeFrame, now)
 		local dissolveAt = DeathDrape.VEIL_TIMES.dissolve
 		if veil == DeathRules.Veil.Veiling and lastVeilAge < dissolveAt and veilAge >= dissolveAt then

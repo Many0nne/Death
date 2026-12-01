@@ -155,13 +155,16 @@ function BotBrain.closestToMortals(traps: { any }, mortals: { Vector3 }, from: V
 end
 
 -- Cette méthode permet de choisir l'objectif d'un bot Mort lorsqu'il réfléchit ; `view` : { position, blowable, agonizing,
--- traps (TrapService:botTraps), mortals (positions des mortels vivants), wander }.
+-- traps (TrapService:botTraps), mortals (positions des mortels vivants), wander, veil (son état de voile) }. Déjà
+-- révélée (ou en train), elle finit de faucher avant de souffler : se voiler puis se révéler à nouveau coûterait plus de
+-- 7 s à l'agonisant (#142).
 function BotBrain.deathGoal(view): Goal?
+	local dying = BotBrain.nearest(view.agonizing or {}, view.position)
+	local shown = view.veil == DeathRules.Veil.Revealed or view.veil == DeathRules.Veil.Revealing
 	local blow = BotBrain.nearest(view.blowable or {}, view.position)
-	if blow then
+	if blow and not (shown and dying) then
 		return { kind = Goal.Blow, id = blow.id, position = blow.position, reach = BotBrain.BLOW_REACH, hold = 0 }
 	end
-	local dying = BotBrain.nearest(view.agonizing or {}, view.position)
 	if dying then
 		return {
 			kind = Goal.Reap,

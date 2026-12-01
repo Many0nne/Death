@@ -121,6 +121,19 @@ return function(T, Loader)
 			T.expectEqual(BotBrain.wantedVeil(nil, ORIGIN), "Veiled")
 		end)
 
+		T.it("déjà révélée, finit de faucher avant de souffler", function()
+			local view = {
+				position = ORIGIN,
+				blowable = { { id = "B", position = Vector3.new(2, 0, 0) } },
+				agonizing = { { id = 7, position = Vector3.new(6, 0, 0) } },
+			}
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Blow, "voilée : le souffle d'abord")
+			view.veil = "Revealed"
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Reap)
+			view.veil = "Revealing"
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Reap)
+		end)
+
 		T.it("ne bascule que depuis un état stable", function()
 			T.expect(BotBrain.shouldToggleVeil("Veiled", "Revealed"))
 			T.expect(BotBrain.shouldToggleVeil("Revealed", "Veiled"))

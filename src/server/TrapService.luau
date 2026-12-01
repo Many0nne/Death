@@ -67,8 +67,9 @@ local CUE = {
 -- Durée d'un signe de l'indice visuel (émetteur allumé) et d'une chute d'objet (secondes)
 local CUE_PULSE = 0.3
 local FALL_TIME = 0.6
--- Refus d'une action de piège par la Mort révélée (#142 : elle ne souffle que voilée)
-local REVEALED_REFUSAL = "révélée, impossible d'agir sur un piège : se voiler d'abord"
+-- Refus d'une action de piège par la Mort qui n'est pas voilée (#142 : elle ne souffle que voilée, ni révélée ni en
+-- transition)
+local REVEALED_REFUSAL = "impossible d'agir sur un piège : seulement voilée"
 -- Fréquence des contrôles périodiques : buée, indices, recharge publiée (secondes)
 local STEP_PERIOD = 0.2
 
@@ -1036,7 +1037,8 @@ function TrapService:step()
 			local item = self.deathItems[id] and self.deathItems[id][Action.Work]
 			local began = item and self.holds[item.prompt][holder]
 			local stale = began == nil or now - began > item.prompt.HoldDuration + DeathRules.HOLD_STALE
-			if not present[holder] or stale then
+			-- se révéler en tenant l'invite la désactive côté client, parfois sans fin de maintien envoyée (#142)
+			if not present[holder] or stale or not self.deps.canBlow(holder) then
 				entry.noiseHolder = nil
 				self.deps.stop(entry.noise)
 			end

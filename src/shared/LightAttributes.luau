@@ -18,7 +18,8 @@ return table.freeze({
 	VeilEvent = "DeathVeilToggle",
 	-- Sur le Player qui joue la Mort, public : true quand un faisceau de lampe la touche alors qu'elle est montrée
 	-- (révélée ou en transition), nil sinon. Écrit par FlashlightService ; la progression de la dissipation reste privée
-	-- (DispelProgress). Pour un faux joueur Mort de debug, sur son mannequin.
+	-- (DispelProgress). Pour un faux joueur Mort de debug, sur son mannequin. Plus lu par Client.DeathView depuis #142
+	-- (le vrai corps est montré par l'état de voile) : gardé pour l'éblouissement de #145.
 	InBeam = "DeathInBeam",
 
 	-- Sur chaque lampe (MapTags.Lamp) : false quand elle est éteinte (aile coupée ou ampoule grillée)

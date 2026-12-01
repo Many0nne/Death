@@ -414,7 +414,7 @@ return function(T, Loader)
 			env.revealed = true
 			env.triggers[prompt].hold(death)
 			T.expectEqual(env.playing[service.entries.KitchenShelf.noise], nil, "pas de bruit pour un refus")
-			T.expect(string.find(env.notices[1], "révélée", 1, true) ~= nil, "refus annoncé dès le début")
+			T.expect(string.find(env.notices[1], "voilée", 1, true) ~= nil, "refus annoncé dès le début")
 			env.advance(prompt.HoldDuration)
 			env.triggers[prompt].fn(death)
 			T.expectEqual(service.rules:get("KitchenShelf").state, "Idle", "révélée")

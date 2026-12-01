@@ -69,9 +69,15 @@ toujours avec lui.
   attributs `Debug*` se posent sur le mannequin : `DebugSetState = "Agony"` vise ce faux mortel. `DebugClearBots = true`
   retire tous les bots (comme un départ de joueur). Pièges, lumière, lampe torche, Mort et agonie parcourent
   `MatchService:roster()` (joueurs + bots, API de `Players`) : un bot mortel est touché par un piège, porte une lampe
-  (`DebugFlashlight = "on"` sur le mannequin), un bot Mort est exposé par la lumière (attribut `DeathExposed` sur le
-  mannequin). Un bot Mort porte le vrai modèle de la Mort (cape animée) : `Client.DeathView` le rend comme un joueur
-  (ombre, faisceau : `DebugFlashlight = "beam"` sur le mannequin), de quoi capturer la vue d'un mortel en Play Solo.
+  (`DebugFlashlight = "on"` sur le mannequin), un bot Mort se voile et se révèle comme un joueur (attributs `DeathVeil`,
+  `DeathVeilAt`, `DeathLit` sur le mannequin, #142). Un bot Mort porte le vrai modèle de la Mort (cape animée) :
+  `Client.DeathView` le rend comme un joueur (trouble voilée, vrai modèle révélée, faisceau : `DebugFlashlight = "beam"`
+  sur le mannequin), de quoi capturer la vue d'un mortel en Play Solo.
+- **Voilée / révélée (#142, Studio seulement)** : `DebugDeathVeil = "Veiled" | "Revealed"` (sur le Player Mort ou le
+  mannequin d'un bot Mort) impose l'état ; `"Revealing"` ou `"Veiling"` lance la transition, `"Revealing:0.5"` la fige à
+  cette avancée (captures, vue d'un mortel). Viewmodel seul : `DebugViewmodel = "Reveal:<secondes>"` ou
+  `"Veil:<secondes>"` (sans valeur : en boucle). En jeu, la bascule est sur V (clavier), L1 (manette), bouton « Voile »
+  (tactile) ; via MCP, `Server.DeathController.get():toggleVeil(player)`.
   `Client.AgonyClient` montre à la Mort un bot ranimé et la lutte pour l'âme d'un bot ; `Server.EscapeService` sauve un
   bot mortel à la sortie (`DebugEscape = "Key"` ou `"Car"` sur le mannequin). Code : `Server.DebugBots`, `Server.Roster`.
 - **Manche seul (panneau de debug, Studio seulement)** : en Play Solo, panneau à gauche (`P` le replie, le déplie et
@@ -79,7 +85,8 @@ toujours avec lui.
   des mortels bots (nombre réglable) ; recliquer l'autre rôle relance la manche dans ce rôle ; sablier x1, x10, x30 ;
   « Arrêter » retire les bots. Les bots jouent (`Server.BotDriver`, règles `Shared.BotBrain`) : un mortel bot marche
   (pathfinding), allume sa lampe dans le noir, ramasse les clés, démarre la voiture et file à la sortie ; la Mort bot
-  prépare les pièges dans l'ombre (bruit compris), souffle (à portée de souffle) quand un mortel vivant est dans la zone et fauche les agonisants.
+  prépare les pièges dans l'ombre (bruit compris), souffle (à portée de souffle) quand un mortel vivant est dans la zone,
+  se révèle en approchant d'un agonisant pour le faucher, puis se voile.
   Via MCP, les mêmes commandes passent par l'événement `DebugPanelEvent` ou par `Server.DebugPanelService.play`.
   Code : `Client.DebugPanel`, `Server.DebugPanelService`, `Shared.DebugPanel`. Captures : `docs/debug/`.
 

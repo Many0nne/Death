@@ -31,8 +31,9 @@ DeathDrape.HOOD = table.freeze({
 })
 -- Pans de la cape : lés côte à côte depuis le bord intérieur vers l'extérieur (largeur angulaire d'un lé, radians), de
 -- `top` à `bottom` (studs), sur un cercle de rayon `radius` autour de l'œil. Angle du bord intérieur (radians depuis le
--- centre du regard, positif à droite) : au repos voilée (sur les côtés du cadre, champ horizontal d'environ 61° à
--- 1611 x 759), ouvert (hors du cadre) et fermé (les deux bords se croisent au centre).
+-- centre du regard, positif à droite) : au repos voilée, sur les côtés du cadre (`edge` du demi-champ horizontal de la
+-- caméra, restFor : 56° à 1611 x 759, 52° en 16:9 ; `rest` en est la valeur de référence), ouvert (hors du cadre) et
+-- fermé (les deux bords se croisent au centre).
 DeathDrape.CAPE = table.freeze({
 	strips = 7,
 	radius = 1.15,
@@ -43,6 +44,7 @@ DeathDrape.CAPE = table.freeze({
 	thickness = 0.03,
 	pleat = math.rad(12),
 	rest = math.rad(56),
+	edge = 0.92,
 	open = math.rad(100),
 	closed = math.rad(4),
 })
@@ -59,8 +61,16 @@ local function smooth(a: number, b: number, t: number): number
 	return x * x * (3 - 2 * x)
 end
 
+-- Cette méthode permet de mélanger deux valeurs (part `t` de la seconde).
 local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
+end
+
+-- Cette méthode permet de donner l'angle du bord des pans au repos (radians) pour une caméra lorsque le tissu est
+-- posé : `edge` du demi-champ horizontal (champ vertical `fov` en radians, rapport largeur / hauteur `aspect`), pour que
+-- la même lisière de cape borde le regard sur tous les écrans.
+function DeathDrape.restFor(fov: number, aspect: number): number
+	return DeathDrape.CAPE.edge * math.atan(math.tan(fov / 2) * aspect)
 end
 
 export type Frame = {
@@ -72,9 +82,11 @@ export type Frame = {
 
 -- Cette méthode permet de donner la place du tissu dans un état de voile, `age` secondes après son début, lorsque le
 -- viewmodel est rendu ; `hand` : angle horizontal du poignet gauche (DeathViewmodelPose.leftHandAngle), que suit le
--- bord du pan gauche pendant que la main referme la cape.
-function DeathDrape.frame(state: string?, age: number, hand: number?): Frame
-	local C = DeathDrape.CAPE
+-- bord du pan gauche pendant que la main referme la cape ; `rest` : bord des pans au repos (restFor, CAPE.rest à
+-- défaut).
+function DeathDrape.frame(state: string?, age: number, hand: number?, rest: number?): Frame
+	local C = table.clone(DeathDrape.CAPE)
+	C.rest = rest or C.rest
 	if state == Veil.Revealing then
 		-- la capuche part avec la main (HoodGrab -> HoodThrow), les pans s'ouvrent pendant que la faux se dresse
 		local open = smooth(0.35, 0.8, age)

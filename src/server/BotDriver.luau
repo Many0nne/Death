@@ -238,6 +238,7 @@ function BotDriver.start(services)
 				match:getRole(other) == Role.Mortal
 				and match:getMortalState(other) == Match.MortalState.Agony
 				and other:GetAttribute(AgonyAttributes.SoulPull) == nil
+				and (stateOf(bot).refused[other.UserId] or 0) <= os.clock()
 			then
 				local root = bodyOf(other)
 				if root then
@@ -466,6 +467,7 @@ function BotDriver.start(services)
 			end
 			goal = BotBrain.deathGoal({
 				position = position,
+				veil = bot:GetAttribute(LightAttributes.Veil),
 				blowable = blowable,
 				agonizing = agonizing(bot),
 				mortals = aliveMortals(),

@@ -7,7 +7,8 @@
 -- collision) : elle ne peut pas leur barrer le passage.
 --
 -- API, via `DeathController.get()` : :roleOf(player), :getDeath(), :veilOf(player), :isRevealed(player),
--- :toggleVeil(player), :setRooted(player, rooted) (la Mort immobile pendant la lutte pour une âme, #6).
+-- :toggleVeil(player), :veilNow(player) (dissipée), :setRooted(player, rooted) (la Mort immobile pendant la lutte pour
+-- une âme, #6).
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -154,6 +155,23 @@ end
 -- Cette méthode permet de savoir si un joueur Mort est révélée lorsqu'il veut frapper ou faucher.
 function DeathController:isRevealed(player): boolean
 	return DeathRules.canStrike(self:veilOf(player))
+end
+
+-- Cette méthode permet de remettre un joueur Mort voilée sur-le-champ lorsqu'un faisceau l'a dissipée (elle se reforme
+-- ailleurs, Server.FlashlightService) : son vrai corps ne doit pas apparaître là où elle reparaît ; recharge avant la
+-- révélation suivante (#145 refera le faisceau).
+function DeathController:veilNow(player)
+	local veil = self.veils[player]
+	if not veil then
+		return
+	end
+	local now = self:_now()
+	if veil.state ~= DeathRules.Veil.Veiled then
+		DeathRules.forceVeil(veil, DeathRules.Veil.Veiled, now)
+		veil.readyAt = now + DeathRules.REVEAL_COOLDOWN
+		self:_publishVeil(player)
+		self.deps.log(string.format("%s : voilée (dissipée)", player.Name))
+	end
 end
 
 -- Cette méthode permet de basculer un joueur Mort entre voilée et révélée lorsqu'il le demande (touche, bot) ; renvoie

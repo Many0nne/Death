@@ -173,8 +173,8 @@ function DeathLook.layers(view: string, frame: VeilFrame, sight: number): Layers
 		body = 1 - frame.body,
 		fill = 1 - math.min((1 - t.fill) * strength, 1),
 		glass = 1 - math.min((1 - t.glass) * strength, 1),
-		-- le filet de fumée et les braises suivent le trouble, pas la distance : les particules s'estompent seules au loin
-		smoke = math.clamp(frame.trouble, 0, 1),
+		-- le filet de fumée et les braises suivent la vue, comme le verre : presque rien dans le noir ni au loin
+		smoke = math.clamp(frame.trouble * sight, 0, 1),
 		modelSmoke = frame.body >= 0.5,
 	}
 end
