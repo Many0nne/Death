@@ -35,6 +35,8 @@ local REPATH_PERIOD = 4
 local WAYPOINT_REACH = 2
 -- Piège refusé au moment d'agir (Mort éclairée là où elle se tient) : laissé de côté ce temps-là (s)
 local REFUSED_TRAP_DELAY = 20
+-- Souffle refusé (piège hors de vue d'ici) : réessayé après ce délai (s)
+local REFUSED_BLOW_DELAY = 3
 -- Mort bot éclairée à côté d'un piège : elle attend l'ombre ce temps-là, puis laisse ce piège de côté (s)
 local EXPOSED_WAIT = 5
 -- Hauteur des yeux d'un mortel bot au-dessus de sa racine, pour apercevoir une clé (studs)
@@ -209,7 +211,7 @@ function BotDriver.start(services)
 	end
 
 	-- Cette méthode permet de calculer en tâche de fond le chemin d'un bot lorsqu'il doit marcher : vers la cible, sinon
-	-- vers un point d'approche au sol autour d'elle (retenu pour les recalculs), sinon en ligne droite.
+	-- vers un point d'approche au sol autour d'elle (retenu pour les recalculs) ; sans chemin, il change d'objectif.
 	local function requestPath(bot, st, goal, from: Vector3)
 		if st.computing then
 			return
@@ -242,24 +244,22 @@ function BotDriver.start(services)
 			if brains[bot] ~= st or st.memory.key ~= key then
 				return
 			end
-			local direct = points == nil
-			if direct and goal.kind == Goal.Wander then
-				-- Pièce injoignable d'ici : une autre plutôt qu'une ligne droite à travers les murs
-				st.wander = BotBrain.pickWander(spots, st.wander, pick)
+			if not points then
+				-- Aucun chemin : jamais de ligne droite à travers les murs (le corps ancré ne heurte rien)
+				st.path = nil
+				if goal.kind == Goal.Wander then
+					st.wander = BotBrain.pickWander(spots, st.wander, pick)
+					return
+				elseif goal.kind == Goal.Key or goal.kind == Goal.Prepare or goal.kind == Goal.Blow then
+					st.refused[goal.id] = os.clock() + REFUSED_TRAP_DELAY -- un autre objectif en attendant
+				else
+					st.retryAt = os.clock() + REPATH_PERIOD -- voiture, sortie, agonisant : réessayé plus tard
+				end
+				warn(string.format("[Bots] %s : pas de chemin vers %s", bot.Name, tostring(key)))
 				return
 			end
-			local route = points or { target }
 			-- Le premier point d'un chemin est le départ : on vise directement le suivant
-			st.path = {
-				key = key,
-				target = target,
-				points = route,
-				index = if direct then 1 else math.min(2, #route),
-				at = os.clock(),
-			}
-			if direct then
-				warn(string.format("[Bots] %s : pas de chemin vers %s, ligne droite", bot.Name, tostring(key)))
-			end
+			st.path = { key = key, target = target, points = points, index = math.min(2, #points), at = os.clock() }
 		end)
 	end
 
@@ -280,11 +280,16 @@ function BotDriver.start(services)
 					setNoise(st, nil) -- armé : plus de bruit de préparation
 				end
 			elseif not exposed then
-				-- Le piège lui-même pose problème (éclairé, limite) : un autre plutôt que tenir celui-ci en boucle
+				-- Le piège lui-même pose problème (éclairé, limite, hors de vue) : un autre plutôt que celui-ci en boucle
 				st.refused[goal.id] = os.clock() + REFUSED_TRAP_DELAY
 			end
 		elseif goal.kind == Goal.Blow then
-			ok, err = services.traps:blow(goal.id)
+			ok, err = services.traps:botCanBlow(bot, goal.id)
+			if ok then
+				ok, err = services.traps:blow(goal.id)
+			else
+				st.refused[goal.id] = os.clock() + REFUSED_BLOW_DELAY -- hors de vue : on réessaie un peu plus tard
+			end
 		elseif goal.kind == Goal.Reap then
 			if services.agony:botCanReap(bot, goal.id) then
 				local outcome
@@ -333,6 +338,7 @@ function BotDriver.start(services)
 		local goal = nil
 		if role == Role.Mortal then
 			local state = match:getMortalState(bot)
+			-- Hors de l'état vivant, Server.FlashlightService éteint lui-même la lampe (agonie, mort, sauvé)
 			if state == Match.MortalState.Alive then
 				local flashlight = services.flashlight
 				local view = {
@@ -351,7 +357,8 @@ function BotDriver.start(services)
 			local keys = {}
 			for _, key in escape.keys() do
 				local near = (key.position - eye).Magnitude <= BotBrain.KEY_SIGHT
-				if near and LineOfSight.clear(eye, key.position, key.part) then
+				local skipped = (st.refused[key.id] or 0) > now -- injoignable d'ici (aucun chemin)
+				if near and not skipped and LineOfSight.clear(eye, key.position, key.part) then
 					table.insert(keys, key)
 				end
 			end
@@ -370,16 +377,26 @@ function BotDriver.start(services)
 					trap.preparable = false
 				end
 			end
+			local blowable = {}
+			for _, trap in services.traps:botBlowable(bot) do
+				if (st.refused[trap.id] or 0) <= now then
+					table.insert(blowable, trap)
+				end
+			end
 			goal = BotBrain.deathGoal({
 				position = position,
-				blowable = services.traps:botBlowable(bot),
+				blowable = blowable,
 				agonizing = agonizing(bot),
 				mortals = aliveMortals(),
 				traps = traps,
 				wander = st.wander,
 			})
 		end
+		local previousKey = st.memory.key
 		local action = BotBrain.advance(st.memory, goal, position, now)
+		if st.memory.key ~= previousKey or action == "move" then
+			st.exposedSince = nil -- l'attente à l'ombre vaut pour un piège, une fois arrivé
+		end
 		if goal and goal.kind == Goal.Prepare and action ~= "move" then
 			-- Éclairée à côté du piège : l'invite refuserait tout de suite ; elle attend l'ombre, sans bruit, puis renonce
 			if bot:GetAttribute(LightAttributes.Exposed) == true then
@@ -387,6 +404,7 @@ function BotDriver.start(services)
 				st.exposedSince = st.exposedSince or now
 				if now - st.exposedSince >= EXPOSED_WAIT then
 					st.refused[goal.id] = now + REFUSED_TRAP_DELAY
+					st.exposedSince = nil
 				end
 				action = "wait"
 			else
@@ -400,11 +418,11 @@ function BotDriver.start(services)
 		if action == "move" and goal and goal.position then
 			local path = st.path
 			if
-				not path
-				or path.key ~= st.memory.key
+				(not path and now >= (st.retryAt or 0))
+				or path and path.key ~= st.memory.key
 				or now - path.at > REPATH_PERIOD
-				or (path.target - goal.position).Magnitude > TARGET_MOVED
-				or path.index > #path.points
+				or path and (path.target - goal.position).Magnitude > TARGET_MOVED
+				or path and path.index > #path.points
 			then
 				requestPath(bot, st, goal, position)
 			end

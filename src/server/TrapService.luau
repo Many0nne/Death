@@ -1124,7 +1124,20 @@ end
 -- de l'invite) ; renvoie aussi la raison d'un refus et si la Mort elle-même est éclairée (le piège n'y est pour rien).
 function TrapService:botCanWork(bot, id: string): (boolean, string?, boolean)
 	local ok, err = self:_canWork(bot, id)
+	local item = self.deathItems[id] and self.deathItems[id][Action.Work]
+	local blocked = if ok and item then self:_reach(bot, item) else nil
+	if blocked then
+		ok, err = false, blocked -- portée et vue de l'invite, comme pour un joueur
+	end
 	return ok, err, self.deps.isExposed(bot)
+end
+
+-- Cette méthode permet de savoir si un bot Mort peut souffler ce piège d'où il est lorsqu'il s'apprête à le faire :
+-- portée et vue de l'invite « Souffler » (un joueur ne souffle pas à travers un mur) ; renvoie la raison d'un refus.
+function TrapService:botCanBlow(bot, id: string): (boolean, string?)
+	local item = self.deathItems[id] and self.deathItems[id][Action.Blow]
+	local blocked = if item then self:_reach(bot, item) else "piège inconnu"
+	return blocked == nil, blocked
 end
 
 -- Cette méthode permet de lister les pièges qu'un bot Mort peut utilement souffler lorsqu'il réfléchit : Mort dans

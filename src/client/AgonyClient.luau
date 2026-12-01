@@ -113,12 +113,12 @@ end
 -- la lutte de son agonisant (joueur ou faux joueur de debug).
 local function subjectOf(userId: number): Instance?
 	local player = Players:GetPlayerByUserId(userId)
-	if player then
+	if player or not IS_STUDIO then
 		return player
 	end
-	for _, entry in participants() do
-		if entry.userId == userId then
-			return entry.subject
+	for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
+		if mannequin:GetAttribute(MatchAttributes.BotUserId) == userId then
+			return mannequin
 		end
 	end
 	return nil

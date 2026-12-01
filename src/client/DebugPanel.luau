@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DebugPanel = require(Shared:WaitForChild("DebugPanel"))
+local GameConfig = require(Shared:WaitForChild("GameConfig"))
 local Match = require(Shared:WaitForChild("Match"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
 
@@ -70,9 +71,10 @@ function DebugPanelClient.start()
 	if not RunService:IsStudio() then
 		return
 	end
-	-- Sans délai : le serveur crée l'événement après la maison et tous les services (lancé dans sa propre tâche)
-	local event = ReplicatedStorage:WaitForChild(DebugPanel.EVENT)
-	if not event:IsA("RemoteEvent") then
+	-- Délai large : le serveur crée l'événement après la maison et tous les services (lancé dans sa propre tâche)
+	local event = ReplicatedStorage:WaitForChild(DebugPanel.EVENT, 60)
+	if not event or not event:IsA("RemoteEvent") then
+		warn("[Panneau] événement du serveur absent : panneau de debug indisponible (voir la sortie du serveur)")
 		return
 	end
 	local player = Players.LocalPlayer
@@ -177,11 +179,8 @@ function DebugPanelClient.start()
 		local scale = player:GetAttribute(A.DebugTimeScale)
 		local scaleValue = if type(scale) == "number" then scale else 1
 		status.Text = DebugPanel.status(phase, role, ReplicatedStorage:GetAttribute(A.TimeLeft), scaleValue)
-		local others = #Players:GetPlayers() - 1
-		local forced = player:GetAttribute(A.DebugRole)
-		local botRole = if forced == Role.Death then Role.Death else Role.Mortal
-		local shown = DebugPanel.clampBots(botRole, mortalBots, others)
-		botsLabel.Text = string.format("Bots mortels : %d", shown)
+		-- Valeur demandée ; ramenée à la plage du rôle au clic « Jouer » (la réponse du serveur dit le nombre retenu)
+		botsLabel.Text = string.format("Bots mortels : %d", mortalBots)
 		local running = phase == Match.Phase.Running
 		playMortal.BackgroundColor3 = if running and role == Role.Mortal then ACTIVE else BUTTON
 		playDeath.BackgroundColor3 = if running and role == Role.Death then ACTIVE else BUTTON
@@ -210,9 +209,7 @@ function DebugPanelClient.start()
 	-- Cette méthode permet de changer le nombre de bots mortels lorsque le joueur clique - ou + : valeur gardée égale à
 	-- celle affichée (plage du rôle imposé, Shared.DebugPanel.botRange).
 	local function stepBots(delta: number)
-		local forced = player:GetAttribute(A.DebugRole)
-		local role = if forced == Role.Death then Role.Death else Role.Mortal
-		mortalBots = DebugPanel.clampBots(role, mortalBots + delta, #Players:GetPlayers() - 1)
+		mortalBots = math.clamp(mortalBots + delta, 0, GameConfig.MORTALS_PER_MATCH)
 		refresh()
 	end
 	minus.Activated:Connect(function()

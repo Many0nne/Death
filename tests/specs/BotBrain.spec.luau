@@ -98,7 +98,7 @@ return function(T, Loader)
 			T.expectEqual(blow.kind, Goal.Blow)
 			T.expectEqual(blow.id, "Z")
 			-- à portée de souffle seulement, comme l'invite de la Mort
-			T.expectEqual(blow.reach, Traps.BREATH_DISTANCE)
+			T.expect(blow.reach < Traps.BREATH_DISTANCE, "portée de souffle du bot sous celle de l'invite")
 			T.expectEqual(BotBrain.advance(BotBrain.newMemory(), blow, ORIGIN, 0), "move")
 		end)
 		T.it("ignore un piège qu'elle ne peut pas préparer (lumière, limite, armé)", function()

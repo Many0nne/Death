@@ -32,6 +32,9 @@ BotBrain.TRAP_REACH = 5
 BotBrain.REAP_REACH = 5
 BotBrain.EXIT_REACH = 1.5
 BotBrain.WANDER_REACH = 4
+-- Portée horizontale de souffle d'un bot Mort (studs) : sous celle de l'invite (Traps.BREATH_DISTANCE, mesurée en 3D
+-- depuis l'objet, parfois au plafond)
+BotBrain.BLOW_REACH = 18
 -- Distance (studs, même niveau) à laquelle un mortel bot aperçoit une clé : au-delà, il fouille la maison
 BotBrain.KEY_SIGHT = 20
 -- Rayon d'approche de la sortie (studs), sous EXIT_REACH : être sur la sortie suffit à être sauvé
@@ -148,7 +151,7 @@ end
 function BotBrain.deathGoal(view): Goal?
 	local blow = BotBrain.nearest(view.blowable or {}, view.position)
 	if blow then
-		return { kind = Goal.Blow, id = blow.id, position = blow.position, reach = Traps.BREATH_DISTANCE, hold = 0 }
+		return { kind = Goal.Blow, id = blow.id, position = blow.position, reach = BotBrain.BLOW_REACH, hold = 0 }
 	end
 	local dying = BotBrain.nearest(view.agonizing or {}, view.position)
 	if dying then
