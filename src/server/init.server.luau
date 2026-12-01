@@ -9,13 +9,24 @@ require(script.WaitingZone).build(workspace)
 -- Les modules de manche s'abonnent aux événements avant le démarrage du service
 local matchService = require(script.MatchService).get()
 require(script.MatchSpawner).start(matchService, house)
-require(script.EscapeService).start(matchService, house)
+local escape = require(script.EscapeService).start(matchService, house)
 require(script.LightService).get():start()
 require(script.DeathController).get():start()
 require(script.TrapService).get():start()
 require(script.AgonyService).get():start()
 -- Après EscapeService (piles posées sur les emplacements laissés libres par les clés) et LightService (source mobile)
 require(script.FlashlightService).get():start()
+-- Studio seulement (#66) : bots qui jouent et panneau de debug
+require(script.BotDriver).start({
+	match = matchService,
+	traps = require(script.TrapService).get(),
+	agony = require(script.AgonyService).get(),
+	flashlight = require(script.FlashlightService).get(),
+	lights = require(script.LightService).get(),
+	escape = escape,
+	house = house,
+})
+require(script.DebugPanelService).start(matchService)
 matchService:start()
 
 print(string.format("Death : serveur prêt (%d mortels par manche)", GameConfig.MORTALS_PER_MATCH))

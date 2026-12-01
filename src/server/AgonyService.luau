@@ -98,10 +98,11 @@ local function defaultDeps(): Deps
 				end
 			end)
 		end,
-		-- Cette méthode permet d'afficher un message bref à un joueur lorsque son action est refusée (bandeau des pièges).
+		-- Cette méthode permet d'afficher un message bref à un joueur lorsque son action est refusée (bandeau des pièges) ;
+		-- un faux joueur de debug (Mort bot qui fauche, #66) n'a pas de client à prévenir.
 		notify = function(player, text)
 			local notice = ReplicatedStorage:FindFirstChild(TrapAttributes.NoticeEvent)
-			if notice and notice:IsA("RemoteEvent") then
+			if notice and notice:IsA("RemoteEvent") and typeof(player) == "Instance" and player:IsA("Player") then
 				notice:FireClient(player, text)
 			end
 		end,

@@ -807,6 +807,55 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("TrapService : bots qui jouent (#66)", function()
+		T.it("décrit les pièges préparables comme l'invite de la Mort (ombre, lumière, Mort exposée)", function()
+			local service, env = setup()
+			local death = env.join("Bot Mort 1", "Death")
+			local list = service:botTraps(death)
+			T.expect(#list > 0, "aucun piège décrit")
+			for k = 2, #list do
+				T.expect(list[k - 1].id < list[k].id, "pièges triés par identifiant")
+			end
+			local kitchen
+			for _, trap in list do
+				if trap.id == "WetFloorKitchen" then
+					kitchen = trap
+				end
+			end
+			T.expect(kitchen.preparable, "piège libre dans l'ombre")
+			T.expectEqual(kitchen.nextStep, Traps.KINDS.WetFloor.steps[1])
+			T.expectEqual(kitchen.position, service.entries.WetFloorKitchen.floor)
+			env.lit = true
+			T.expect(not service:botTraps(death)[1].preparable, "piège éclairé")
+			env.lit = false
+			env.exposed = true
+			T.expect(not service:botTraps(death)[1].preparable, "Mort exposée")
+		end)
+		T.it("ne propose de souffler qu'un piège armé, un mortel dans sa zone, une charge disponible", function()
+			local service, env = setup()
+			local id = "WetFloorKitchen"
+			repeat
+				local ok, _, state = service:prepare(id)
+			until not ok or state == Traps.State.Armed
+			T.expectEqual(#service:botBlowable(), 0)
+			env.join("Bot Mortel 1", "Mortal", env.near(id))
+			T.expectEqual(service:botBlowable()[1], id)
+			while service:breath() > 0 do
+				service:removeBreathCharge()
+			end
+			T.expectEqual(#service:botBlowable(), 0)
+		end)
+		T.it("joue puis coupe le bruit de préparation d'un bot", function()
+			local service, env = setup()
+			local noise = service.entries.WetFloorKitchen.noise
+			service:botNoise("WetFloorKitchen", true)
+			T.expect(env.playing[noise], "bruit joué")
+			service:botNoise("WetFloorKitchen", false)
+			T.expect(not env.playing[noise], "bruit coupé")
+			service:botNoise("Inconnu", true) -- sans effet
+		end)
+	end)
+
 	T.describe("TrapService : debug", function()
 		T.it("exécute arm, blow, drain et reset, puis efface la commande", function()
 			local service, env = setup()

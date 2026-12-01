@@ -1093,6 +1093,60 @@ function TrapService:_forget(player)
 	end
 end
 
+-- Bots qui jouent (#66, Studio) ----------------------------------------------------------------------------------
+
+-- Cette méthode permet de décrire les points fragiles à un bot Mort lorsqu'il choisit quoi préparer (Server.BotDriver) :
+-- état, point au sol, durée de l'étape suivante, et s'il peut y travailler maintenant (mêmes règles que l'invite :
+-- Mort dans l'ombre, piège dans l'ombre, limite de pièges). Triés par identifiant.
+function TrapService:botTraps(bot): { any }
+	local list = {}
+	for id, entry in self.entries do
+		local trap = self.rules:get(id)
+		local open = trap.state == State.Idle or trap.state == State.Preparing
+		table.insert(list, {
+			id = id,
+			state = trap.state,
+			position = entry.floor,
+			preparable = open and (self:_canWork(bot, id)),
+			nextStep = self.rules:nextStepDuration(id),
+		})
+	end
+	table.sort(list, function(a, b)
+		return a.id < b.id
+	end)
+	return list
+end
+
+-- Cette méthode permet de lister les pièges qu'il vaut la peine de souffler lorsqu'un bot Mort réfléchit : armés, un
+-- mortel vivant dans leur zone, et une charge de souffle disponible.
+function TrapService:botBlowable(): { string }
+	local list = {}
+	if self:breath() <= 0 then
+		return list
+	end
+	for _, id in self.rules:armed() do
+		if #self:_victims(self.entries[id]) > 0 then
+			table.insert(list, id)
+		end
+	end
+	table.sort(list)
+	return list
+end
+
+-- Cette méthode permet de jouer ou couper le bruit de préparation d'un piège lorsqu'un bot Mort commence ou arrête de
+-- le préparer : les mortels l'entendent comme celui de la vraie Mort.
+function TrapService:botNoise(id: string, on: boolean)
+	local entry = self.entries[id]
+	if not entry or not entry.noise then
+		return
+	end
+	if on then
+		self.deps.play(entry.noise)
+	else
+		self.deps.stop(entry.noise)
+	end
+end
+
 -- Debug ----------------------------------------------------------------------------------------------------------
 
 -- Cette méthode permet d'écouter la commande DebugTrap d'un joueur lorsqu'il rejoint le serveur (Studio seulement).

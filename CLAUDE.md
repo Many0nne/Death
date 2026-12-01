@@ -70,6 +70,14 @@ toujours avec lui.
   (ombre, faisceau : `DebugFlashlight = "beam"` sur le mannequin), de quoi capturer la vue d'un mortel en Play Solo.
   `Client.AgonyClient` montre à la Mort un bot ranimé et la lutte pour l'âme d'un bot ; `Server.EscapeService` sauve un
   bot mortel à la sortie (`DebugEscape = "Key"` ou `"Car"` sur le mannequin). Code : `Server.DebugBots`, `Server.Roster`.
+- **Manche seul (panneau de debug, Studio seulement)** : en Play Solo, panneau à gauche (`P` le replie, le déplie et
+  libère la souris en première personne). « Jouer mortel » lance une manche face à une Mort bot, « Jouer la Mort » face à
+  des mortels bots (nombre réglable) ; recliquer l'autre rôle relance la manche dans ce rôle ; sablier x1, x10, x30 ;
+  « Arrêter » retire les bots. Les bots jouent (`Server.BotDriver`, règles `Shared.BotBrain`) : un mortel bot marche
+  (pathfinding), allume sa lampe dans le noir, ramasse les clés, démarre la voiture et file à la sortie ; la Mort bot
+  prépare les pièges dans l'ombre (bruit compris), souffle quand un mortel est dans la zone et fauche les agonisants.
+  Via MCP, les mêmes commandes passent par l'événement `DebugPanelEvent` ou par `Server.DebugPanelService.play`.
+  Code : `Client.DebugPanel`, `Server.DebugPanelService`, `Shared.DebugPanel`. Captures : `docs/debug/`.
 
 ## Qualité
 - Outils Rokit (`rokit.toml`) : `rojo`, `stylua`, `selene`, `luau-lsp`, `lune`. Installer avec `rokit install`.

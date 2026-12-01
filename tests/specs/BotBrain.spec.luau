@@ -1,0 +1,165 @@
+-- BotBrain (#66) : choix d'objectif des bots qui jouent (mortel, Mort), machine à états d'une action, lampe.
+return function(T, Loader)
+	local loader = Loader.new()
+	local BotBrain = loader:require("src/shared/BotBrain")
+	local GameConfig = loader:require("src/shared/GameConfig")
+	local Match = loader:require("src/shared/Match")
+	local Traps = loader:require("src/shared/Traps")
+	local Goal = BotBrain.Goal
+	local S = Match.MortalState
+
+	local ORIGIN = Vector3.new(0, 3, 0)
+
+	-- Cette méthode permet de construire la vue d'un mortel vivant lorsqu'un test change un seul élément.
+	local function mortalView(fields)
+		local view = {
+			state = S.Alive,
+			position = ORIGIN,
+			keys = {},
+			car = { position = Vector3.new(50, 0, 0), available = false },
+			exit = { position = Vector3.new(80, 0, 0), open = false },
+			wander = Vector3.new(0, 0, 30),
+		}
+		for key, value in fields or {} do
+			view[key] = value
+		end
+		return view
+	end
+
+	T.describe("BotBrain.mortalGoal", function()
+		T.it("va à la clé la plus proche, maintient la durée de ramassage", function()
+			local goal = BotBrain.mortalGoal(mortalView({
+				keys = {
+					{ id = "Loin", position = Vector3.new(40, 0, 0) },
+					{ id = "Pres", position = Vector3.new(5, 0, 0) },
+				},
+			}))
+			T.expectEqual(goal.kind, Goal.Key)
+			T.expectEqual(goal.id, "Pres")
+			T.expectEqual(goal.hold, GameConfig.KEY_PICKUP_DURATION)
+		end)
+		T.it("voiture démarrable avant les clés, sortie ouverte avant tout", function()
+			local keys = { { id = "K", position = Vector3.new(5, 0, 0) } }
+			local car = { position = Vector3.new(50, 0, 0), available = true }
+			T.expectEqual(BotBrain.mortalGoal(mortalView({ keys = keys, car = car })).kind, Goal.Car)
+			local exit = { position = Vector3.new(80, 0, 0), open = true }
+			T.expectEqual(BotBrain.mortalGoal(mortalView({ keys = keys, car = car, exit = exit })).kind, Goal.Exit)
+		end)
+		T.it("erre sans objectif, ne fait rien hors de l'état vivant", function()
+			T.expectEqual(BotBrain.mortalGoal(mortalView()).kind, Goal.Wander)
+			for _, state in { S.Agony, S.Dead, S.Saved } do
+				T.expectEqual(BotBrain.mortalGoal(mortalView({ state = state })), nil)
+			end
+		end)
+	end)
+
+	T.describe("BotBrain.deathGoal", function()
+		local trapA =
+			{ id = "A", state = Traps.State.Idle, position = Vector3.new(5, 0, 0), preparable = true, nextStep = 2.5 }
+		local trapB = {
+			id = "B",
+			state = Traps.State.Preparing,
+			position = Vector3.new(30, 0, 0),
+			preparable = true,
+			nextStep = 5,
+		}
+		local lit =
+			{ id = "C", state = Traps.State.Idle, position = Vector3.new(1, 0, 0), preparable = false, nextStep = 2.5 }
+
+		T.it("souffle d'abord, puis fauche, puis finit un piège commencé avant d'en commencer un", function()
+			local base = { position = ORIGIN, traps = { trapA, trapB }, wander = Vector3.new(0, 0, 30) }
+			T.expectEqual(BotBrain.deathGoal(base).id, "B")
+			T.expectEqual(BotBrain.deathGoal(base).hold, 5)
+			base.agonizing = { { id = 7, position = Vector3.new(60, 0, 0) } }
+			local reap = BotBrain.deathGoal(base)
+			T.expectEqual(reap.kind, Goal.Reap)
+			T.expectEqual(reap.id, 7)
+			T.expectEqual(reap.hold, GameConfig.REAP_DURATION)
+			base.blowable = { "Z" }
+			local blow = BotBrain.deathGoal(base)
+			T.expectEqual(blow.kind, Goal.Blow)
+			T.expectEqual(blow.position, nil)
+		end)
+		T.it("ignore un piège qu'elle ne peut pas préparer (lumière, limite, armé)", function()
+			local goal = BotBrain.deathGoal({ position = ORIGIN, traps = { lit, trapA } })
+			T.expectEqual(goal.id, "A")
+			local none = BotBrain.deathGoal({ position = ORIGIN, traps = { lit }, wander = Vector3.new(0, 0, 9) })
+			T.expectEqual(none.kind, Goal.Wander)
+			T.expectEqual(BotBrain.deathGoal({ position = ORIGIN, traps = { lit } }), nil)
+		end)
+	end)
+
+	T.describe("BotBrain.advance", function()
+		local goal = { kind = Goal.Key, id = "K", position = Vector3.new(10, 0, 0), reach = 4, hold = 1 }
+
+		T.it("marche hors de portée, tient le maintien, puis agit", function()
+			local memory = BotBrain.newMemory()
+			T.expectEqual(BotBrain.advance(memory, goal, ORIGIN, 0), "move")
+			local near = Vector3.new(7, 3, 0)
+			T.expectEqual(BotBrain.advance(memory, goal, near, 1), "hold")
+			T.expectEqual(BotBrain.advance(memory, goal, near, 1.5), "hold")
+			T.expectEqual(BotBrain.advance(memory, goal, near, 2), "act")
+			-- le maintien repart pour l'action suivante
+			T.expectEqual(BotBrain.advance(memory, goal, near, 2.1), "hold")
+		end)
+		T.it("sortir de portée ou changer d'objectif remet le maintien à zéro", function()
+			local memory = BotBrain.newMemory()
+			local near = Vector3.new(7, 3, 0)
+			BotBrain.advance(memory, goal, near, 0)
+			BotBrain.advance(memory, goal, ORIGIN, 0.9)
+			T.expectEqual(BotBrain.advance(memory, goal, near, 1), "hold")
+			T.expectEqual(BotBrain.advance(memory, goal, near, 1.9), "hold")
+			local other = table.clone(goal)
+			other.id = "K2"
+			T.expectEqual(BotBrain.advance(memory, other, near, 2.5), "hold")
+			T.expectEqual(BotBrain.advance(memory, other, near, 3.5), "act")
+		end)
+		T.it(
+			"portée horizontale, sur le même niveau seulement ; sans position ni maintien : agit tout de suite",
+			function()
+				local high = { kind = Goal.Prepare, id = "L", position = Vector3.new(0, 10, 0), reach = 5, hold = 0 }
+				T.expectEqual(BotBrain.advance(BotBrain.newMemory(), high, ORIGIN, 0), "act")
+				local upstairs =
+					{ kind = Goal.Prepare, id = "L", position = Vector3.new(0, 30, 0), reach = 5, hold = 0 }
+				T.expectEqual(BotBrain.advance(BotBrain.newMemory(), upstairs, ORIGIN, 0), "move")
+				local blow = { kind = Goal.Blow, id = "Z", reach = math.huge, hold = 0 }
+				T.expectEqual(BotBrain.advance(BotBrain.newMemory(), blow, ORIGIN, 0), "act")
+				T.expectEqual(BotBrain.advance(BotBrain.newMemory(), nil, ORIGIN, 0), "idle")
+			end
+		)
+	end)
+
+	T.describe("BotBrain lampe et errance", function()
+		T.it("allume dans le noir, éteint à la lumière, sans clignoter", function()
+			local memory = BotBrain.newMemory()
+			local dark = { alive = true, lit = false, on = false, battery = 1 }
+			T.expect(BotBrain.shouldToggleLight(memory, dark, 0), "allumer dans le noir")
+			local litOn = { alive = true, lit = true, on = true, battery = 1 }
+			T.expect(not BotBrain.shouldToggleLight(memory, litOn, 1), "pas deux bascules en moins de 2 s")
+			T.expect(BotBrain.shouldToggleLight(memory, litOn, 2.5), "éteindre à la lumière")
+			local empty = { alive = true, lit = false, on = false, battery = 0 }
+			T.expect(not BotBrain.shouldToggleLight(memory, empty, 10), "batterie vide : rester éteinte")
+		end)
+		T.it("erre vers une autre pièce que la sienne", function()
+			local spots = { Vector3.new(1, 0, 0), Vector3.new(2, 0, 0), Vector3.new(3, 0, 0) }
+			for n = 1, 3 do
+				local spot = BotBrain.pickWander(spots, spots[2], function()
+					return n == 3 and 2 or 1
+				end)
+				T.expect(spot ~= spots[2], "même pièce tirée")
+			end
+			T.expectEqual(
+				BotBrain.pickWander({ spots[1] }, spots[1], function()
+					return 1
+				end),
+				spots[1]
+			)
+			T.expectEqual(
+				BotBrain.pickWander({}, nil, function()
+					return 1
+				end),
+				nil
+			)
+		end)
+	end)
+end
