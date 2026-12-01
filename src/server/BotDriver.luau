@@ -72,13 +72,34 @@ local function placeRoot(character: Model, root: BasePart, cframe: CFrame)
 	character:PivotTo(cframe * root.PivotOffset)
 end
 
--- Cette méthode permet de lister les points d'errance (centre au sol de chaque pièce intérieure) lorsque le pilote
--- démarre.
+-- Écart (studs) entre un emplacement d'objectif et le point d'errance posé au sol à côté, vers le centre de sa zone :
+-- hors du meuble qui porte l'emplacement (4 studs de profondeur au plus)
+local KEY_WANDER_OFFSET = 4
+
+-- Cette méthode permet de lister les points d'errance lorsque le pilote démarre : centre au sol de chaque pièce
+-- intérieure, et un point au sol près de chaque emplacement d'objectif (sur la ferme, la moitié sont dehors, loin des
+-- bâtiments : un bot ne voit une clé qu'à KEY_SIGHT).
 local function wanderSpots(house: Instance): { Vector3 }
 	local spots = {}
+	local zones: { [string]: BasePart } = {}
+	local keySpots: { BasePart } = {}
 	for _, d in house:GetDescendants() do
-		if d:IsA("BasePart") and d:HasTag(MapTags.Room) and d:GetAttribute(MapTags.Attributes.Outdoor) ~= true then
-			table.insert(spots, d.Position - Vector3.new(0, d.Size.Y / 2, 0))
+		if d:IsA("BasePart") and d:HasTag(MapTags.Room) then
+			zones[d:GetAttribute(MapTags.Attributes.RoomId)] = d
+			if d:GetAttribute(MapTags.Attributes.Outdoor) ~= true then
+				table.insert(spots, d.Position - Vector3.new(0, d.Size.Y / 2, 0))
+			end
+		elseif d:IsA("BasePart") and d:HasTag(MapTags.KeySpot) then
+			table.insert(keySpots, d)
+		end
+	end
+	for _, spot in keySpots do
+		local zone = zones[spot:GetAttribute(MapTags.Attributes.RoomId)]
+		if zone then
+			local toCenter = Vector3.new(zone.Position.X - spot.Position.X, 0, zone.Position.Z - spot.Position.Z)
+			local offset = if toCenter.Magnitude > 1e-3 then toCenter.Unit * KEY_WANDER_OFFSET else Vector3.zero
+			local floorY = zone.Position.Y - zone.Size.Y / 2
+			table.insert(spots, Vector3.new(spot.Position.X + offset.X, floorY, spot.Position.Z + offset.Z))
 		end
 	end
 	return spots

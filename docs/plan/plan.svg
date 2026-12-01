@@ -1289,7 +1289,6 @@
 <rect x="1425" y="829" width="90" height="72" fill="#5b6170"/>
 <rect x="1425" y="769" width="90" height="60" fill="#5b6170"/>
 <rect x="1515" y="769" width="36" height="84" fill="#5b6170"/>
-<rect x="1551" y="769" width="42" height="24" fill="#5b6170"/>
 <rect x="1635" y="469" width="168" height="150" fill="#e9dcc0"/>
 <rect x="1803" y="529" width="42" height="90" fill="#5b6170"/>
 <rect x="1803" y="469" width="42" height="60" fill="#5b6170"/>
@@ -1331,7 +1330,8 @@
 <rect x="1554" y="851.5" width="15" height="1.5" fill="#1d1f24"/>
 <rect x="1569" y="851.5" width="6" height="1.5" fill="#1d1f24"/>
 <rect x="1590" y="851.5" width="3" height="1.5" fill="#1d1f24"/>
-<rect x="1551" y="793" width="42" height="1.5" fill="#1d1f24"/>
+<rect x="1551" y="794.2" width="42" height="0.3" fill="#1d1f24"/>
+<rect x="1551" y="793" width="42" height="1.2" fill="#1d1f24"/>
 <rect x="1551" y="794.5" width="1.5" height="57" fill="#1d1f24"/>
 <rect x="1591.5" y="794.5" width="0.3" height="57" fill="#1d1f24"/>
 <rect x="1591.8" y="794.5" width="1.2" height="57" fill="#1d1f24"/>
@@ -1366,15 +1366,9 @@
 <rect x="1515" y="769" width="36" height="1.2" fill="#1d1f24"/>
 <rect x="1515" y="806.5" width="1.5" height="45" fill="#1d1f24"/>
 <rect x="1515" y="770.5" width="1.5" height="21" fill="#1d1f24"/>
-<rect x="1549.5" y="788.5" width="1.5" height="63" fill="#1d1f24"/>
-<rect x="1549.5" y="770.5" width="1.5" height="3" fill="#1d1f24"/>
-<rect x="1551" y="791.5" width="42" height="1.5" fill="#1d1f24"/>
-<rect x="1551" y="770.2" width="42" height="0.3" fill="#1d1f24"/>
-<rect x="1551" y="769" width="42" height="1.2" fill="#1d1f24"/>
-<rect x="1551" y="788.5" width="1.5" height="3" fill="#1d1f24"/>
-<rect x="1551" y="770.5" width="1.5" height="3" fill="#1d1f24"/>
-<rect x="1591.5" y="770.5" width="0.3" height="21" fill="#1d1f24"/>
-<rect x="1591.8" y="770.5" width="1.2" height="21" fill="#1d1f24"/>
+<rect x="1549.5" y="793" width="1.5" height="58.5" fill="#1d1f24"/>
+<rect x="1549.5" y="770.5" width="0.3" height="22.5" fill="#1d1f24"/>
+<rect x="1549.8" y="770.5" width="1.2" height="22.5" fill="#1d1f24"/>
 <rect x="1635" y="617.5" width="66" height="0.3" fill="#1d1f24"/>
 <rect x="1635" y="617.8" width="66" height="1.2" fill="#1d1f24"/>
 <rect x="1701" y="617.5" width="36" height="0.3" fill="#1d1f24"/>
@@ -1420,7 +1414,6 @@
 <rect x="1529.4" y="854.65" width="7.2" height="7.2" fill="#d23b2f" stroke="white" stroke-width="1"/>
 <rect x="1466.4" y="830.65" width="7.2" height="7.2" fill="#d23b2f" stroke="white" stroke-width="1"/>
 <rect x="1506.15" y="795.4" width="7.2" height="7.2" fill="#d23b2f" stroke="white" stroke-width="1"/>
-<rect x="1542.15" y="777.4" width="7.2" height="7.2" fill="#d23b2f" stroke="white" stroke-width="1"/>
 <text x="1572" y="816.1" font-size="12" fill="#f2f2f2" stroke="#000000" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">Escalier</text>
 <text x="1572" y="829.9" font-size="12" fill="#f2f2f2" stroke="#000000" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">(0↔1)</text>
 <text x="1554" y="877" font-size="12" fill="#f2f2f2" stroke="#000000" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">Palier</text>
@@ -1430,7 +1423,6 @@
 <text x="1533" y="797.2" font-size="12" fill="#f2f2f2" stroke="#000000" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">Réserve</text>
 <text x="1533" y="811" font-size="12" fill="#f2f2f2" stroke="#000000" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">à</text>
 <text x="1533" y="824.8" font-size="12" fill="#f2f2f2" stroke="#000000" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">grain</text>
-<text x="1572" y="781" font-size="12" fill="#f2f2f2" stroke="#000000" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">Débarras</text>
 <text x="1719" y="544" font-size="12" fill="#1d1f24" stroke="#ffffff" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">Grange</text>
 <text x="1824" y="574" font-size="12" fill="#f2f2f2" stroke="#000000" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">Mezzanine</text>
 <text x="1824" y="471.4" font-size="12" fill="#f2f2f2" stroke="#000000" stroke-width="2.5" stroke-opacity="0.55" paint-order="stroke" text-anchor="middle" dominant-baseline="middle" font-weight="bold">Escalier</text>

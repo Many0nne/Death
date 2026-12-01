@@ -129,14 +129,14 @@ FarmLayout.rooms = {
 	indoor("Hall", "Couloir", 140, 166, 56, 72, { wing = "House" }),
 	indoor("Pantry", "Cellier", 140, 152, 72, 100, { wing = "House" }),
 	indoor("Parlour", "Séjour", 110, 140, 80, 100, { wing = "House" }),
-	indoor("Scullery", "Arrière-cuisine", 152, 166, 92, 100, { wing = "House" }),
+	-- Arrière-cuisine : appentis de plain-pied sous son propre toit (rien au-dessus, pas de pièce en cul-de-sac à l'étage)
+	indoor("Scullery", "Arrière-cuisine", 152, 166, 92, 100, { wing = "House", roof = true }),
 	indoor("Stairs", "Escalier", 152, 166, 72, 92, { wing = "House", levels = 2, roof = true, stairs = "South" }),
 	-- Corps de ferme, étage
 	indoor("Landing", "Palier", 140, 166, 56, 72, { wing = "House", level = 1, roof = true }),
 	indoor("BedroomSouth", "Chambre sud", 110, 140, 56, 80, { wing = "House", level = 1, roof = true }),
 	indoor("BedroomNorth", "Chambre nord", 110, 140, 80, 100, { wing = "House", level = 1, roof = true }),
 	indoor("Storeroom", "Réserve à grain", 140, 152, 72, 100, { wing = "House", level = 1, roof = true }),
-	indoor("Junk", "Débarras", 152, 166, 92, 100, { wing = "House", level = 1, roof = true }),
 
 	-- Grange (x 180..250, z 150..200) : nef sur deux niveaux, remise sous la mezzanine, escalier dans l'angle
 	indoor("Nave", "Grange", 180, 236, 150, 200, { lit = true, levels = 2, roof = true }),
@@ -176,7 +176,6 @@ FarmLayout.doors = {
 	{ id = "LandingStoreroom", rooms = { "Landing", "Storeroom" }, level = 1, along = "X", x = 146, z = 72 },
 	{ id = "Bedrooms", rooms = { "BedroomSouth", "BedroomNorth" }, level = 1, along = "X", x = 125, z = 80 },
 	{ id = "BedroomStoreroom", rooms = { "BedroomNorth", "Storeroom" }, level = 1, along = "Z", x = 140, z = 90 },
-	{ id = "StoreroomJunk", rooms = { "Storeroom", "Junk" }, level = 1, along = "Z", x = 152, z = 96 },
 	-- Grange : deux grandes portes (cour, meules), porte arrière (enclos), porte nord (chemin du champ)
 	{
 		id = "BarnSouthDoor",

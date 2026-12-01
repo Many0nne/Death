@@ -59,6 +59,9 @@ HouseGeometry.CORN = { height = 8, row = 1.2, spacing = 3.5, segment = 9, gap = 
 HouseGeometry.BARRIER_HEIGHT = 60
 -- Forêt hors de la carte : espacement des arbres et décalage d'un rang sur l'autre
 HouseGeometry.FOREST_SPACING = 12
+-- Teintes grises que la description peut imposer (tint d'un meuble ou d'un décor, ground d'une zone) : Server.HouseBuilder
+-- a une couleur pour chacune
+HouseGeometry.TINTS = { "Dirt", "Field", "Path", "Planks", "Stone", "Wood" }
 
 -- Hauteur qu'un personnage atteint en sautant depuis un meuble (saut Roblox ≈ 7,2 studs, plus une marge) : dehors, un
 -- meuble ne doit pas servir de marchepied par-dessus la clôture ou sur un toit.
@@ -1880,6 +1883,21 @@ local function checkKinds(layout, errors: { string })
 		elseif FEATURE_KINDS[f.kind] == "rect" and not validRect(f) then
 			table.insert(errors, tostring(f.id) .. " : rectangle x0..x1, z0..z1 absent ou vide")
 		end
+	end
+	-- Cette méthode permet de signaler une teinte inconnue lorsque l'on valide un meuble, un décor ou une zone.
+	local function checkTint(id: string, tint: string?)
+		if tint and not table.find(HouseGeometry.TINTS, tint) then
+			table.insert(errors, id .. " : teinte inconnue " .. tostring(tint))
+		end
+	end
+	for _, room in layout.rooms do
+		checkTint(room.id, room.ground)
+	end
+	for _, prop in layout.props do
+		checkTint(prop.id, prop.tint)
+	end
+	for _, d in layout.decor or {} do
+		checkTint(tostring(d.id), d.tint)
 	end
 	if layout.car.shape and layout.car.shape ~= "Van" then
 		table.insert(errors, layout.car.id .. " : forme de véhicule inconnue " .. tostring(layout.car.shape))

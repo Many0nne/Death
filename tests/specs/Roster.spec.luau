@@ -144,6 +144,7 @@ return function(T, Loader)
 		})
 		env.traps = TrapService.new({
 			house = house,
+			layout = HouseLayout,
 			match = env.match,
 			lights = {
 				canPrepareAt = function()

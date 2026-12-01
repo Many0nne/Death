@@ -44,6 +44,9 @@ local COLORS = {
 	Water = Color3.fromRGB(46, 54, 66),
 }
 
+-- Teintes lues par les tests (chaque teinte de HouseGeometry.TINTS en a une)
+HouseBuilder.COLORS = COLORS
+
 -- Dossiers des blocs sans pièce : décor hors de la carte (rue, terrains voisins) et limite invisible du terrain
 HouseBuilder.SCENERY_FOLDER = "Scenery"
 HouseBuilder.BOUNDS_FOLDER = "Bounds"
@@ -142,7 +145,7 @@ local function makePart(p): BasePart
 	part.Material = Enum.Material.SmoothPlastic
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	part.Color = COLORS[p.tint or p.kind] or COLORS.Prop
+	part.Color = COLORS[p.tint] or COLORS[p.kind] or COLORS.Prop
 	if p.surface then
 		applySurface(part, p.surface)
 	end

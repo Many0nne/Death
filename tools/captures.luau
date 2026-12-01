@@ -122,7 +122,9 @@ local EYE = 1 -- point visé un peu au-dessus du sol
 
 -- Cette méthode permet de calculer la vue d'une pièce intérieure lorsque l'on construit la liste des vues.
 local function roomView(room): View
-	local floorY = (room.level + (room.levels or 1) - 1) * FarmLayout.LEVEL_HEIGHT
+	-- Cage d'escalier : vue de son palier haut ; pièce haute (nef de la grange) : vue de son sol
+	local top = if room.stairs then room.level + (room.levels or 1) - 1 else room.level
+	local floorY = top * FarmLayout.LEVEL_HEIGHT
 	local cx, cz = (room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2
 	local w, d = room.x1 - room.x0, room.z1 - room.z0
 	local dist = math.max(d, w * 0.55) + 6

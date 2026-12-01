@@ -34,7 +34,8 @@ local MapTags = {
 	-- Point de bascule (#146, docs/design.md « Pièges : couper la route ») : Part invisible posée au sol sur un passage ;
 	-- attributs TippingKind (voir TippingKinds) et, pour une porte, DoorId. Posés par la carte, pas encore codés.
 	TippingPoint = "TippingPoint",
-	-- Eau (étang) : bloc visible sans collision ; une barrière invisible (Bounds) empêche d'y entrer
+	-- Eau (étang) : bloc visible sans collision ; une barrière invisible (bloc « <id>Barrier », dans le même dossier)
+	-- empêche d'y entrer
 	Water = "Water",
 	-- Maïs haut : bloc visible qui cache la vue, sans collision ni rayon (on le traverse)
 	Corn = "Corn",

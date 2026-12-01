@@ -148,14 +148,14 @@ Codée (#147) : `src/shared/FarmLayout.luau`, construite par `Server.HouseBuilde
 Elle remplace la maison de la v1, gardée comme banc d'essai des tests (`tests/fixtures/HouseLayout.luau`). Plan sans
 Studio : `docs/plan/plan.svg` et `docs/plan/ferme-3d.html` (`lune run tools/house-map`) ; mesures :
 `lune run tools/house-report` ; captures : `docs/captures/`.
-- **Taille** : 340 × 340 studs dans la clôture, forêt dense au-delà (décor). Mesuré : 16 740 studs² dans les bâtiments
+- **Taille** : 340 × 340 studs dans la clôture, forêt dense au-delà (décor). Mesuré : 16 628 studs² dans les bâtiments
   (deux niveaux comptés), 104 824 dehors, dont 4 340 d'eau et 9 504 de maïs : **86 % de la surface praticable est
   dehors**. La cible « la moitié dehors » demanderait des bâtiments environ six fois plus grands à cette taille, ou une
   carte d'environ 170 studs de côté : la taille a été préférée (chasse ouverte), à arbitrer après le premier test.
 - **Bâtiments** (chacun a au moins deux issues, et on en fait le tour dehors) :
-  - **corps de ferme** (56 × 44, deux niveaux, 9 pièces et un escalier) : salle commune (lustre, carrelage mouillé,
-    étagère), couloir, cellier, séjour, arrière-cuisine (disjoncteur) ; à l'étage palier, deux chambres, réserve à
-    grain, débarras. Six portes vers le dehors (porche, verger, cour ×2, potager ×2) ;
+  - **corps de ferme** (56 × 44, deux niveaux : 7 pièces, couloir, palier, escalier) : salle commune (lustre,
+    carrelage mouillé, étagère), couloir, cellier, séjour, arrière-cuisine de plain-pied (disjoncteur) ; à l'étage
+    palier, deux chambres, réserve à grain. Six portes vers le dehors (porche, verger, cour ×2, potager ×2) ;
   - **grange** (70 × 50) : nef sur deux niveaux, deux grandes portes (cour, meules), porte arrière (enclos), porte
     nord ; remise sous une **mezzanine** ouverte sur la nef (on saute 12 studs) ; escalier dans l'angle ;
   - **hangar** (48 × 44) ouvert côté cour sur 40 studs, tracteur, établi, portes au sud, à l'est et au nord ;
@@ -167,14 +167,17 @@ Studio : `docs/plan/plan.svg` et `docs/plan/ferme-3d.html` (`lune run tools/hous
   bassins traversé par un **ponton**, verger, potager et pré avec murets (2,5 studs, on les saute), meules, bûcher, puits,
   enclos à clôture de bois (deux passages), lisière nord et bois de l'est. Brume au sol (particules) sur l'étang, le
   champ, le verger et le pré.
+- **Contraintes** (vérifiées par `tests/specs/FarmLayout.spec.luau`) : aucun cul-de-sac (chaque pièce et zone a deux
+  voisines au moins, aucun passage obligé dehors), le tour de chaque bâtiment se fait dehors, chaque sortie à plus de
+  150 studs des apparitions des mortels.
 - **Lumières** : porche, lampadaire de la cour, lampe suspendue de la grange, lanterne du ponton, plus le lustre de la
   salle commune (gardé comme piège) ; le reste dans le noir.
 - **Emplacements tagués** (`Shared.MapTags`) : 5 apparitions de mortels à la lisière nord, à **324 à 347 studs** de la
   sortie (portail au sud-est) ; 3 apparitions de la Mort (hangar, enclos, pré), la plus proche à 192 studs d'un mortel ;
-  **21 emplacements d'objectif** (11 dans les bâtiments, 10 dehors, aucun dans la cour ni à l'entrée) ; **45 points de
-  bascule** tagués `TippingPoint` (31 portes, 10 chutes en travers, 4 outils), pas encore codés (#146).
+  **21 emplacements d'objectif** (11 dans les bâtiments, 10 dehors, aucun dans la cour ni à l'entrée) ; **44 points de
+  bascule** tagués `TippingPoint` (30 portes, 10 chutes en travers, 4 outils), pas encore codés (#146).
 - **Pièges v1** réduits au corps de ferme : lustre, deux étagères, deux carrelages mouillés.
-- **Budget** : 1 835 Parts (dont 756 pour la forêt hors carte), contre environ 3 150 pour la maison v1.
+- **Budget** : 1 824 Parts (dont 756 pour la forêt hors carte), contre environ 3 150 pour la maison v1.
 
 ## Prototype v2 (objectif : savoir si la chasse est amusante)
 - Ferme en **blocs gris** (bâtiments, champ, étang), sans habillage.

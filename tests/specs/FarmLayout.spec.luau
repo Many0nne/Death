@@ -25,7 +25,6 @@ return function(T, Loader)
 			"BedroomSouth",
 			"BedroomNorth",
 			"Storeroom",
-			"Junk",
 		},
 		Barn = { "Nave", "Bays", "Mezzanine", "BarnStairs" },
 		Hangar = { "Hangar" },
@@ -198,6 +197,20 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("ne laisse aucune pièce ni zone en cul-de-sac (deux voisines au moins)", function()
+			local graph = HouseGeometry.neighbors(FarmLayout)
+			for _, room in FarmLayout.rooms do
+				local distinct, count = {}, 0
+				for _, other in graph[room.id] do
+					if not distinct[other] then
+						distinct[other] = true
+						count += 1
+					end
+				end
+				T.expect(count >= 2, room.id .. " : cul-de-sac")
+			end
+		end)
+
 		T.it("n'a aucun passage obligé : chaque passage dehors est sur une boucle", function()
 			for i, l in links do
 				T.expect(connectedWithout(i, l.a, l.b), string.format("passage obligé %s ↔ %s", l.a, l.b))
@@ -353,6 +366,22 @@ return function(T, Loader)
 				T.expect(barrier.CanCollide and barrier.Transparency == 1 and not barrier.CanQuery, "barrière")
 			end
 		)
+
+		T.it("rejette une teinte inconnue, colore chaque teinte connue", function()
+			local broken = table.clone(FarmLayout)
+			broken.decor = table.clone(FarmLayout.decor)
+			broken.decor[1] = table.clone(FarmLayout.decor[1])
+			broken.decor[1].tint = "Planck"
+			local found = false
+			for _, e in (HouseGeometry.validate(broken)) do
+				found = found or string.find(e, "teinte inconnue Planck", 1, true) ~= nil
+			end
+			T.expect(found, "teinte inconnue signalée")
+			T.expectEqual(farm.Pond.Pontoon.Color, HouseBuilder.COLORS.Planks)
+			for _, tint in HouseGeometry.TINTS do
+				T.expect(HouseBuilder.COLORS[tint] ~= nil, tint .. " sans couleur")
+			end
+		end)
 
 		T.it("reste en blocs gris (aucun habillage)", function()
 			T.expectEqual(farm.Common.CommonFloor.Material.Name, "SmoothPlastic")
