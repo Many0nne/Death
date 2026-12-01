@@ -1094,11 +1094,11 @@ function TrapService:_forget(player)
 end
 
 -- Bots qui jouent (#66, Studio) ----------------------------------------------------------------------------------
+-- botTraps ne tient pas compte de l'exposition de la Mort (elle change en marchant : le bot hésiterait à chaque
+-- lampe) ; elle est vérifiée au moment d'agir (botCanWork) et de souffler (botBlowable), comme pour l'invite.
 
--- Cette méthode permet de décrire les points fragiles à un bot Mort lorsqu'il choisit quoi préparer (Server.BotDriver) :
--- état, point au sol, durée de l'étape suivante, et s'il vaut la peine d'y aller (piège dans l'ombre, sous la limite).
--- L'exposition de la Mort n'y entre pas (elle change en marchant : le bot hésiterait à chaque lampe) ; elle est
--- vérifiée au moment d'agir (botCanWork). Triés par identifiant.
+-- Cette méthode permet de décrire les points fragiles à un bot Mort lorsqu'il choisit quoi préparer : état, point au
+-- sol, étape suivante, et s'il vaut la peine d'y aller (piège dans l'ombre, sous la limite) ; triés par identifiant.
 function TrapService:botTraps(): { any }
 	local list = {}
 	local lights = self.deps.lights
@@ -1120,22 +1120,28 @@ function TrapService:botTraps(): { any }
 	return list
 end
 
--- Cette méthode permet de savoir si un bot Mort peut faire l'étape de préparation lorsque son maintien est fini : mêmes
--- règles que l'invite (Mort et piège dans l'ombre, limite) ; renvoie aussi la raison d'un refus.
-function TrapService:botCanWork(bot, id: string): (boolean, string?)
-	return self:_canWork(bot, id)
+-- Cette méthode permet de savoir si un bot Mort peut faire l'étape de préparation lorsque son maintien est fini (règles
+-- de l'invite) ; renvoie aussi la raison d'un refus et si la Mort elle-même est éclairée (le piège n'y est pour rien).
+function TrapService:botCanWork(bot, id: string): (boolean, string?, boolean)
+	local ok, err = self:_canWork(bot, id)
+	return ok, err, self.deps.isExposed(bot)
 end
 
--- Cette méthode permet de lister les pièges qu'il vaut la peine de souffler lorsqu'un bot Mort réfléchit : armés, un
--- mortel vivant dans leur zone, et une charge de souffle disponible.
-function TrapService:botBlowable(): { string }
+-- Cette méthode permet de lister les pièges qu'un bot Mort peut utilement souffler lorsqu'il réfléchit : Mort dans
+-- l'ombre (comme l'invite), charge disponible, piège armé avec un mortel vivant dans sa zone.
+function TrapService:botBlowable(bot): { string }
 	local list = {}
-	if self:breath() <= 0 then
+	if self.deps.isExposed(bot) or self:breath() <= 0 then
 		return list
 	end
+	local match = self.deps.match
 	for _, id in self.rules:armed() do
-		if #self:_victims(self.entries[id]) > 0 then
-			table.insert(list, id)
+		for _, victim in self:_victims(self.entries[id]) do
+			-- Un agonisant (ou un mort) dans la zone : l'accident serait refusé, charge et piège perdus
+			if not (match and match.getMortalState) or match:getMortalState(victim) == Match.MortalState.Alive then
+				table.insert(list, id)
+				break
+			end
 		end
 	end
 	table.sort(list)

@@ -831,8 +831,9 @@ return function(T, Loader)
 			env.lit = false
 			env.exposed = true
 			T.expect(service:botTraps()[1].preparable, "l'exposition de la Mort ne change pas le choix")
-			local ok, err = service:botCanWork(death, "WetFloorKitchen")
+			local ok, err, exposed = service:botCanWork(death, "WetFloorKitchen")
 			T.expect(not ok and type(err) == "string", "Mort exposée : pas d'étape de préparation")
+			T.expect(exposed, "refus dû à la Mort éclairée, pas au piège")
 		end)
 		T.it("ne propose de souffler qu'un piège armé, un mortel dans sa zone, une charge disponible", function()
 			local service, env = setup()
@@ -840,13 +841,24 @@ return function(T, Loader)
 			repeat
 				local ok, _, state = service:prepare(id)
 			until not ok or state == Traps.State.Armed
-			T.expectEqual(#service:botBlowable(), 0)
-			env.join("Bot Mortel 1", "Mortal", env.near(id))
-			T.expectEqual(service:botBlowable()[1], id)
+			local death = env.join("Bot Mort 1", "Death")
+			T.expectEqual(#service:botBlowable(death), 0)
+			local mortal = env.join("Bot Mortel 1", "Mortal", env.near(id))
+			T.expectEqual(service:botBlowable(death)[1], id)
+			-- Mort éclairée : pas de souffle, comme l'invite
+			env.exposed = true
+			T.expectEqual(#service:botBlowable(death), 0)
+			env.exposed = false
+			-- Mortel en agonie dans la zone : l'accident serait refusé
+			env.match.getMortalState = function(_, player)
+				return if player == mortal then Match.MortalState.Agony else Match.MortalState.Alive
+			end
+			T.expectEqual(#service:botBlowable(death), 0)
+			env.match.getMortalState = nil
 			while service:breath() > 0 do
 				service:removeBreathCharge()
 			end
-			T.expectEqual(#service:botBlowable(), 0)
+			T.expectEqual(#service:botBlowable(death), 0)
 		end)
 		T.it("joue puis coupe le bruit de préparation d'un bot", function()
 			local service, env = setup()

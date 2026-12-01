@@ -447,6 +447,13 @@ function AgonyService:_canReach(player, entry, distance: number): boolean
 	return true
 end
 
+-- Cette méthode permet de savoir si un bot Mort peut faucher un agonisant lorsque son maintien est fini (#66) : même
+-- portée et même vue que l'invite d'un joueur.
+function AgonyService:botCanReap(bot, id: number): boolean
+	local entry = self.entries[id]
+	return entry ~= nil and self:_canReach(bot, entry, REAP_DISTANCE)
+end
+
 -- Cette méthode permet à la Mort de finir son fauchage lorsqu'elle a tenu l'invite : âme récoltée, ou lutte si un
 -- massage est en cours.
 function AgonyService:_onReap(player, id: number, elapsed: number?)

@@ -70,8 +70,9 @@ function DebugPanelClient.start()
 	if not RunService:IsStudio() then
 		return
 	end
-	local event = ReplicatedStorage:WaitForChild(DebugPanel.EVENT, 10)
-	if not event or not event:IsA("RemoteEvent") then
+	-- Sans délai : le serveur crée l'événement après la maison et tous les services (lancé dans sa propre tâche)
+	local event = ReplicatedStorage:WaitForChild(DebugPanel.EVENT)
+	if not event:IsA("RemoteEvent") then
 		return
 	end
 	local player = Players.LocalPlayer
@@ -206,13 +207,19 @@ function DebugPanelClient.start()
 	title.Activated:Connect(function()
 		setExpanded(not expanded)
 	end)
-	minus.Activated:Connect(function()
-		mortalBots = math.max(mortalBots - 1, 0)
+	-- Cette méthode permet de changer le nombre de bots mortels lorsque le joueur clique - ou + : valeur gardée égale à
+	-- celle affichée (plage du rôle imposé, Shared.DebugPanel.botRange).
+	local function stepBots(delta: number)
+		local forced = player:GetAttribute(A.DebugRole)
+		local role = if forced == Role.Death then Role.Death else Role.Mortal
+		mortalBots = DebugPanel.clampBots(role, mortalBots + delta, #Players:GetPlayers() - 1)
 		refresh()
+	end
+	minus.Activated:Connect(function()
+		stepBots(-1)
 	end)
 	plus.Activated:Connect(function()
-		mortalBots = math.min(mortalBots + 1, 4)
-		refresh()
+		stepBots(1)
 	end)
 	playMortal.Activated:Connect(function()
 		play(Role.Mortal)

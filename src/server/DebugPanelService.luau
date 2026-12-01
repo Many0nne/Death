@@ -16,9 +16,8 @@ local Action = DebugPanel.Action
 
 local DebugPanelService = {}
 
--- Cette méthode permet de lancer une manche de test dans le rôle choisi lorsque le joueur clique « Jouer » : manche en
--- cours arrêtée, bots recréés (une Mort bot si le joueur est mortel, puis les mortels), rôle imposé, manche lancée.
--- Renvoie (true, message) ou (false, raison).
+-- Cette méthode permet de lancer une manche de test dans le rôle choisi lorsque le joueur clique « Jouer » : manche
+-- arrêtée, bots recréés, rôle imposé, manche lancée ; renvoie (true, message) ou (false, raison).
 function DebugPanelService.play(matchService, player, role: string, mortalBots: number): (boolean, string)
 	local others = #Players:GetPlayers() - 1
 	local count = DebugPanel.clampBots(role, mortalBots, others)

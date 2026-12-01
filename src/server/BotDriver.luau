@@ -197,9 +197,8 @@ function BotDriver.start(services)
 		return if #points > 0 then points else nil
 	end
 
-	-- Cette méthode permet de calculer en tâche de fond le chemin d'un bot vers son objectif lorsqu'il doit marcher : vers
-	-- la cible, ou à défaut vers un point d'approche au sol autour d'elle (clé sur un meuble, pied d'un piège : hors du
-	-- maillage de navigation), retenu pour les recalculs ; sans aucun chemin, ligne droite vers la cible.
+	-- Cette méthode permet de calculer en tâche de fond le chemin d'un bot lorsqu'il doit marcher : vers la cible, sinon
+	-- vers un point d'approche au sol autour d'elle (retenu pour les recalculs), sinon en ligne droite.
 	local function requestPath(bot, st, goal, from: Vector3)
 		if st.computing then
 			return
@@ -262,19 +261,24 @@ function BotDriver.start(services)
 		elseif goal.kind == Goal.Car then
 			ok, err = services.escape.startCar(bot)
 		elseif goal.kind == Goal.Prepare then
-			ok, err = services.traps:botCanWork(bot, goal.id)
+			local exposed
+			ok, err, exposed = services.traps:botCanWork(bot, goal.id)
 			if ok then
 				ok, err = services.traps:prepare(goal.id)
-			else
-				-- Mort éclairée à cet endroit : un autre piège plutôt que tenir celui-ci en boucle
+			elseif not exposed then
+				-- Le piège lui-même pose problème (éclairé, limite) : un autre plutôt que tenir celui-ci en boucle
 				st.refused[goal.id] = os.clock() + REFUSED_TRAP_DELAY
 			end
 		elseif goal.kind == Goal.Blow then
 			ok, err = services.traps:blow(goal.id)
 		elseif goal.kind == Goal.Reap then
-			local outcome
-			outcome, err = services.agony:reap(goal.id, bot)
-			ok = outcome ~= nil
+			if services.agony:botCanReap(bot, goal.id) then
+				local outcome
+				outcome, err = services.agony:reap(goal.id, bot)
+				ok = outcome ~= nil
+			else
+				ok, err = false, "hors de portée ou de vue"
+			end
 		elseif goal.kind == Goal.Wander then
 			st.wander = BotBrain.pickWander(spots, st.wander, pick)
 			return
@@ -345,7 +349,7 @@ function BotDriver.start(services)
 			end
 			goal = BotBrain.deathGoal({
 				position = position,
-				blowable = services.traps:botBlowable(),
+				blowable = services.traps:botBlowable(bot),
 				agonizing = agonizing(),
 				mortals = aliveMortals(),
 				traps = traps,
@@ -353,7 +357,9 @@ function BotDriver.start(services)
 			})
 		end
 		local action = BotBrain.advance(st.memory, goal, position, now)
-		setNoise(st, if action == "hold" and goal and goal.kind == Goal.Prepare then goal.id else nil)
+		-- Bruit continu d'une étape à la suivante du même piège (comme une Mort qui garde l'invite)
+		local working = (action == "hold" or action == "act") and goal and goal.kind == Goal.Prepare
+		setNoise(st, if working and goal then goal.id else nil)
 		st.action = action
 		if action == "move" and goal and goal.position then
 			local path = st.path
@@ -392,6 +398,9 @@ function BotDriver.start(services)
 			point = path.points[path.index]
 		end
 		if not point or not root.Anchored then
+			if root.Anchored then
+				root.AssemblyLinearVelocity = Vector3.zero -- au bout du chemin : traîne et cape au repos
+			end
 			return
 		end
 		local speed = humanoid.WalkSpeed

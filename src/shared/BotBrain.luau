@@ -79,9 +79,8 @@ function BotBrain.nearest<T>(list: { T }, from: Vector3): T?
 	return best
 end
 
--- Cette méthode permet de choisir l'objectif d'un bot mortel lorsqu'il réfléchit ; nil s'il ne joue plus (agonie,
--- mort, sauvé). `view` : { state, position, keys = { { id, position } }, car = { position, available }?,
--- exit = { position, open }?, wander = Vector3? }.
+-- Cette méthode permet de choisir l'objectif d'un bot mortel lorsqu'il réfléchit (nil s'il ne joue plus) ; `view` :
+-- { state, position, keys = { { id, position } }, car = { position, available }?, exit = { position, open }?, wander }.
 function BotBrain.mortalGoal(view): Goal?
 	if view.state ~= Match.MortalState.Alive then
 		return nil
@@ -136,9 +135,8 @@ function BotBrain.closestToMortals(traps: { any }, mortals: { Vector3 }, from: V
 	return best
 end
 
--- Cette méthode permet de choisir l'objectif d'un bot Mort lorsqu'il réfléchit. `view` : { position,
--- blowable = { id }, agonizing = { { id, position } }, traps = { { id, state, position, preparable, nextStep } },
--- mortals = { Vector3 } (mortels vivants), wander = Vector3? }.
+-- Cette méthode permet de choisir l'objectif d'un bot Mort lorsqu'il réfléchit ; `view` : { position, blowable, agonizing,
+-- traps (TrapService:botTraps), mortals (positions des mortels vivants), wander }.
 function BotBrain.deathGoal(view): Goal?
 	local blowable = view.blowable or {}
 	if #blowable > 0 then
@@ -197,10 +195,12 @@ function BotBrain.pickWander(spots: { Vector3 }, current: Vector3?, pick: (numbe
 	return pool[pick(#pool)]
 end
 
--- Cette méthode permet de proposer où se tenir pour atteindre une cible hors du sol praticable (clé sur un meuble, pied
--- d'une étagère, voiture) lorsque le chemin vers la cible elle-même échoue : la cible, puis 8 points autour d'elle à
--- chaque rayon de APPROACH_RADII (studs), les plus proches d'abord ; tous sous la plus petite portée d'action.
+-- Rayons d'approche (studs) d'une cible hors du sol praticable (clé sur un meuble, pied d'une étagère) : sous la plus
+-- petite portée d'action
 BotBrain.APPROACH_RADII = table.freeze({ 2.5, 3.5 })
+
+-- Cette méthode permet de proposer où se tenir lorsque le chemin vers la cible elle-même échoue : la cible, puis 8 points
+-- autour d'elle à chaque rayon (APPROACH_RADII par défaut), les plus proches d'abord.
 function BotBrain.approachPoints(target: Vector3, radii: { number }?): { Vector3 }
 	local points = { target }
 	for _, radius in radii or BotBrain.APPROACH_RADII do
@@ -222,9 +222,8 @@ function BotBrain.newMemory(): Memory
 	return { key = nil, since = nil, lightAt = -math.huge }
 end
 
--- Cette méthode permet d'avancer la machine à états d'un bot lorsqu'il réfléchit : "idle" sans objectif, "move" hors
--- de portée, "hold" pendant le maintien, "act" quand l'action est due (le maintien repart pour la suivante). Changer
--- d'objectif ou sortir de portée remet le maintien à zéro, comme un joueur qui lâche l'invite.
+-- Cette méthode permet d'avancer la machine à états d'un bot lorsqu'il réfléchit : "idle", "move", "hold" puis "act" ;
+-- changer d'objectif ou sortir de portée remet le maintien à zéro, comme un joueur qui lâche l'invite.
 function BotBrain.advance(memory: Memory, goal: Goal?, from: Vector3, now: number): string
 	local key = BotBrain.goalKey(goal)
 	if key ~= memory.key then
