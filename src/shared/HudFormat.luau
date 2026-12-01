@@ -39,6 +39,25 @@ function HudFormat.displayName(displayName: string?, name: string): string
 	return displayName
 end
 
+-- Cette méthode permet de distinguer des homonymes lorsque le HUD ou le bilan liste plusieurs participants : chaque
+-- entrée { label, account } (nom affiché, nom de compte) reçoit « label (@account) » si un autre porte le même label
+-- (casse ignorée) ; sans homonyme, ou sans nom de compte distinct (faux joueur), le label reste tel quel.
+function HudFormat.disambiguate(entries: { { label: string, account: string } }): { string }
+	local counts: { [string]: number } = {}
+	for _, entry in entries do
+		local key = string.lower(entry.label)
+		counts[key] = (counts[key] or 0) + 1
+	end
+	local result = {}
+	for i, entry in entries do
+		local shared = (counts[string.lower(entry.label)] or 0) > 1
+		result[i] = if shared and entry.account ~= entry.label
+			then string.format("%s (@%s)", entry.label, entry.account)
+			else entry.label
+	end
+	return result
+end
+
 -- Cette méthode permet d'écrire une durée en minutes et secondes (« 4:05 ») lorsque le HUD affiche un temps restant ;
 -- arrondie à la seconde au-dessus, jamais négative.
 function HudFormat.clock(seconds: number): string

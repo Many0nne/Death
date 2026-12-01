@@ -268,11 +268,27 @@ function MatchService:startMatch(options: { test: boolean? }?): (boolean, string
 	self.match = match
 	self.participants = byId
 	self.names = {}
-	for id, player in byId do
+	-- Noms du bilan : deux homonymes (même DisplayName) se distinguent par leur @Name (#103), dans l'ordre des UserId
+	local sortedIds = {}
+	for id in byId do
+		table.insert(sortedIds, id)
+	end
+	table.sort(sortedIds)
+	local entries = {}
+	for i, id in sortedIds do
+		local player = byId[id]
 		-- Un faux joueur (mannequin) n'a pas de DisplayName : repli sur son Name
 		-- (les faux joueurs des tests sont de simples tables, sans IsA : même repli)
 		local real = typeof(player) == "Instance" and player:IsA("Player")
-		self.names[id] = HudFormat.displayName(if real then (player :: Player).DisplayName else nil, player.Name)
+		entries[i] = {
+			label = HudFormat.displayName(if real then (player :: Player).DisplayName else nil, player.Name),
+			account = player.Name,
+		}
+	end
+	for i, label in HudFormat.disambiguate(entries) do
+		self.names[sortedIds[i]] = label
+	end
+	for id, player in byId do
 		local role = self.match:roleOf(id)
 		player:SetAttribute(A.Role, role)
 		player:SetAttribute(A.MortalState, self.match:stateOf(id))

@@ -191,7 +191,15 @@ end
 
 -- Mortel suivi par la liste du HUD : Player, ou mannequin d'un faux joueur de debug (#12, attributs sur le Model)
 -- (`state` / `soul` : derniers état et sort d'âme lus, gardés si le mortel quitte la partie)
-type RosterEntry = { source: Instance, name: string, bot: boolean, order: number, state: string?, soul: string? }
+type RosterEntry = {
+	source: Instance,
+	label: string,
+	name: string,
+	bot: boolean,
+	order: number,
+	state: string?,
+	soul: string?,
+}
 
 -- Faux joueurs de debug : Studio seulement, inutile de parcourir le workspace en jeu publié
 local IS_STUDIO = RunService:IsStudio()
@@ -250,7 +258,8 @@ function Hud.start()
 				local bot = not source:IsA("Player")
 				table.insert(roster, {
 					source = source,
-					name = HudFormat.displayName(if bot then nil else (source :: Player).DisplayName, source.Name),
+					label = HudFormat.displayName(if bot then nil else (source :: Player).DisplayName, source.Name),
+					name = "",
 					bot = bot,
 					-- Faux joueur : numéro du nom (« Bot Mortel 2 »), qui croît comme son UserId décroît
 					order = if bot then -(tonumber(source.Name:match("(%d+)$")) or 0) else (source :: Player).UserId,
@@ -264,6 +273,14 @@ function Hud.start()
 				end
 				return a.order < b.order
 			end)
+			-- Homonymes : @Name ajouté aux lignes qui partagent un DisplayName (#103)
+			local entries = {}
+			for i, entry in roster do
+				entries[i] = { label = entry.label, account = entry.source.Name }
+			end
+			for i, name in HudFormat.disambiguate(entries) do
+				roster[i].name = name
+			end
 		end
 	end
 

@@ -12,6 +12,45 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("HudFormat.disambiguate", function()
+		T.it("sans homonyme, les noms restent inchangés", function()
+			local out = HudFormat.disambiguate({
+				{ label = "Alex", account = "alex_42" },
+				{ label = "Léa", account = "lea_2007" },
+			})
+			T.expectEqual(out[1], "Alex")
+			T.expectEqual(out[2], "Léa")
+		end)
+		T.it("deux homonymes reçoivent leur @Name", function()
+			local out = HudFormat.disambiguate({
+				{ label = "Alex", account = "alex_42" },
+				{ label = "Léa", account = "lea_2007" },
+				{ label = "Alex", account = "alexandre" },
+			})
+			T.expectEqual(out[1], "Alex (@alex_42)")
+			T.expectEqual(out[2], "Léa")
+			T.expectEqual(out[3], "Alex (@alexandre)")
+		end)
+		T.it("trois homonymes, casse ignorée", function()
+			local out = HudFormat.disambiguate({
+				{ label = "Alex", account = "a" },
+				{ label = "ALEX", account = "b" },
+				{ label = "alex", account = "c" },
+			})
+			T.expectEqual(out[1], "Alex (@a)")
+			T.expectEqual(out[2], "ALEX (@b)")
+			T.expectEqual(out[3], "alex (@c)")
+		end)
+		T.it("homonyme avec un faux joueur : le faux joueur garde son nom", function()
+			local out = HudFormat.disambiguate({
+				{ label = "Bot Mortel 1", account = "Bot Mortel 1" },
+				{ label = "Bot Mortel 1", account = "vrai_joueur" },
+			})
+			T.expectEqual(out[1], "Bot Mortel 1")
+			T.expectEqual(out[2], "Bot Mortel 1 (@vrai_joueur)")
+		end)
+	end)
+
 	T.describe("HudFormat.clock", function()
 		T.it("écrit minutes et secondes, arrondi au-dessus", function()
 			T.expectEqual(HudFormat.clock(245), "4:05")
