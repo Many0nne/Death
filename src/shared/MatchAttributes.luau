@@ -36,6 +36,9 @@ return table.freeze({
 	DebugClearBots = "DebugClearBots", -- true : retire tous les faux participants (comme un départ de joueur)
 	-- Tag CollectionService du mannequin d'un faux participant : traversé par les rayons comme un personnage (LineOfSight)
 	BotTag = "DebugBot",
+	-- UserId (négatif) d'un faux participant, posé sur son mannequin : un client retrouve le bot qu'un message désigne
+	-- par son UserId (massage d'un bot agonisant, Client.AgonyClient)
+	BotUserId = "BotUserId",
 	-- "Key" : ramasse une clé restante comme ce joueur ; "Car" : démarre la voiture comme ce joueur (lu par
 	-- Server.EscapeService, mêmes règles que les actions en jeu)
 	DebugEscape = "DebugEscape",

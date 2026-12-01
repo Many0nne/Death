@@ -67,9 +67,9 @@ toujours avec lui.
   `MatchService:roster()` (joueurs + bots, API de `Players`) : un bot mortel est touché par un piège, porte une lampe
   (`DebugFlashlight = "on"` sur le mannequin), un bot Mort est exposé par la lumière (attribut `DeathExposed` sur le
   mannequin). Un bot Mort porte le vrai modèle de la Mort (cape animée) : `Client.DeathView` le rend comme un joueur
-  (ombre, faisceau : `DebugFlashlight = "beam"` sur le mannequin), de quoi capturer la vue d'un mortel en Play Solo. Limites : `Client.AgonyClient` parcourt encore
-  `Players` ; `Server.EscapeService` aussi, donc un bot mortel ne peut pas s'échapper. Code : `Server.DebugBots`,
-  `Server.Roster`.
+  (ombre, faisceau : `DebugFlashlight = "beam"` sur le mannequin), de quoi capturer la vue d'un mortel en Play Solo.
+  `Client.AgonyClient` montre à la Mort un bot ranimé et la lutte pour l'âme d'un bot ; `Server.EscapeService` sauve un
+  bot mortel à la sortie (`DebugEscape = "Key"` ou `"Car"` sur le mannequin). Code : `Server.DebugBots`, `Server.Roster`.
 
 ## Qualité
 - Outils Rokit (`rokit.toml`) : `rojo`, `stylua`, `selene`, `luau-lsp`, `lune`. Installer avec `rokit install`.

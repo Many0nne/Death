@@ -137,6 +137,7 @@ function DebugBots:add(role: string)
 		CharacterAdded = Signal.new(),
 	}, BotMethods)
 	model:SetAttribute(A.DebugRole, role)
+	model:SetAttribute(A.BotUserId, bot.UserId)
 	table.insert(self.bots, bot)
 	self.Added:Fire(bot)
 	return bot
