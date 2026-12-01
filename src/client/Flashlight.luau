@@ -63,7 +63,8 @@ end
 
 -- Cette méthode permet de donner l'origine du faisceau du porteur local lorsqu'il est posé : la lampe tenue depuis l'œil
 -- (première personne), le centre si un mur est trop près. Point unique à déplacer pour partir du modèle de lampe (#67).
--- Écart accepté avec la règle du serveur (tête animée * HOLD_OFFSET) : quelques dixièmes de stud, rien sur la direction.
+-- Écart accepté avec la règle du serveur (tête animée * HOLD_OFFSET) : 0,6 stud en terrain dégagé (mesuré en jeu), rien
+-- sur la direction.
 local function localOrigin(camera: CFrame, head: BasePart): Vector3
 	return FlashlightBeam.origin(FlashlightBeam.holdFrame(camera, head.CFrame), BEAM_OFFSET, clear)
 end
