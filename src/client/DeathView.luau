@@ -24,6 +24,7 @@ local DeathLook = require(Shared:WaitForChild("DeathLook"))
 local DeathRules = require(Shared:WaitForChild("DeathRules"))
 local LightAttributes = require(Shared:WaitForChild("LightAttributes"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
+local ShadowMemory = require(Shared:WaitForChild("ShadowMemory"))
 
 local LA = LightAttributes
 local View = DeathLook.View
@@ -300,11 +301,9 @@ local function applyTransparency(character: Model, state, body: number, scythe: 
 	for _, d in character:GetDescendants() do
 		local value = if within(d, state.scythe) then scythe else body
 		if d:IsA("BasePart") then
-			if state.castShadow[d] == nil then
-				state.castShadow[d] = d.CastShadow
-			end
+			local origin = ShadowMemory.remember(state.castShadow, d, d.CastShadow)
 			d.LocalTransparencyModifier = value
-			d.CastShadow = state.castShadow[d] and value < 1
+			d.CastShadow = ShadowMemory.resolve(origin, value)
 		elseif d:IsA("Decal") then
 			d.LocalTransparencyModifier = value
 		elseif d:IsA("ParticleEmitter") then
