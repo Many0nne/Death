@@ -153,9 +153,17 @@ function Flashlight.start()
 		end
 	end
 
-	-- Cette méthode permet d'orienter le faisceau d'un autre mortel lorsqu'une image se prépare : sur son regard publié,
-	-- interpolé ; devant sa tête s'il n'en a pas. `owner` porte les attributs (Player, ou mannequin d'un faux mortel).
-	local function stepOther(owner: Instance, character: Instance?, dt: number, seen: { [Attachment]: boolean })
+	-- Cette méthode permet de poser le faisceau d'un participant lorsqu'une image se prépare, selon sa source
+	-- (Shared.FlashlightBeam.sourceFor) : caméra pour le joueur local ; pour un autre mortel lampe allumée, son regard
+	-- publié, interpolé, ou sa tête s'il n'en a pas. `owner` porte les attributs (Player, ou mannequin d'un faux mortel).
+	local function stepBeam(owner: Instance, character: Instance?, dt: number, seen: { [Attachment]: boolean })
+		local look = owner:GetAttribute(LA.FlashlightLook)
+		local target: Vector3? = if typeof(look) == "Vector3" and look.Magnitude > 0.5 then look else nil
+		local source = FlashlightBeam.sourceFor(owner == player, target)
+		if source == Source.Camera then
+			stepLocal(dt, workspace.CurrentCamera)
+			return
+		end
 		if owner:GetAttribute(LA.FlashlightOn) ~= true then
 			return
 		end
@@ -163,12 +171,12 @@ function Flashlight.start()
 		if not head or not attachment then
 			return
 		end
-		local look = owner:GetAttribute(LA.FlashlightLook)
-		local target = if typeof(look) == "Vector3" and look.Magnitude > 0.5 then look else nil
-		-- Aucun regard connu (faux mortel, lampe tout juste allumée) : faisceau posé par le serveur, devant la tête
-		if FlashlightBeam.sourceFor(false, target) ~= Source.Aim or target == nil then
-			if not attachment.CFrame:FuzzyEq(BEAM_OFFSET, 1e-4) then
-				attachment.CFrame = BEAM_OFFSET
+		local origin = FlashlightBeam.origin(head.CFrame, BEAM_OFFSET, clear)
+		if source == Source.Head or target == nil then
+			-- Aucun regard connu (faux mortel, lampe tout juste allumée) : devant la tête, en deçà d'un mur trop proche
+			local wanted = CFrame.new(head.CFrame:PointToObjectSpace(origin))
+			if not attachment.CFrame:FuzzyEq(wanted, 1e-4) then
+				attachment.CFrame = wanted
 			end
 			return
 		end
@@ -181,22 +189,18 @@ function Flashlight.start()
 		end
 		FlashlightBeam.retarget(smoother, target)
 		local direction = FlashlightBeam.advance(smoother, dt)
-		local origin = FlashlightBeam.origin(head.CFrame, BEAM_OFFSET, clear)
 		attachment.CFrame = head.CFrame:ToObjectSpace(CFrame.lookAt(origin, origin + direction))
 	end
 
 	-- Cette méthode permet de poser tous les faisceaux lorsqu'une image se prépare, juste après la caméra.
 	local function step(dt: number)
-		stepLocal(dt, workspace.CurrentCamera)
 		local seen: { [Attachment]: boolean } = {}
-		for _, other in Players:GetPlayers() do
-			if other ~= player then
-				stepOther(other, other.Character, dt, seen)
-			end
+		for _, owner in Players:GetPlayers() do
+			stepBeam(owner, owner.Character, dt, seen)
 		end
 		-- Faux mortels de debug (Studio) : attributs sur le mannequin (Server.DebugBots)
 		for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
-			stepOther(mannequin, mannequin, dt, seen)
+			stepBeam(mannequin, mannequin, dt, seen)
 		end
 		for attachment in smoothers do
 			if not seen[attachment] then

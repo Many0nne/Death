@@ -65,20 +65,22 @@ function FlashlightBeam.slerp(a: Vector3, b: Vector3, t: number): Vector3
 	return (a * (math.sin((1 - t) * angle) / s) + b * (math.sin(t * angle) / s)).Unit
 end
 
-export type Smoother = { from: Vector3, to: Vector3, current: Vector3, elapsed: number }
+-- `received` : regard tel que reçu, comparé tel quel (`to` est normalisé, ses derniers bits peuvent différer)
+export type Smoother = { from: Vector3, to: Vector3, current: Vector3, elapsed: number, received: Vector3? }
 
 -- Cette méthode permet de créer le lissage du faisceau d'un autre mortel lorsque le client le voit allumé, posé sur
 -- une direction de départ.
 function FlashlightBeam.newSmoother(look: Vector3): Smoother
-	return { from = look, to = look, current = look, elapsed = FlashlightBeam.INTERP_TIME }
+	return { from = look, to = look, current = look, elapsed = FlashlightBeam.INTERP_TIME, received = nil }
 end
 
 -- Cette méthode permet de viser un nouveau regard reçu lorsque l'attribut change : le faisceau part d'où il est
--- affiché (jamais de saut) ; un regard identique ne relance rien.
+-- affiché (jamais de saut) ; le même regard, relu à chaque image, ne relance rien.
 function FlashlightBeam.retarget(smoother: Smoother, target: Vector3)
-	if target == smoother.to then
+	if target == smoother.received then
 		return
 	end
+	smoother.received = target
 	smoother.from = smoother.current
 	smoother.to = target.Unit
 	smoother.elapsed = 0

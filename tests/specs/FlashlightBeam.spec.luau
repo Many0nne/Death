@@ -58,6 +58,7 @@ return function(T, Loader)
 
 		T.it("nez contre un mur : le faisceau part du centre du repère", function()
 			local frame = CFrame.new(1, 2, 3)
+			-- Cette méthode permet de dire que le chemin est toujours bouché lorsque le test simule un mur.
 			local blocked = function()
 				return false
 			end
@@ -150,12 +151,17 @@ return function(T, Loader)
 			T.expect(maxStep < 6, "plus grand pas par image : " .. maxStep)
 		end)
 
-		T.it("un regard identique ne relance pas l'interpolation", function()
-			local s = FlashlightBeam.newSmoother(Vector3.new(0, 0, -1))
-			FlashlightBeam.retarget(s, Vector3.new(1, 0, 0))
-			FlashlightBeam.advance(s, 0.05)
-			FlashlightBeam.retarget(s, Vector3.new(1, 0, 0))
-			T.expectNear(s.elapsed, 0.05, 1e-9)
+		T.it("un regard identique, relu à chaque image, ne relance pas l'interpolation", function()
+			-- Direction quelconque (pas un axe) : sa version normalisée peut différer dans les derniers bits
+			for _, look in { Vector3.new(1, 0, 0), Vector3.new(0.6, 0.1, -0.79).Unit, Vector3.new(0.3, -0.7, 0.2) } do
+				local s = FlashlightBeam.newSmoother(Vector3.new(0, 0, -1))
+				for _ = 1, 6 do
+					FlashlightBeam.retarget(s, look)
+					FlashlightBeam.advance(s, 1 / 60)
+				end
+				T.expectNear(s.elapsed, 0.1, 1e-9, "arrivé en INTERP_TIME")
+				T.expect(angle(s.current, look) < 1e-3, "sur le regard")
+			end
 		end)
 	end)
 end
