@@ -4,6 +4,8 @@
 return function(T, Loader)
 	local loader = Loader.new()
 	local HouseBuilder = loader:require("src/server/HouseBuilder")
+	-- Maison v1 : la mécanique de la lampe torche y est réglée (murs, pièces)
+	local HouseLayout = loader:require("tests/fixtures/HouseLayout")
 	local FlashlightService = loader:require("src/server/FlashlightService")
 	local Flashlight = loader:require("src/shared/Flashlight")
 	local GameConfig = loader:require("src/shared/GameConfig")
@@ -11,7 +13,7 @@ return function(T, Loader)
 	local Match = loader:require("src/shared/Match")
 	local Signal = loader:require("src/shared/Signal")
 
-	local house = HouseBuilder.build(Instance.new("Folder"))
+	local house = HouseBuilder.build(Instance.new("Folder"), HouseLayout)
 
 	-- Cette méthode permet de monter un service isolé lorsqu'un test démarre ; renvoie le service et l'environnement
 	-- simulé (horloge, joueurs, lumière, pièges, vue).

@@ -3,7 +3,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local WaitingZone = loader:require("src/server/WaitingZone")
 	local HouseBuilder = loader:require("src/server/HouseBuilder")
-	local HouseLayout = loader:require("src/shared/HouseLayout")
+	local FarmLayout = loader:require("src/shared/FarmLayout")
 
 	T.describe("WaitingZone.build", function()
 		local world = Instance.new("Folder")
@@ -29,8 +29,8 @@ return function(T, Loader)
 			T.expectEqual(spawns, 1)
 		end)
 
-		T.it("est hors de la maison et ses points de retour sont dessus", function()
-			for _, room in HouseLayout.rooms do
+		T.it("est hors de la ferme et ses points de retour sont dessus", function()
+			for _, room in FarmLayout.rooms do
 				local center = Vector3.new((room.x0 + room.x1) / 2, 3, (room.z0 + room.z1) / 2)
 				T.expectEqual(WaitingZone.contains(center), false, room.id)
 			end
@@ -41,8 +41,8 @@ return function(T, Loader)
 
 		T.it("est séparée du terrain et du décor par le vide", function()
 			local c, half = WaitingZone.CENTER, WaitingZone.SIZE / 2
-			local rects = table.clone(HouseLayout.scenery)
-			for _, room in HouseLayout.rooms do
+			local rects = table.clone(FarmLayout.scenery)
+			for _, room in FarmLayout.rooms do
 				table.insert(rects, room)
 			end
 			for _, r in rects do

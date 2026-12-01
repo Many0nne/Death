@@ -15,7 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeathRules = require(Shared.DeathRules)
-local HouseLayout = require(Shared.HouseLayout)
+local FarmLayout = require(Shared.FarmLayout)
 local Illumination = require(Shared.Illumination)
 local LightAttributes = require(Shared.LightAttributes)
 local MapTags = require(Shared.MapTags)
@@ -54,7 +54,8 @@ local CUT_KEYS = {
 local PROMPT_SPACING = 80
 
 export type Deps = {
-	house: Instance, -- maison construite (Server.HouseBuilder)
+	house: Instance, -- carte construite (Server.HouseBuilder)
+	layout: any?, -- sa description (Shared.FarmLayout par défaut) : noms des circuits
 	match: any?, -- MatchService : remise à zéro au début de manche et au retour à l'attente
 	-- participants (Server.Roster, API de Players) : départ (maintiens oubliés), attribut DebugLight (Studio)
 	players: any?,
@@ -231,6 +232,13 @@ function LightService:_inSource(position: Vector3): boolean
 		end
 	end
 	return false
+end
+
+-- Cette méthode permet de donner le nom affiché d'un circuit (aile) lorsque le disjoncteur propose de le couper ou
+-- de le rétablir : nom de la description de la carte, sinon son identifiant.
+function LightService:_wingName(wingId: string): string
+	local wings = (self.deps.layout or FarmLayout).wings
+	return wings[wingId] or wingId
 end
 
 -- Cette méthode permet de savoir si une pièce a une de ses lampes allumée lorsque l'on raisonne par pièce (fauchage,
@@ -483,7 +491,7 @@ function LightService:_createPrompts()
 				continue
 			end
 			self:_makePrompt(breaker, Role.Death, {
-				ActionText = "Couper : " .. (HouseLayout.wings[wingId] or wingId),
+				ActionText = "Couper : " .. (self:_wingName(wingId)),
 				ObjectText = "Disjoncteur",
 				KeyboardKeyCode = keys.key,
 				GamepadKeyCode = keys.pad,
@@ -526,9 +534,7 @@ function LightService:_refreshPrompts()
 			available = self.sabotage:canCut(entry.wing, now)
 		elseif entry.kind == "restore" then
 			available = cut ~= nil
-			entry.prompt.ActionText = if cut
-				then "Rétablir : " .. (HouseLayout.wings[cut] or cut)
-				else "Rétablir le courant"
+			entry.prompt.ActionText = if cut then "Rétablir : " .. self:_wingName(cut) else "Rétablir le courant"
 		else
 			available = self.sabotage:canBurn(entry.room, now)
 		end

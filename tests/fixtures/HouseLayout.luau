@@ -1,3 +1,5 @@
+-- Maison v1 (#25), remplacée en jeu par la ferme (src/shared/FarmLayout.luau, #147) : gardée comme banc d'essai des
+-- tests (HouseGeometry, habillage, lumière, pièges, lampe torche), hors du jeu.
 -- Description pure de la maison familiale de nuit et de son terrain (docs/design.md « Première carte ») : pièces,
 -- zones extérieures, portes, escaliers, lampes, meubles et ancrages. HouseGeometry en tire des blocs,
 -- Server.HouseBuilder les construit en gris ; rien n'est gardé dans Studio.

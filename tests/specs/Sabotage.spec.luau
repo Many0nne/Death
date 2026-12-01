@@ -3,11 +3,13 @@
 return function(T, Loader)
 	local loader = Loader.new()
 	local HouseBuilder = loader:require("src/server/HouseBuilder")
+	-- Maison v1 : ailes Day, Night, Service et leurs pièces
+	local HouseLayout = loader:require("tests/fixtures/HouseLayout")
 	local Illumination = loader:require("src/shared/Illumination")
 	local Sabotage = loader:require("src/shared/Sabotage")
 	local DeathRules = loader:require("src/shared/DeathRules")
 
-	local house = HouseBuilder.build(Instance.new("Folder"))
+	local house = HouseBuilder.build(Instance.new("Folder"), HouseLayout)
 
 	-- Cette méthode permet de créer des règles de sabotage neuves lorsque chaque test démarre.
 	local function fresh()

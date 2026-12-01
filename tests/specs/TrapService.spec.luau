@@ -4,6 +4,8 @@
 return function(T, Loader)
 	local loader = Loader.new()
 	local HouseBuilder = loader:require("src/server/HouseBuilder")
+	-- Maison v1 : ses étagères, son lustre et ses carrelages servent de banc d'essai aux pièges
+	local HouseLayout = loader:require("tests/fixtures/HouseLayout")
 	local TrapService = loader:require("src/server/TrapService")
 	local LA = loader:require("src/shared/LightAttributes")
 	local TA = loader:require("src/shared/TrapAttributes")
@@ -57,7 +59,7 @@ return function(T, Loader)
 			broken = {},
 			list = {},
 		}
-		env.house = HouseBuilder.build(Instance.new("Folder"))
+		env.house = HouseBuilder.build(Instance.new("Folder"), HouseLayout)
 		env.match = {
 			MatchStarted = Signal.new(),
 			PhaseChanged = Signal.new(),
@@ -74,6 +76,7 @@ return function(T, Loader)
 		}
 		local service = TrapService.new({
 			house = env.house,
+			layout = HouseLayout,
 			match = env.match,
 			lights = {
 				canPrepareAt = function()
@@ -277,7 +280,6 @@ return function(T, Loader)
 			"fait tomber chaque étagère vers son avant, celui de ses blocs (orientation imposée comprise)",
 			function()
 				local HouseGeometry = loader:require("src/shared/HouseGeometry")
-				local HouseLayout = loader:require("src/shared/HouseLayout")
 				local rooms = HouseGeometry.roomsById(HouseLayout)
 				local vectors = {
 					North = Vector3.new(0, 0, 1),

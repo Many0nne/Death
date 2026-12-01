@@ -3,7 +3,7 @@
 return function(T, Loader)
 	local loader = Loader.new()
 	local HouseBuilder = loader:require("src/server/HouseBuilder")
-	local HouseLayout = loader:require("src/shared/HouseLayout")
+	local HouseLayout = loader:require("tests/fixtures/HouseLayout")
 	local LightService = loader:require("src/server/LightService")
 	local LA = loader:require("src/shared/LightAttributes")
 	local MapTags = loader:require("src/shared/MapTags")
@@ -14,10 +14,11 @@ return function(T, Loader)
 	-- le service et l'environnement simulé (horloge, délais, vue, invites, joueurs).
 	local function setup()
 		local env = { now = 0, delays = {}, los = true, triggers = {}, warnings = {}, changed = 0 }
-		env.house = HouseBuilder.build(Instance.new("Folder"))
+		env.house = HouseBuilder.build(Instance.new("Folder"), HouseLayout)
 		env.match = { MatchStarted = Signal.new(), PhaseChanged = Signal.new() }
 		local service = LightService.new({
 			house = env.house,
+			layout = HouseLayout,
 			match = env.match,
 			players = nil,
 			isStudio = true,

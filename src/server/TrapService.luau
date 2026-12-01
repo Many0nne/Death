@@ -18,7 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeathRules = require(Shared.DeathRules)
 local HouseGeometry = require(Shared.HouseGeometry)
-local HouseLayout = require(Shared.HouseLayout)
+local FarmLayout = require(Shared.FarmLayout)
 local HouseStyle = require(Shared.HouseStyle)
 local LightAttributes = require(Shared.LightAttributes)
 local MapTags = require(Shared.MapTags)
@@ -75,7 +75,7 @@ export type Deps = {
 	match: any?, -- MatchService : accident(player), MatchStarted, PhaseChanged, MortalStateChanged
 	-- LightService : canPrepareAt(position) (point du piège dans l'ombre), breakLamp(lampId) quand le lustre tombe
 	lights: any?,
-	layout: any?, -- description de la maison (Shared.HouseLayout) : orientation des meubles
+	layout: any?, -- description de la maison (Shared.FarmLayout ; la maison v1 en test) : orientation des meubles
 	players: any, -- participants (Server.Roster, API de Players) : GetPlayers, PlayerAdded, PlayerRemoving
 	isStudio: boolean,
 	roleOf: (any) -> string?, -- rôle effectif (attribut LightRole)
@@ -135,7 +135,7 @@ local function defaultDeps(): Deps
 		house = house,
 		match = match,
 		lights = require(script.Parent.LightService).get(),
-		layout = HouseLayout,
+		layout = FarmLayout,
 		players = match:roster(), -- joueurs et faux joueurs de debug : un bot peut être victime d'un accident
 		isStudio = RunService:IsStudio(),
 		-- Cette méthode permet de lire le rôle répliqué d'un joueur lorsqu'il agit sur un piège.
@@ -235,7 +235,7 @@ function TrapService.new(deps: Deps?)
 			table.insert(candidates, part)
 		end
 	end
-	local facings = TrapService.shelfFacings(d.layout or HouseLayout)
+	local facings = TrapService.shelfFacings(d.layout or FarmLayout)
 	local kinds = {}
 	local entries = {}
 	for _, part in candidates do

@@ -1,5 +1,6 @@
--- Géométrie pure de la maison : transforme la description (HouseLayout) en blocs placés (centre, taille, tags,
--- attributs) que Server.HouseBuilder n'a plus qu'à instancier, et vérifie la cohérence de la description.
+-- Géométrie pure de la carte : transforme une description (Shared.FarmLayout ; la maison v1 sert de fixture aux tests,
+-- tests/fixtures/HouseLayout.luau) en blocs placés (centre, taille, tags, attributs) que Server.HouseBuilder n'a plus
+-- qu'à instancier, et vérifie la cohérence de la description.
 local HouseStyle = require(script.Parent.HouseStyle)
 local MapTags = require(script.Parent.MapTags)
 
@@ -26,6 +27,9 @@ export type Piece = {
 	shape: string?,
 	-- Bloc tourné : axes X, Y, Z du bloc dans le monde (CFrame.fromMatrix) ; size est alors sa taille dans ses axes
 	basis: { Vector3 }?,
+	-- Teinte grise du prototype à utiliser à la place de celle de son type (Server.HouseBuilder, COLORS) : tronc, terre
+	-- battue, champ, planches
+	tint: string?,
 }
 
 export type Rect = { u0: number, u1: number, y0: number, y1: number }
@@ -42,7 +46,19 @@ HouseGeometry.LAMP_STYLES = {
 	Wall = { size = Vector3.new(1.2, 1.2, 1.2), height = 8.5, range = 16, brightness = 1.3 },
 	-- Lampadaire (rue, jardin) : tête sur un poteau
 	Post = { size = Vector3.new(1.6, 1.2, 1.6), height = 9.5, range = 24, brightness = 1.5, pole = 0.6 },
+	-- Lampe suspendue (grange) : pend à hauteur fixe sous un plafond haut, portée large
+	Hanging = { size = Vector3.new(1.4, 1.4, 1.4), height = 9, range = 26, brightness = 1.6 },
 }
+
+-- Arbre en blocs (lisière, verger, forêt hors carte) : tronc plein, houppier sans collision au-dessus
+HouseGeometry.TREE = { trunk = 2, height = 16, crown = 9, crownHeight = 8 }
+-- Maïs : rangs hauts (plus haut que les yeux d'un personnage, ~5 studs), sans collision ; tronçons séparés par un
+-- jour pour qu'un rang ne fasse pas un mur continu
+HouseGeometry.CORN = { height = 8, row = 1.2, spacing = 3.5, segment = 9, gap = 1.5 }
+-- Barrière invisible posée sur l'eau : plus haute que tout ce qu'on peut escalader
+HouseGeometry.BARRIER_HEIGHT = 60
+-- Forêt hors de la carte : espacement des arbres et décalage d'un rang sur l'autre
+HouseGeometry.FOREST_SPACING = 12
 
 -- Hauteur qu'un personnage atteint en sautant depuis un meuble (saut Roblox ≈ 7,2 studs, plus une marge) : dehors, un
 -- meuble ne doit pas servir de marchepied par-dessus la clôture ou sur un toit.
@@ -444,6 +460,7 @@ local function roomPieces(layout, room, out: { Piece }, problems: { string }, fa
 		Vector3.new(room.x1, base, room.z1)
 	)
 	floor.surface = finish.floor
+	floor.tint = room.ground
 	table.insert(out, floor)
 	if room.roof then
 		local ceiling = piece(
@@ -716,6 +733,7 @@ local function propPieces(layout, room, prop, out: { Piece }, groups)
 		table.insert(p.tags, MapTags[prop.tag])
 	end
 	p.surface = prop.surface or (prop.tag and HouseStyle.blocks[prop.tag]) or "Wood"
+	p.tint = prop.tint
 	table.insert(out, p)
 	local build = prop.style and HouseStyle.furniture[prop.style]
 	if build then
@@ -850,6 +868,7 @@ local ANCHOR_TAGS = {
 	DeathSpawn = { MapTags.DeathSpawn },
 	WetFloor = { MapTags.TrapCandidate, MapTags.trapKind(MapTags.TrapKinds.WetFloor) },
 	Exit = { MapTags.Exit },
+	TippingPoint = { MapTags.TippingPoint },
 }
 
 -- Cette méthode permet de savoir si deux intervalles ouverts se recouvrent lorsque l'on cherche des chevauchements.
@@ -857,11 +876,12 @@ local function overlaps(a0: number, a1: number, b0: number, b1: number): boolean
 	return a0 < b1 - EPS and b0 < a1 - EPS
 end
 
--- Cette méthode permet de produire la voiture de fuite en blocs (caisse, habitacle vitré, roues, pare-chocs, phares)
--- lorsque le garage est construit ; capot vers l'est.
+-- Cette méthode permet de produire le véhicule de fuite en blocs lorsque sa pièce est construite : voiture (caisse,
+-- habitacle vitré) ou camionnette (shape = « Van » : cabine basse à l'avant, caisse haute à l'arrière), avec roues,
+-- pare-chocs et phares ; capot vers l'est.
 local function carPieces(layout, room, car, out: { Piece })
 	local base = HouseGeometry.floorY(layout, room.level)
-	-- Cette méthode permet d'ajouter un bloc de la voiture lorsque l'on donne sa position relative au centre au sol.
+	-- Cette méthode permet d'ajouter un bloc du véhicule lorsque l'on donne sa position relative au centre au sol.
 	local function add(name, cx, cy, cz, sx, sy, sz)
 		local c = Vector3.new(car.x + cx, base + cy, car.z + cz)
 		local s = Vector3.new(sx, sy, sz)
@@ -869,6 +889,18 @@ local function carPieces(layout, room, car, out: { Piece })
 		p.group = car.id
 		p.surface = HouseStyle.car[name] or (if string.sub(name, 1, 5) == "Wheel" then "Rubber" else nil)
 		table.insert(out, p)
+	end
+	if car.shape == "Van" then
+		add("Body", 0, 2.25, 0, 14, 2.5, 6.5)
+		add("Cabin", 4, 4.75, 0, 4, 2.5, 6)
+		add("Cargo", -2.5, 5.5, 0, 9, 4, 6.5)
+		for i, offset in { { 4.5, -3.5 }, { 4.5, 3.5 }, { -4.5, -3.5 }, { -4.5, 3.5 } } do
+			add("Wheel" .. i, offset[1], 1.25, offset[2], 2.5, 2.5, 1)
+		end
+		add("Bumper", 7.15, 1.4, 0, 0.3, 0.8, 6)
+		add("HeadlightLeft", 7.05, 2.8, -2.2, 0.1, 0.6, 1.2)
+		add("HeadlightRight", 7.05, 2.8, 2.2, 0.1, 0.6, 1.2)
+		return
 	end
 	add("Body", 0, 2.25, 0, 12, 2.5, 6)
 	add("Cabin", -1, 4.75, 0, 6, 2.5, 5.5)
@@ -878,6 +910,113 @@ local function carPieces(layout, room, car, out: { Piece })
 	add("Bumper", 6.15, 1.4, 0, 0.3, 0.8, 5.6)
 	add("HeadlightLeft", 6.05, 2.8, -2, 0.1, 0.6, 1.2)
 	add("HeadlightRight", 6.05, 2.8, 2, 0.1, 0.6, 1.2)
+end
+
+-- Cette méthode permet de produire un arbre en blocs (tronc plein, houppier sans collision) lorsque l'on pose la
+-- lisière, le verger ou la forêt hors carte ; room = nil pour un arbre du décor.
+local function treePieces(layout, room, id: string, x: number, z: number, out: { Piece })
+	local t = HouseGeometry.TREE
+	local base = HouseGeometry.floorY(layout, if room then room.level else 0)
+	local half = t.trunk / 2
+	local trunk = piece(
+		"Trunk",
+		id .. "Trunk",
+		room,
+		Vector3.new(x - half, base, z - half),
+		Vector3.new(x + half, base + t.height, z + half)
+	)
+	table.insert(out, trunk)
+	local c = t.crown / 2
+	local crownBottom = base + t.height - t.crownHeight / 2
+	table.insert(
+		out,
+		piece(
+			"Canopy",
+			id .. "Crown",
+			room,
+			Vector3.new(x - c, crownBottom, z - c),
+			Vector3.new(x + c, crownBottom + t.crownHeight, z + c)
+		)
+	)
+end
+
+-- Cette méthode permet de produire les rangs de maïs d'un champ (rect x0..x1, z0..z1) lorsque le champ est construit :
+-- rangs orientés nord-sud, tronçons séparés par un jour, tous sans collision (on traverse le maïs, il cache la vue).
+local function cornPieces(layout, room, f, out: { Piece })
+	local c = HouseGeometry.CORN
+	local base = HouseGeometry.floorY(layout, room.level)
+	local k = 0
+	local x = f.x0 + c.row / 2
+	while x + c.row / 2 <= f.x1 + EPS do
+		local z = f.z0
+		while z < f.z1 - EPS do
+			local z1 = math.min(z + c.segment, f.z1)
+			k += 1
+			local p = piece(
+				"Corn",
+				string.format("%sRow%d", f.id, k),
+				room,
+				Vector3.new(x - c.row / 2, base, z),
+				Vector3.new(x + c.row / 2, base + c.height, z1)
+			)
+			p.tags = { MapTags.Corn }
+			table.insert(out, p)
+			z = z1 + c.gap
+		end
+		x += c.spacing
+	end
+end
+
+-- Cette méthode permet de produire un élément du terrain (arbre, maïs, eau, brume) lorsque l'on construit sa zone ;
+-- l'eau reçoit une barrière invisible qui empêche d'y entrer.
+local function featurePieces(layout, room, f, out: { Piece })
+	local base = HouseGeometry.floorY(layout, room.level)
+	if f.kind == "Tree" then
+		treePieces(layout, room, f.id, f.x, f.z, out)
+	elseif f.kind == "Corn" then
+		cornPieces(layout, room, f, out)
+	elseif f.kind == "Water" then
+		local water = piece("Water", f.id, room, Vector3.new(f.x0, base, f.z0), Vector3.new(f.x1, base + 0.3, f.z1))
+		water.tags = { MapTags.Water }
+		table.insert(out, water)
+		table.insert(
+			out,
+			piece(
+				"Barrier",
+				f.id .. "Barrier",
+				room,
+				Vector3.new(f.x0, base, f.z0),
+				Vector3.new(f.x1, base + HouseGeometry.BARRIER_HEIGHT, f.z1)
+			)
+		)
+	elseif f.kind == "Mist" then
+		table.insert(out, piece("Mist", f.id, room, Vector3.new(f.x0, base, f.z0), Vector3.new(f.x1, base + 1, f.z1)))
+	end
+end
+
+-- Cette méthode permet de planter la forêt hors de la carte (scenery « Forest ») lorsque le décor est construit :
+-- grille régulière, un rang sur deux décalé d'un demi-pas, légère variation par arbre (même forêt à chaque construction).
+local function forestPieces(layout, s, out: { Piece })
+	local step = HouseGeometry.FOREST_SPACING
+	local rnd = HouseStyle.random(HouseStyle.seed(s.id))
+	-- Le houppier reste dans le rectangle du décor : rien ne déborde au-dessus de la clôture
+	local c = HouseGeometry.TREE.crown / 2
+	local row = 0
+	local z = s.z0 + step / 2
+	while z < s.z1 - 1 do
+		local x = s.x0 + step / 2 + (if row % 2 == 1 then step / 2 else 0)
+		local k = 0
+		while x < s.x1 - 1 do
+			k += 1
+			local jx, jz = (rnd() - 0.5) * step * 0.5, (rnd() - 0.5) * step * 0.5
+			local tx = math.clamp(x + jx, s.x0 + c, s.x1 - c)
+			local tz = math.clamp(z + jz, s.z0 + c, s.z1 - c)
+			treePieces(layout, nil, string.format("%sTree%d_%d", s.id, row + 1, k), tx, tz, out)
+			x += step
+		end
+		row += 1
+		z += step
+	end
 end
 
 -- Cette méthode permet de produire l'habillage d'une lampe (abat-jour, bras, platine, socle) lorsque la lampe est
@@ -1021,8 +1160,13 @@ function HouseGeometry.build(layout)
 			table.insert(props, p)
 		end
 	end
-	for _, facade in facades do
-		windowPieces(layout, facade, props, pieces)
+	if not layout.plain then
+		for _, facade in facades do
+			windowPieces(layout, facade, props, pieces)
+		end
+	end
+	for _, f in layout.features or {} do
+		featurePieces(layout, byId[f.room], f, pieces)
 	end
 	for _, d in layout.decor or {} do
 		-- Tapis et autres décors posés au sol : visibles, sans collision
@@ -1037,6 +1181,7 @@ function HouseGeometry.build(layout)
 			Vector3.new(d.x + w / 2, base + 0.06, d.z + depth / 2)
 		)
 		p.surface = d.surface
+		p.tint = d.tint
 		table.insert(pieces, p)
 	end
 	for _, anchor in layout.anchors do
@@ -1053,16 +1198,22 @@ function HouseGeometry.build(layout)
 		)
 		if anchor.kind == "WetFloor" then
 			p.attributes[Attr.TrapKind] = MapTags.TrapKinds.WetFloor
+		elseif anchor.kind == "TippingPoint" then
+			p.attributes[Attr.TippingKind] = anchor.tipping
+			p.attributes[Attr.DoorId] = anchor.door
 		end
 		table.insert(pieces, p)
 	end
 	carPieces(layout, carRoom, layout.car, pieces)
 	for _, s in layout.scenery or {} do
-		-- Décor hors de la carte (rue, terrains voisins) : un sol sans pièce, au niveau du terrain
+		-- Décor hors de la carte (rue, terrains voisins, forêt) : un sol sans pièce, au niveau du terrain
 		local y = HouseGeometry.floorY(layout, s.level or 0)
 		local p = piece(s.kind, s.id, nil, Vector3.new(s.x0, y - layout.SLAB, s.z0), Vector3.new(s.x1, y, s.z1))
 		p.surface = HouseStyle.blocks[s.kind]
 		table.insert(pieces, p)
+		if s.kind == "Forest" then
+			forestPieces(layout, s, pieces)
+		end
 	end
 	if layout.bounds then
 		-- Limite invisible autour du terrain, bien plus haute que tout ce qu'on peut escalader (joueurs empilés, toits)
@@ -1081,6 +1232,12 @@ function HouseGeometry.build(layout)
 				pieces,
 				piece("Boundary", "Boundary" .. name, nil, Vector3.new(r[1], y0, r[3]), Vector3.new(r[2], y1, r[4]))
 			)
+		end
+	end
+	if layout.plain then
+		-- Prototype en blocs gris (docs/design.md « Prototype v2 ») : aucun habillage, la teinte vient du type de bloc
+		for _, p in pieces do
+			p.surface = nil
 		end
 	end
 	return { pieces = pieces, groups = groups, problems = problems }
@@ -1441,6 +1598,24 @@ local function boxesOverlap(aMin: Vector3, aMax: Vector3, bMin: Vector3, bMax: V
 		and overlaps(aMin.Z, aMax.Z, bMin.Z, bMax.Z)
 end
 
+-- Blocs posés dans une pièce dont on vérifie l'emprise (dedans), et parmi eux ceux qui arrêtent le joueur (portes
+-- dégagées, aucun chevauchement, ancrages au sol hors de leur emprise)
+local PLACED_KINDS = {
+	Prop = true,
+	Car = true,
+	Lamp = true,
+	Anchor = true,
+	Fixture = true,
+	Decor = true,
+	Trunk = true,
+	Barrier = true,
+	Water = true,
+	Corn = true,
+	Mist = true,
+}
+local SOLID_KINDS = { Prop = true, Car = true, Trunk = true, Barrier = true }
+local TALL_KINDS = { Trunk = true, Barrier = true }
+
 -- Cette méthode permet de vérifier les blocs posés dans les pièces (dedans, sans boucher une porte ni se chevaucher,
 -- ancrages au sol hors des meubles) lorsque l'on valide la description.
 local function checkFurniture(layout, byId, plan, errors: { string })
@@ -1470,22 +1645,17 @@ local function checkFurniture(layout, byId, plan, errors: { string })
 			end
 			continue
 		end
-		if
-			p.kind ~= "Prop"
-			and p.kind ~= "Car"
-			and p.kind ~= "Lamp"
-			and p.kind ~= "Anchor"
-			and p.kind ~= "Fixture"
-			and p.kind ~= "Decor"
-		then
+		if not PLACED_KINDS[p.kind] or not p.room then
 			continue
 		end
 		local room = byId[p.room]
 		local minV, maxV = p.center - p.size / 2, p.center + p.size / 2
-		if not insideRoom(layout, room, minV, maxV) then
+		-- Un tronc ou une barrière dépasse la hauteur d'une zone extérieure : seule son emprise au sol est vérifiée
+		local top = if TALL_KINDS[p.kind] then math.min(maxV.Y, HouseGeometry.topY(layout, room)) else maxV.Y
+		if not insideRoom(layout, room, minV, Vector3.new(maxV.X, top, maxV.Z)) then
 			table.insert(errors, p.name .. " : sort de " .. room.id)
 		end
-		if p.kind ~= "Prop" and p.kind ~= "Car" then
+		if not SOLID_KINDS[p.kind] then
 			continue
 		end
 		for _, door in blockedDoors(layout, room, minV, maxV) do
@@ -1592,9 +1762,13 @@ end
 -- zones garde une largeur de porte sans meuble, et aucun meuble de jardin ne sert de marchepied vers un lampadaire.
 local function checkOutdoorPassages(layout, byId, plan, errors: { string })
 	local solids = {}
+	local steps = {} -- blocs sur lesquels on peut monter (marchepied) : pas un tronc ni une barrière
 	for _, p in plan.pieces do
-		if (p.kind == "Prop" or p.kind == "Car") and byId[p.room].outdoor then
+		if SOLID_KINDS[p.kind] and p.room and byId[p.room].outdoor then
 			table.insert(solids, p)
+			if p.kind == "Prop" or p.kind == "Car" then
+				table.insert(steps, p)
+			end
 		end
 	end
 	for _, link in HouseGeometry.outdoorLinks(layout) do
@@ -1632,7 +1806,7 @@ local function checkOutdoorPassages(layout, byId, plan, errors: { string })
 			continue
 		end
 		local poleTop = HouseGeometry.floorY(layout, byId[lamp.room].level) + style.height - style.size.Y / 2
-		for _, p in solids do
+		for _, p in steps do
 			local minV, maxV = p.center - p.size / 2, p.center + p.size / 2
 			local dx = math.max(minV.X - lamp.x, lamp.x - maxV.X, 0)
 			local dz = math.max(minV.Z - lamp.z, lamp.z - maxV.Z, 0)
@@ -1668,6 +1842,19 @@ local function checkLamps(layout, byId, errors: { string })
 	end
 end
 
+-- Éléments du terrain : arbre posé en un point (x, z), les autres sur un rectangle (x0..x1, z0..z1)
+local FEATURE_KINDS = { Tree = "point", Corn = "rect", Water = "rect", Mist = "rect" }
+
+-- Cette méthode permet de savoir si un élément décrit un rectangle non vide lorsque l'on valide le terrain.
+local function validRect(f): boolean
+	return type(f.x0) == "number"
+		and type(f.x1) == "number"
+		and type(f.z0) == "number"
+		and type(f.z1) == "number"
+		and f.x1 > f.x0
+		and f.z1 > f.z0
+end
+
 -- Cette méthode permet de vérifier les types (lampe, ancrage, piège, tag de meuble) lorsque l'on valide la
 -- description : un type inconnu ferait échouer la construction ou perdrait un tag sans bruit.
 local function checkKinds(layout, errors: { string })
@@ -1680,8 +1867,25 @@ local function checkKinds(layout, errors: { string })
 			table.insert(errors, lamp.id .. " : lampe de plafond dehors")
 		end
 	end
+	for _, f in layout.features or {} do
+		local room = byId[f.room]
+		if not FEATURE_KINDS[f.kind] then
+			table.insert(errors, tostring(f.id) .. " : type d'élément du terrain inconnu " .. tostring(f.kind))
+		elseif not room then
+			table.insert(errors, tostring(f.id) .. " : pièce inconnue " .. tostring(f.room))
+		elseif not room.outdoor then
+			table.insert(errors, tostring(f.id) .. " : élément du terrain hors d'une zone extérieure")
+		elseif FEATURE_KINDS[f.kind] == "point" and (type(f.x) ~= "number" or type(f.z) ~= "number") then
+			table.insert(errors, tostring(f.id) .. " : position x, z absente")
+		elseif FEATURE_KINDS[f.kind] == "rect" and not validRect(f) then
+			table.insert(errors, tostring(f.id) .. " : rectangle x0..x1, z0..z1 absent ou vide")
+		end
+	end
+	if layout.car.shape and layout.car.shape ~= "Van" then
+		table.insert(errors, layout.car.id .. " : forme de véhicule inconnue " .. tostring(layout.car.shape))
+	end
 	for _, s in layout.scenery or {} do
-		if s.kind ~= "Street" and s.kind ~= "Lawn" then
+		if s.kind ~= "Street" and s.kind ~= "Lawn" and s.kind ~= "Forest" then
 			table.insert(errors, tostring(s.id) .. " : type de décor inconnu " .. tostring(s.kind))
 		end
 		for _, room in layout.rooms do
@@ -1697,6 +1901,8 @@ local function checkKinds(layout, errors: { string })
 	for _, anchor in layout.anchors do
 		if not ANCHOR_TAGS[anchor.kind] then
 			table.insert(errors, anchor.id .. " : type d'ancrage inconnu " .. tostring(anchor.kind))
+		elseif anchor.kind == "TippingPoint" and not MapTags.TippingKinds[anchor.tipping or ""] then
+			table.insert(errors, anchor.id .. " : type de point de bascule inconnu " .. tostring(anchor.tipping))
 		end
 	end
 	for _, prop in layout.props do
