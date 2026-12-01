@@ -30,6 +30,10 @@ return table.freeze({
 	-- lampe allumée (true / false). Nil pour la Mort et hors rôle.
 	FlashlightBattery = "FlashlightBattery",
 	FlashlightOn = "FlashlightOn",
+	-- Sur chaque mortel lampe allumée : dernier regard reçu (Vector3 unitaire), republié par le serveur au plus
+	-- Flashlight.AIM_RATE fois par seconde quand il bouge ; nil lampe éteinte ou regard pas encore reçu. Chaque client
+	-- oriente dessus le faisceau des autres, interpolé (Shared.FlashlightBeam, #68). Pour un faux mortel, sur son mannequin.
+	FlashlightLook = "FlashlightLook",
 	-- Dans le conteneur privé de la Mort (Shared.TrapAttributes.PrivateName, #49), pas sur son Player : part de la
 	-- dissipation déjà tenue par un faisceau, de 0 à 1 (nil à 0)
 	DispelProgress = "DispelProgress",

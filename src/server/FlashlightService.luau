@@ -1,5 +1,6 @@
 -- Lampe torche des mortels (#8, docs/design.md « Lumière ») : le serveur tient l'interrupteur et la batterie de chaque
--- mortel, oriente son faisceau (SpotLight sur la tête, vu de tous) d'après le regard envoyé par le client, éclaire au
+-- mortel, pose son faisceau (SpotLight sur la tête, vu de tous) et republie le regard envoyé par le client (attribut
+-- FlashlightLook : chaque client y oriente le faisceau des autres, #68), éclaire au
 -- sens de la règle de #4 (source mobile de Server.LightService : la Mort dans le faisceau est exposée et ralentie, ne
 -- prépare pas de piège), et dissipe la Mort tenue DISPEL_TIME secondes dans un faisceau : elle se reforme dans une
 -- ombre lointaine et perd une charge de souffle (Server.TrapService). Des piles rares, posées à chaque manche sur les
@@ -30,9 +31,7 @@ local Role = DeathRules.Role
 local FlashlightService = {}
 FlashlightService.__index = FlashlightService
 
--- Faisceau : couleur chaude d'une ampoule à incandescence, tenu devant le visage (Shared.Flashlight.HOLD_OFFSET,
--- BRIGHTNESS)
-local BEAM_COLOR = Color3.fromRGB(255, 240, 205)
+-- Faisceau tenu devant le visage (Shared.Flashlight.HOLD_OFFSET, styleBeam)
 local BEAM_OFFSET = Flashlight.HOLD_OFFSET
 local ATTACHMENT_NAME = "FlashlightBeam"
 -- Hauteur des yeux au-dessus de la racine quand la tête manque
@@ -41,9 +40,13 @@ local EYE_HEIGHT = 1.5
 local DROP_HEIGHT = 3
 -- Intervalle minimal entre deux interrupteurs d'un même client (secondes)
 local TOGGLE_INTERVAL = 0.15
--- Faisceau vu des autres : réécrit seulement s'il bouge de plus de ORIENT_MOVE studs ou d'environ 1,5 degré
-local ORIENT_MOVE = 0.05
-local ORIENT_MIN_DOT = 0.9997
+-- Regard republié (FlashlightLook) s'il bouge d'environ 1,5 degré, au plus Flashlight.AIM_RATE fois par seconde : un
+-- client trop bavard ne fait pas inonder les autres. Un écart plus petit (au-delà d'un quart de degré) est rattrapé
+-- au bout de LOOK_SETTLE secondes : le faisceau vu des autres finit sur le vrai regard une fois le porteur immobile
+local LOOK_MIN_DOT = 0.9997
+local LOOK_INTERVAL = 1 / Flashlight.AIM_RATE
+local LOOK_SETTLE_DOT = 0.99999
+local LOOK_SETTLE = 0.25
 -- Pile : petit cylindre debout, orangé pour se voir sous le faisceau
 local BATTERY_COLOR = Color3.fromRGB(190, 110, 40)
 local BATTERY_SIZE = Vector3.new(0.8, 0.4, 0.4)
@@ -595,6 +598,8 @@ function FlashlightService:_holder(player)
 			aim = nil :: Vector3?,
 			published = nil :: number?,
 			publishedOn = nil :: boolean?,
+			publishedLook = nil :: Vector3?,
+			lookClock = -math.huge,
 			attachment = nil :: Attachment?,
 			light = nil :: SpotLight?,
 			lastToggle = -math.huge,
@@ -620,6 +625,10 @@ function FlashlightService:_release(player)
 		player:SetAttribute(LA.FlashlightBattery, nil)
 		player:SetAttribute(LA.FlashlightOn, nil)
 	end
+	if holder.publishedLook ~= nil then
+		holder.publishedLook = nil
+		player:SetAttribute(LA.FlashlightLook, nil)
+	end
 end
 
 -- Cette méthode permet d'allumer ou d'éteindre une lampe lorsque le mortel la bascule ou que la batterie se vide.
@@ -635,7 +644,9 @@ function FlashlightService:_setOn(player, holder, on: boolean)
 	self:_publish(player, holder)
 end
 
--- Cette méthode permet de publier batterie (au centième) et interrupteur d'un mortel lorsqu'ils changent.
+-- Cette méthode permet de publier batterie (au centième), interrupteur et regard d'un mortel lorsqu'ils changent ; le
+-- regard (lampe allumée seulement) au plus LOOK_INTERVAL secondes d'écart (LOOK_SETTLE pour un petit écart), effacé
+-- tout de suite.
 function FlashlightService:_publish(player, holder)
 	local level = Flashlight.quantize(holder.battery)
 	if level ~= holder.published then
@@ -646,10 +657,28 @@ function FlashlightService:_publish(player, holder)
 		holder.publishedOn = holder.on
 		player:SetAttribute(LA.FlashlightOn, holder.on)
 	end
+	local look = if holder.on then holder.aim else nil
+	local published = holder.publishedLook
+	if look == nil then
+		if published ~= nil then
+			holder.publishedLook = nil
+			player:SetAttribute(LA.FlashlightLook, nil)
+		end
+	else
+		local dot = if published then published:Dot(look) else -1
+		local interval = if dot < LOOK_MIN_DOT then LOOK_INTERVAL elseif dot < LOOK_SETTLE_DOT then LOOK_SETTLE else nil
+		local now = self.deps.clock()
+		if interval and now - holder.lookClock >= interval then
+			holder.lookClock = now
+			holder.publishedLook = look
+			player:SetAttribute(LA.FlashlightLook, look)
+		end
+	end
 end
 
 -- Cette méthode permet de poser le faisceau (Attachment et SpotLight) sur la tête d'un mortel lorsqu'il n'y est pas
--- encore (nouveau personnage) ; vu de tous, allumé selon l'interrupteur.
+-- encore (nouveau personnage) ; vu de tous, allumé selon l'interrupteur. Le serveur ne l'oriente plus : chaque client
+-- le pose sur le regard publié (Client.Flashlight), le porteur affiche le sien depuis sa caméra.
 function FlashlightService:_ensureLight(player, holder)
 	local character = player.Character
 	local head = character and character:FindFirstChild("Head")
@@ -663,24 +692,15 @@ function FlashlightService:_ensureLight(player, holder)
 	attachment.Name = ATTACHMENT_NAME
 	attachment.CFrame = BEAM_OFFSET
 	local light = Instance.new("SpotLight")
-	light.Name = "Beam"
-	light.Face = Enum.NormalId.Front
-	light.Color = BEAM_COLOR
-	light.Brightness = Flashlight.BRIGHTNESS
-	light.Range = Flashlight.RANGE
-	light.Angle = Flashlight.VISUAL_ANGLE
-	light.Shadows = true
+	Flashlight.styleBeam(light)
 	light.Enabled = holder.on
 	light.Parent = attachment
 	attachment.Parent = head
 	holder.attachment = attachment
 	holder.light = light
-	if holder.aim then
-		self:_orient(head, holder)
-	end
 end
 
--- Cette méthode permet de trouver d'où part le faisceau lorsque la règle ou le rendu en a besoin : la lampe tenue
+-- Cette méthode permet de trouver d'où part le faisceau lorsque la règle en a besoin : la lampe tenue
 -- devant le visage, ou le centre de la tête si un mur les sépare (le faisceau ne traverse pas la cloison).
 function FlashlightService:_holdPoint(head: BasePart): Vector3
 	local center = head.CFrame.Position
@@ -688,33 +708,13 @@ function FlashlightService:_holdPoint(head: BasePart): Vector3
 	return if self.deps.lineOfSight(center, held) then held else center
 end
 
--- Cette méthode permet d'orienter le faisceau vu des autres sur le regard d'un mortel lorsque regard ou tête bougent ;
--- l'Attachment n'est réécrit (et répliqué) que s'il a vraiment changé.
-function FlashlightService:_orient(head: BasePart, holder, origin: Vector3?)
-	local attachment = holder.attachment
-	if not attachment or not holder.aim then
-		return
-	end
-	local from = origin or self:_holdPoint(head)
-	local wanted = head.CFrame:ToObjectSpace(CFrame.lookAt(from, from + holder.aim))
-	local current = attachment.CFrame
-	if
-		(current.Position - wanted.Position).Magnitude > ORIENT_MOVE
-		or current.LookVector:Dot(wanted.LookVector) < ORIENT_MIN_DOT
-	then
-		attachment.CFrame = wanted
-	end
-end
-
 -- Cette méthode permet de donner le faisceau d'un mortel lampe allumée lorsqu'une frame passe : depuis la lampe, vers
--- le dernier regard reçu (devant la tête sinon) ; le rendu vu des autres est réaligné dessus.
+-- le dernier regard reçu (devant la tête sinon).
 function FlashlightService:_beamOf(player, holder): { origin: Vector3, direction: Vector3 }?
 	local character = player.Character
 	local head = character and character:FindFirstChild("Head")
 	if head and head:IsA("BasePart") then
-		local origin = self:_holdPoint(head)
-		self:_orient(head, holder, origin)
-		return { origin = origin, direction = holder.aim or head.CFrame.LookVector }
+		return { origin = self:_holdPoint(head), direction = holder.aim or head.CFrame.LookVector }
 	end
 	local root = self:_root(player)
 	if not root then
@@ -752,7 +752,7 @@ function FlashlightService:_onAim(player, direction)
 	if not holder then
 		return
 	end
-	-- Le faisceau vu des autres suit à la frame suivante (_beamOf)
+	-- Règle et regard publié (_publish) suivent à la frame suivante
 	holder.aim = direction.Unit
 end
 
