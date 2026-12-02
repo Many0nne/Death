@@ -2,7 +2,8 @@
 -- voit à travers le voile de sa tête. Une interface locale (ScreenGui sous le HUD) couvre l'écran d'une gaze : teinte
 -- sombre, trame qui se répète (fils et jours), plis étirés (plus épais aux bords et en haut), ourlet effiloché. Elle
 -- est découpée en colonnes dont le bas suit l'ourlet (Shared.DeathGauze.hemAt : pincé sous les doigts de la main qui le
--- tient, côtés plus bas ou plus hauts) ; la trame et les plis restent alignés d'une colonne à l'autre. La gaze bouge
+-- tient, côtés plus bas ou plus hauts) ; la trame et les plis restent alignés d'une colonne à l'autre. L'ourlet est une
+-- ligne brisée de segments inclinés (un par colonne) posée sur le bas des colonnes : il en cache les marches. La gaze bouge
 -- avec la marche (elle sautille), le souffle (elle s'épaissit et s'éclaircit lentement), le regard qui tourne (elle
 -- traîne un peu) et se balance après avoir été lâchée. Tout ce qui est en 3D (bras, faux, décor) est derrière elle :
 -- les doigts qui tiennent l'ourlet passent derrière le tissu, la paume devant.
@@ -13,22 +14,26 @@ local DeathGauze = require(Shared:WaitForChild("DeathGauze"))
 
 -- Textures (tools/blender/veil_gauze.py, assets/textures/death/veil_*.png, envoyées par Open Cloud, docs/assets.md)
 local TEXTURE = table.freeze({
-	weave = "rbxassetid://0",
-	folds = "rbxassetid://0",
-	hem = "rbxassetid://0",
+	weave = "rbxassetid://112650272428871",
+	folds = "rbxassetid://116888791796769",
+	hem = "rbxassetid://106588810470929",
 })
 -- Teinte du tissu (presque noir, un peu violet : la couleur de la cape) et transparences de base : fond uni, trame,
 -- plis, ourlet
 local COLOR = Color3.fromRGB(10, 9, 14)
-local LOOK = table.freeze({ tint = 0.6, weave = 0.3, folds = 0.1, hem = 0.05 })
--- Taille d'un carreau de trame (pixels : environ 16 fils, un fil tous les 10 pixels) et de l'ourlet (hauteur, pixels ;
--- part de cette hauteur occupée par le bord roulé, le reste : effilochures sous le bord), largeur d'un motif d'ourlet
-local TILE = 160
+-- (réglé dans Studio : à 0,6 / 0,3 / 0,1, la trame faisait une grille nette et la vue était trop sombre pour chasser)
+local LOOK = table.freeze({ tint = 0.72, weave = 0.62, folds = 0.2, hem = 0.05 })
+-- Taille d'un carreau de trame (pixels : 16 fils, un fil tous les 7 pixels ; plus gros, elle faisait une grille), de
+-- l'ourlet (hauteur, pixels ; part de cette hauteur occupée par le bord roulé, le reste : effilochures sous le bord),
+-- largeur d'un motif d'ourlet à l'écran et largeur de sa texture (pixels, tools/blender/veil_gauze.py)
+local TILE = 112
 local HEM_HEIGHT = 46
 local HEM_BAND = 0.38
 local HEM_TILE = 420
+local HEM_TEXTURE = Vector2.new(512, 64)
 -- Colonnes (découpage de l'ourlet), marge de la gaze de chaque côté de l'écran (part de la largeur : elle peut se
--- balancer sans montrer son bord), hauteur de la gaze (part de la hauteur de l'écran, au-dessus de l'ourlet)
+-- balancer sans montrer son bord), hauteur de la gaze au-dessus de l'ourlet des doigts et en dessous (part de la
+-- hauteur de l'écran : les côtés qui pendent plus bas, DeathGauze.SAG, restent couverts)
 local COLUMNS = 64
 local MARGIN = 0.06
 local SHEET = 1.35
@@ -49,7 +54,7 @@ local MOTION = table.freeze({
 -- Fronces sous les doigts : la teinte s'épaissit d'autant au plus près de la prise
 local GATHER = 0.25
 
-export type Column = { clip: Frame, sheet: Frame, folds: ImageLabel, hemClip: Frame, hem: ImageLabel }
+export type Column = { clip: Frame, sheet: Frame, folds: ImageLabel, hem: ImageLabel }
 export type View = { gui: ScreenGui, columns: { Column }, shown: boolean, size: Vector2? }
 
 local DeathGauzeView = {}
@@ -83,8 +88,8 @@ function DeathGauzeView.new(playerGui: Instance): View
 	gui.Name = "DeathGauze"
 	gui.IgnoreGuiInset = true
 	gui.ResetOnSpawn = false
-	-- sous le HUD (10) et le panneau de debug (50)
-	gui.DisplayOrder = 5
+	-- sous tout le reste de l'interface (HUD et bandeaux à 0, constaté dans Studio : à 5, la gaze couvrait le HUD)
+	gui.DisplayOrder = -1
 	gui.Enabled = false
 	local columns = {}
 	for k = 1, COLUMNS do
@@ -103,13 +108,13 @@ function DeathGauzeView.new(playerGui: Instance): View
 		local folds = image("Folds", TEXTURE.folds, LOOK.folds, sheet)
 		folds.ScaleType = Enum.ScaleType.Stretch
 		folds.Size = UDim2.fromScale(1, 1)
-		-- l'ourlet pend sous la colonne coupée : dans son propre cadre, de la hauteur de l'écran
-		local hemClip = frame("HemColumn" .. k, gui)
-		hemClip.ClipsDescendants = true
-		local hem = image("Hem", TEXTURE.hem, LOOK.hem, hemClip)
-		hem.ScaleType = Enum.ScaleType.Tile
-		hem.TileSize = UDim2.new(0, HEM_TILE, 1, 0)
-		table.insert(columns, { clip = clip, sheet = sheet, folds = folds, hemClip = hemClip, hem = hem })
+		-- segment d'ourlet de la colonne, incliné comme l'ourlet, hors des colonnes (il pend sous leur bas) ; sa part de
+		-- texture suit son abscisse : le motif reste continu d'un segment à l'autre
+		local hem = image("Hem" .. k, TEXTURE.hem, LOOK.hem, gui)
+		hem.ScaleType = Enum.ScaleType.Stretch
+		hem.AnchorPoint = Vector2.new(0.5, HEM_BAND)
+		hem.ZIndex = 2
+		table.insert(columns, { clip = clip, sheet = sheet, folds = folds, hem = hem })
 	end
 	gui.Parent = playerGui
 	return { gui = gui, columns = columns, shown = false, size = nil }
@@ -136,18 +141,12 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 	local size = view.gui.AbsoluteSize
 	local w, h = size.X, size.Y
 	if view.size ~= size then
-		-- écran redimensionné : colonnes jointives au pixel près, gaze et ourlet à la largeur de l'écran plus ses marges
+		-- écran redimensionné : colonnes jointives au pixel près, gaze à la largeur de l'écran plus ses marges
 		view.size = size
 		for k, c in view.columns do
 			local x0 = math.floor((k - 1) * w / COLUMNS)
-			local x1 = math.floor(k * w / COLUMNS)
 			c.clip.Position = UDim2.fromOffset(x0, 0)
-			c.hemClip.Position = UDim2.fromOffset(x0, 0)
-			c.hemClip.Size = UDim2.fromOffset(x1 - x0, h)
-			-- la gaze descend encore sous l'ourlet des doigts : les côtés qui pendent plus bas (DeathGauze.SAG) restent
-			-- couverts
 			c.sheet.Size = UDim2.fromOffset(w * (1 + 2 * MARGIN), h * (SHEET + BELOW))
-			c.hem.Size = UDim2.fromOffset(w * (1 + 2 * MARGIN), HEM_HEIGHT)
 		end
 	end
 	local m = MOTION
@@ -159,13 +158,22 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 		local x0 = math.floor((k - 1) * w / COLUMNS)
 		local x1 = math.floor(k * w / COLUMNS)
 		local x = (x0 + x1) / 2 / w
-		local hem = DeathGauze.hemAt(state, x)
-		c.clip.Size = UDim2.fromOffset(x1 - x0, math.max(h * hem + bob, 0))
+		local y0 = h * DeathGauze.hemAt(state, x0 / w) + bob
+		local y1 = h * DeathGauze.hemAt(state, x1 / w) + bob
+		-- la colonne s'arrête au plus haut de ses deux bords : le bord roulé de l'ourlet, au-dessus de la ligne, la prolonge
+		c.clip.Size = UDim2.fromOffset(x1 - x0, math.max(math.min(y0, y1), 0))
 		-- trame et plis : même place à l'écran dans toutes les colonnes, la gaze descend avec l'ourlet sous les doigts
 		c.sheet.Position = UDim2.fromOffset(dx - x0, h * (state.hem - SHEET) + bob)
 		c.sheet.BackgroundTransparency = math.clamp(LOOK.tint - breath - GATHER * DeathGauze.gatherAt(state, x), 0, 1)
 		c.folds.Position = UDim2.fromOffset(foldsX, 0)
-		c.hem.Position = UDim2.fromOffset(dx - x0, h * hem + bob - HEM_HEIGHT * HEM_BAND)
+		-- segment d'ourlet de (x0, y0) à (x1, y1), un pixel de plus de chaque côté (pas de jour entre deux segments)
+		local length = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2) + 2
+		c.hem.Position = UDim2.fromOffset((x0 + x1) / 2, (y0 + y1) / 2)
+		c.hem.Size = UDim2.fromOffset(length, HEM_HEIGHT)
+		c.hem.Rotation = math.deg(math.atan2(y1 - y0, x1 - x0))
+		local u = ((x0 - dx) % HEM_TILE) / HEM_TILE * HEM_TEXTURE.X
+		c.hem.ImageRectOffset = Vector2.new(math.min(u, HEM_TEXTURE.X - 1), 0)
+		c.hem.ImageRectSize = Vector2.new(length / HEM_TILE * HEM_TEXTURE.X, HEM_TEXTURE.Y)
 	end
 end
 

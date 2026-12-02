@@ -70,14 +70,18 @@ toujours avec lui.
   retire tous les bots (comme un départ de joueur). Pièges, lumière, lampe torche, Mort et agonie parcourent
   `MatchService:roster()` (joueurs + bots, API de `Players`) : un bot mortel est touché par un piège, porte une lampe
   (`DebugFlashlight = "on"` sur le mannequin), un bot Mort se voile et se révèle comme un joueur (attributs `DeathVeil`,
-  `DeathVeilAt`, `DeathLit` sur le mannequin, #142). Un bot Mort porte le vrai modèle de la Mort (cape animée) :
-  `Client.DeathView` le rend comme un joueur (trouble voilée, vrai modèle révélée, faisceau : `DebugFlashlight = "beam"`
+  `DeathVeilAt` sur le mannequin, #142). Un bot Mort porte le vrai modèle de la Mort (cape animée) :
+  `Client.DeathView` le rend comme un joueur (invisible voilée, léger trouble dans un faisceau, vrai modèle révélée ;
+  traces de près : `Client.DeathCues` ; faisceau : `DebugFlashlight = "beam"`
   sur le mannequin), de quoi capturer la vue d'un mortel en Play Solo.
 - **Voilée / révélée (#142, Studio seulement)** : `DebugDeathVeil = "Veiled" | "Revealed"` (sur le Player Mort ou le
   mannequin d'un bot Mort) impose l'état ; `"Revealing"` ou `"Veiling"` lance la transition, `"Revealing:0.5"` la fige à
   cette avancée (captures, vue d'un mortel). Viewmodel seul : `DebugViewmodel = "Reveal:<secondes>"` ou
   `"Veil:<secondes>"` (sans valeur : en boucle). En jeu, la bascule est sur V (clavier), L1 (manette), bouton « Voile »
-  (tactile) ; via MCP, `Server.DeathController.get():toggleVeil(player)`.
+  (tactile) ; via MCP, `Server.DeathController.get():toggleVeil(player)`. `DebugBotIdle = true` sur le mannequin d'un bot
+  le sort du pilote (`Server.BotDriver` : immobile, ne décide plus rien ; on le place par `PivotTo`) : captures et
+  vidéos sous des angles fixes. Caméra d'un joueur en première personne : l'orienter côté client
+  (`workspace.CurrentCamera.CFrame`), tourner sa racine côté serveur ne suffit pas.
   `Client.AgonyClient` montre à la Mort un bot ranimé et la lutte pour l'âme d'un bot ; `Server.EscapeService` sauve un
   bot mortel à la sortie (`DebugEscape = "Key"` ou `"Car"` sur le mannequin). Code : `Server.DebugBots`, `Server.Roster`.
 - **Manche seul (panneau de debug, Studio seulement)** : en Play Solo, panneau à gauche (`P` le replie, le déplie et

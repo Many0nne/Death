@@ -66,7 +66,7 @@ return function(T, Loader)
 			end
 		)
 
-		T.it("lancée par-dessus la tête : sort par le haut, plus rien à l'écran à 0,8 s, ni ensuite", function()
+		T.it("lancée par-dessus la tête : sort par le haut, plus rien à l'écran à 0,95 s, ni ensuite", function()
 			for _, age in { G.REVEAL.gone, 1, 1.2 } do
 				T.expect(not G.visible(frameAt(Veil.Revealing, age)), string.format("cachée à %.2f s", age))
 			end

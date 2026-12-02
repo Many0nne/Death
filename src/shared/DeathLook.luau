@@ -44,7 +44,7 @@ DeathLook.SHIMMER = table.freeze({ amount = 0.05, speed = 7.3 })
 DeathLook.TRACES = table.freeze({
 	flicker = table.freeze({ radius = 15, full = 3, depth = 0.3 }),
 	breath = table.freeze({ radius = 12, period = 2.6, puff = 3 }),
-	frost = table.freeze({ step = 2.6, side = 0.45, life = 3.5, start = 0.35, range = 30 }),
+	frost = table.freeze({ step = 2.6, side = 0.45, life = 3.5, start = 0.45, range = 30 }),
 	sound = table.freeze({ radius = 12, volume = 0.35 }),
 })
 -- Signal de révélation (docs/design.md « Se révéler », dans DeathRules.REVEAL_SIGNAL_RADIUS studs), le moment fort :

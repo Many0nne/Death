@@ -22,10 +22,12 @@ DeathGauze.REST_HEM = 1.12
 DeathGauze.GONE_HEM = -0.45
 -- Révélation : prise de l'ourlet (la main l'atteint en bas du cadre), puis lancer par-dessus la tête depuis le haut du
 -- cadre (la gaze part de `throw` et sort par le haut à `gone`, secondes)
-DeathGauze.REVEAL = table.freeze({ grab = 0.2, held = 0.32, throw = 0.6, gone = 0.8 })
+-- (réglé dans Studio : sortie à 0,8 s, la gaze disparaissait en un dixième de seconde, sans qu'on la voie glisser)
+DeathGauze.REVEAL = table.freeze({ grab = 0.2, held = 0.32, throw = 0.6, gone = 0.95 })
 -- Voile : la gaze retombe jusqu'aux doigts en haut du cadre (de `grab` à `held`), puis lâcher sur le visage et fin de
 -- la chute (secondes)
-DeathGauze.VEIL = table.freeze({ grab = 0.4, held = 0.62, release = 1.28, fallen = 1.5 })
+-- (réglé dans Studio : à partir de 0,4 s, la main montait seule et la gaze n'apparaissait qu'une fois la main en haut)
+DeathGauze.VEIL = table.freeze({ grab = 0.25, held = 0.6, release = 1.28, fallen = 1.5 })
 -- Forme de l'ourlet autour de la prise : écart des côtés (part de la hauteur de l'écran ; positif : les côtés pendent
 -- plus bas que les doigts quand la main soulève, négatif : ils restent relevés quand elle ramène la gaze) et largeur
 -- du pincement (part de la largeur de l'écran)

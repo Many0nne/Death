@@ -924,8 +924,10 @@ Itération 2 : modèle asset 112104962885090 (faux lame vers l'avant, manches au
 ### Voilée / révélée (#142)
 
 Les deux états de la Mort v2 (`docs/design.md`, règles `Shared.DeathRules`) et leurs passages animés, sans toucher au
-modèle (`Death.rbxm` inchangé) : les gestes réutilisent le rig du corps (#110, #111), le tissu près de l'œil est fait
-à l'exécution.
+modèle (`Death.rbxm` inchangé) : les gestes réutilisent le rig du corps (#110, #111), la gaze devant l'œil est une
+interface faite à l'exécution. **Itération 2** (retours de l'utilisateur sur la PR #158) : en première personne, la
+Mort voilée voit à travers la gaze de son voile (plus de cape devant la caméra ni de pans au bord du regard) ; vue des
+mortels, elle est invisible, trahie seulement par des traces de près et un léger trouble dans un faisceau.
 
 **Poses clés ajoutées** (`tools/blender/viewmodel_keys.py`, mêmes règles que #111 : IK, pronation par le radius,
 doigts posés phalange par phalange, `DeathViewmodelKeys.luau` régénéré, poses de #111 inchangées au bit près) :
@@ -935,48 +937,91 @@ doigts posés phalange par phalange, `DeathViewmodelKeys.luau` régénéré, pos
   dresse devant à droite, lame en haut du cadre ;
 - `VeilStart` : la main gauche saisit le bord gauche de la cape ; `VeilSweep` : elle le tire devant la caméra jusqu'au
   centre, au-dessus du manche (plus bas, elle semblait saisir la faux, rendu Blender).
+- Itération 2 : `GauzeLow` : la main gauche tient l'ourlet de la gaze en bas du cadre (poignet presque hors du cadre,
+  paume vers la caméra, doigts repliés sur le tissu, prise vers les trois quarts de la hauteur) ; `GauzeHigh` : elle le
+  tient en haut du cadre (coude dehors, l'avant-bras entre en diagonale par la gauche ; coude bas, la manche couvrait
+  le milieu de l'écran). Les deux à 1,3 stud de l'œil au moins (plus près, les doigts tournés vers la caméra passaient
+  sous 0,9 stud). Essais écartés (règles de cadrage) : sortir la main par le haut pour rejeter la gaze par-dessus la
+  tête (`HoodThrow` et deux variantes) : l'épaule est juste à côté de l'œil, le bras levé passait sous le plan proche
+  de la caméra et sa manche couvrait la moitié gauche et la liste des mortels ; la main lance donc la gaze depuis le
+  haut du cadre et la gaze sort seule. `HoodGrab`, `HoodThrow`, `VeilStart`, `VeilSweep` restent pour le geste du corps.
 - Mesures (Blender) : coude le plus plié 109° (`VeilStart`, sous les 120° de #127), torsion restante au poignet gauche 16° au
   plus (`HoodThrow`) ; cadrage (Lune, `tests/lib/ViewmodelFraming.luau`, 13 instants de chaque geste) : aucune main ni
   faux sur le HUD, rien coupé par le plan proche, bras jamais croisés, main gauche à plus de 0,9 stud de l'œil.
 
-**Viewmodel** (`Shared.DeathViewmodelPose`, états `Reveal` et `Veil`, calés sur `DeathVeilAt`) : révélation `Rest` →
-`HoodGrab` (0,3 s) → `HoodThrow` (0,55 s) → `ScytheRaise` (0,9 s, tenue), puis fondu vers le repos ; voile `Rest` →
-`VeilStart` (0,3 s) → `VeilSweep` (0,75 s, tenue jusqu'à 1,05 s) → `Rest` (1,6 s). Les bras voilés gardent le voile
-noir de #111, levé au rythme du geste.
+**Viewmodel** (`Shared.DeathViewmodelPose`, états `Reveal` et `Veil`, calés sur `DeathVeilAt`), itération 2 :
+révélation `Rest` → `GauzeLow` (0,3 s) → `GauzeHigh` (0,6 s, tenue jusqu'à 0,68 s, le lancer) → `ScytheRaise` (1,05 s,
+tenue), puis fondu vers le repos ; voile `Rest` → `GauzeHigh` (0,6 s, tenue jusqu'à 0,7 s) → `GauzeLow` (1,28 s) →
+`Rest` (1,85 s). Voilée, bras et faux sont un peu assombris (voile noir à 0,65), jamais transparents : derrière la
+gaze, à demi transparents, ils se perdaient.
 
-**Tissu au bord du regard** (`Shared.DeathDrape`, `Client.DeathViewmodel`) : 17 lés pour le bord de la capuche (arc
-de 150° à 1,05 stud de l'œil, bas irrégulier) et 2 × 8 lés pour les pans de la cape (cercle de 1,15 stud, du bord
-intérieur jusqu'à 118°), matière `Fabric`, teinte (34, 31, 40). Voilée, la capuche borde le haut du cadre et les pans
-les côtés, à 92 % du demi-champ horizontal de la caméra réelle (56° à 1611 × 759, 52° en 16:9 : réglé sur l'écran,
-sinon un écran 16:9 ne voyait plus la cape, revue de code). Révélation : la capuche bascule en arrière avec la main
-(0,3 → 0,6 s), les pans sortent par les côtés (0,35 → 0,8 s). Voile : le bord du pan gauche suit la main (5° après le
-poignet, sous les doigts), le droit vient à sa rencontre, cape fermée à 0,8 s, dissoute lé par lé de 1 à 1,5 s (4
-bouffées de fumée par lé), puis la capuche retombe et les pans reviennent (1,5 → 2 s).
-- Constaté dans Studio et corrigé : des lés de largeur fixe laissaient les côtés à nu une fois la cape fermée ; des lés
-  tous à demi transparents se superposaient en bandes pendant la dissolution ; la couleur de base de la cape (12, 12,
-  15) donnait un aplat noir ; un pli de 14° découpait le bord de la capuche en dents de scie (réduit à 4°, le bord
-  reste en lambeaux nets).
-- Coût mesuré (Studio, client, 120 images) : viewmodel complet 554 µs par image (347 µs en #111).
+**Gaze du voile** (`Shared.DeathGauze`, `Client.DeathGauzeView`, itération 2 ; remplace le tissu au bord du regard
+de l'itération 1, `Shared.DeathDrape`, retiré) : une `ScreenGui` locale (`DisplayOrder` −1 : sous le HUD et les
+bandeaux, à 0 ; à 5 elle les couvrait) couvre l'écran d'une gaze découpée en 64 colonnes jointives au pixel dont le bas
+suit l'ourlet ; la trame et les plis restent alignés d'une colonne à l'autre ; l'ourlet est une ligne brisée de 64
+segments inclinés posés sur le bas des colonnes (découpé en colonnes, il faisait des marches d'escalier, constaté
+dans Studio). Couches : fond uni (10, 9, 14) à 0,72 de transparence, trame répétée tous les 112 pixels (16 fils, à
+0,62), plis étirés (à 0,2), ourlet (46 pixels, bord roulé et effilochures). Réglé dans Studio : à 0,6 / 0,3 / 0,1 et
+une trame de 160 pixels, la trame faisait une grille nette et la vue était trop sombre pour chasser. Mouvements :
+sautillement de 5 pixels à la marche, dérive lente, souffle (teinte ±0,035 sur 4,2 s), traîne quand le regard tourne,
+balancement amorti après le lâcher ; fronces plus denses sous les doigts.
+- Ourlet sous les doigts : point de prise de la main gauche (`DeathViewmodelPose.gripPoint`, milieu du majeur)
+  projeté à l'écran. Révélation : prise de 0,2 à 0,32 s, la gaze suit la main jusqu'en haut du cadre (côtés qui
+  pendent 0,32 écran plus bas que les doigts), lancée de 0,6 s, sortie par le haut à 0,95 s (à 0,8 s, on ne la voyait
+  pas glisser). Voile : la gaze retombe de derrière la tête de 0,25 à 0,6 s jusqu'aux doigts (à partir de 0,4 s, elle
+  n'apparaissait qu'une fois la main en haut), en pointe sous les doigts (côtés relevés de 0,22), lâchée de 1,28 à
+  1,5 s. Vue voilée (`Shared.DeathSight`) calée sur la gaze : nette de 0,3 à 0,8 s à la révélation, voilée de 0,7 à
+  1,3 s au voile ; teinte violette allégée à (228, 220, 255) (la gaze assombrit déjà) ; flou au-delà de 15 studs
+  gardé.
+- **Textures** (`tools/blender/veil_gauze.py`, graine 142, `blender -b --factory-startup --python
+  tools/blender/veil_gauze.py -- <dossier> [aperçu.png]`), sources `assets/textures/death/veil_weave.png` (trame,
+  256 × 256), `veil_folds.png` (plis, 512 × 256), `veil_hem.png` (ourlet, 512 × 64), blanches (la couleur vient de
+  l'interface), envoyées par Open Cloud (type Image) : trame **112650272428871**, plis **116888791796769**, ourlet
+  **106588810470929** (modération approuvée, la trame après revue).
+- Coût mesuré (Studio, client, 120 images) : viewmodel complet avec la gaze 453 µs par image (554 µs avec le tissu de
+  l'itération 1, 347 µs en #111).
 
 **Corps vu d'un mortel** (`Client.CloakAnimator`, `Shared.DeathLook.veilFrame`) : le geste joue les mêmes poses clés
 sur le corps (main gauche sur la capuche puis par-dessus, faux dressée ; main gauche qui referme la cape) : les bras
 passent par les articulations du rig (`Motor6D.Transform` : la faux, soudée à la main droite, suit), les os sans pièce
 (radius, doigts, manches) par `Bone.Transform`. La cape se déploie à la révélation (`CloakMotion.shapeRotation` : 11°
 par os à plein, plus large derrière, pic vers 0,5 s) et s'enroule au voile (6° vers le corps et 8° autour par os).
-Fondus : la silhouette sort du trouble de 0,2 à 0,8 s (le trouble enfle à 1,5 fois puis s'efface, bouffée de fumée à
-0,25 s) ; au voile, elle s'y dissout de 0,6 à 1,3 s (bouffée à 0,9 s). Mesuré côté client : la faux reste à 2,1 studs
+Fondus (itération 2) : le vrai modèle apparaît à partir de rien de 0,2 à 0,8 s ; au voile, il se dissout de 0,6 à
+1,3 s jusqu'à disparaître (plus de trouble ni de bouffée de fumée). Mesuré côté client : la faux reste à 2,1 studs
 au moins du sol pendant le geste.
 
-**Trouble** (`Client.DeathView`, `Shared.DeathLook`) : la colonne d'ombre de #98 est retirée ; sa géométrie
-(`DeathLook.column`) sert de volume au trouble, 19 ellipsoïdes en `Glass` (transparence 0,8 à pleine force, ils
-déforment ce qu'il y a derrière ; chaque volume respire de ±5 % à 7,3 rad/s) sous un remplissage noir bleuté à 0,88.
-Part visible selon la lumière sur la Mort (`DeathLit`) et la distance : éclairée, pleine jusqu'à 15 studs et nulle à
-25 ; dans le noir, 15 % au plus et nulle à 14 studs. Le filet de fumée au sol, la traînée et les braises suivent la
-même part (revue de code : à pleine force dans le noir, elles trahissaient la Mort de loin).
-- Constaté dans Studio (cour éclairée, lampadaire) : à 10 studs le trouble se lit en silhouette sombre et floue sur le
-  sol éclairé ; à 20 studs à peine ; dans le noir, rien à 10 studs, même à contre-jour d'une lampe.
+**Vue des mortels, voilée** (itération 2, `Client.DeathView`, `Client.DeathCues`, règles `Shared.DeathLook`) :
+**rien sur le corps**, quel que soit l'éclairage (plus de trouble en verre, de remplissage, de fumée ni de braises ;
+l'attribut `DeathLit` est retiré). Constaté dans Studio, cour éclairée par le lampadaire : rien à 10 ni à 20 studs, de
+face comme de profil.
+- **Dans un faisceau** (`DeathInBeam`, publié désormais aussi sur la Mort voilée par `Server.FlashlightService`) : la
+  géométrie de la colonne de #98 (`DeathLook.column`, 19 ellipsoïdes en `Glass`, sans flancs de fumée ni volumes de
+  fumée) fait onduler l'air là où elle se tient, verre à 0,9 de transparence, plein jusqu'à 12 studs du regard, plus
+  rien à 18. Constaté à 10 studs : le lampadaire ondule à travers une silhouette pâle, à peine marquée. La dissipation
+  par la lampe (3 s) est inchangée (#145).
+- **Traces de près** (locales au mortel) : lampes de la maison et lampes torche qui vacillent sans coupure à moins de
+  15 studs d'elle (baisse d'éclat jusqu'à 30 %, pleine à 3 studs) ; buée de respiration du mortel à moins de 12 studs
+  (3 volutes à 0,85, toutes les 2,6 s) ; givre à chacun de ses pas (un tous les 2,6 studs glissés, en quinconce de
+  0,45 stud ; deux taches ovales de glace pâle tirées au hasard, 0,5-0,75 × 0,8-1,15 stud ; transparence de 0,45 à 1
+  en 3,5 s ; un disque unique se lisait comme une pièce posée au sol) ; frôlement (son provisoire : le vent de chute de
+  Roblox ralenti à 0,55, volume 0,12 à 0,35 selon la vitesse, coupé à 12 studs).
+- **Mesuré dans Studio** (lampadaire de la cour, éclat 1,5) : Mort voilée à 25 studs, éclat fixe ; à 7,7 studs, éclat
+  de 1,28 à 1,42 (5 à 15 % de baisse) ; sous le lampadaire (6 studs), de 1,20 à 1,40 (7 à 20 %). Givre : 6 traces
+  sur 16 studs glissés à 8 studs/s, effacées en 3,5 s. Le frôlement n'est pas mesuré (son non capté par la vidéo).
+- **Signal de révélation** (`DeathLook.REVEAL_SIGNAL`, 25 studs, inchangé sauf la buée) : lampes qui vacillent fort
+  (de 15 à 100 % avec 18 % d'images éteintes), buée de 10 volutes toutes les 0,9 s pendant 3 s, souffle grave. La buée
+  est posée sous le regard et plus diffuse (0,68, 0,6 stud) : au centre de l'écran, elle faisait une boule blanche qui
+  cachait la Mort en train de se révéler (vidéo). **L'étoile blanche** de la vidéo de l'itération 1 était cette buée
+  avant qu'elle reçoive sa texture de fumée (corrigé en `f0a9873`), pas l'indice `TrapCue` des pièges (#156).
 
-**Captures** (Studio, ferme de #147, écran 1611 × 670) : `docs/mort/v142/apres/` ; « avant » :
+**Captures de l'itération 2** (Studio, ferme de #147, écran 1611 × 670) : `docs/mort/v142/iter2/` (viewmodel au
+spawn du hangar (284 ; 3,65 ; 66) regard vers −Z, comme l'itération 1 ; vue d'un mortel : Mort bot figée par
+`DebugBotIdle` en (195 ; 90) tournée vers +Z, à 5 studs du lampadaire de la cour ; mortel en (195 ; 100) et
+(195 ; 110) de face, (185 ; 90) et (175 ; 90) de profil) ; vidéos `docs/mort/v142/iter2/video/` (révélation puis voile
+vus de la Mort ; vue d'un mortel : glissade, givre, faisceau, révélation, Mort immobile au centre). L'itération 1
+(`docs/mort/v142/apres/`) est l'« avant ».
+
+**Captures de l'itération 1** (Studio, ferme de #147, écran 1611 × 670) : `docs/mort/v142/apres/` ; « avant » :
 `docs/mort/v142/avant/vue-mort-repos.jpg` (même regard depuis (284 ; 6,46 ; 65,9)) et, pour la vue d'un mortel, les
 captures de la colonne d'ombre de #98 (`docs/mort/v98/`, `docs/mort/mortel-ombre*.jpg`) : le bot Mort de la v1 ne se
 fige pas, pas de cadrage identique possible. Vidéos : `docs/mort/v142/video/`. Rendus Blender des nouvelles poses :

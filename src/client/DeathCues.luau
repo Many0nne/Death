@@ -36,9 +36,13 @@ local BREATH_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
 local RUMBLE = { id = "rbxasset://sounds/action_swim.mp3", speed = 0.32, rollOff = 30 }
 -- Frôlement de la Mort voilée (provisoire) : le vent de la chute de Roblox, ralenti et très bas, en boucle
 local RUSTLE = { id = "rbxasset://sounds/action_falling.mp3", speed = 0.55, rollOffMin = 2 }
--- Givre : disque de glace pâle posé à plat, un peu au-dessus du sol (diamètre, épaisseur en studs)
-local FROST_COLOR = Color3.fromRGB(205, 228, 242)
-local FROST_SIZE = Vector3.new(0.04, 0.95, 0.95)
+-- Givre : deux taches ovales de glace pâle posées à plat, un peu au-dessus du sol, de tailles et d'angles tirés au
+-- hasard (constaté dans Studio : un disque unique de 0,95 stud se lisait comme une pièce posée au sol, trop net) ;
+-- largeur et longueur de la tache principale (studs), part de la seconde, décalage de la seconde
+local FROST_COLOR = Color3.fromRGB(214, 232, 246)
+local FROST_SIZE = { width = NumberRange.new(0.5, 0.75), length = NumberRange.new(0.8, 1.15) }
+local FROST_SECOND = 0.6
+local FROST_SPREAD = 0.35
 -- Vacillement des traces : vitesse du bruit (le facteur change en douceur, pas d'une image à l'autre)
 local TRACE_FLICKER_SPEED = 9
 
@@ -119,7 +123,7 @@ local function makeBreath(parent: Attachment, name: string, transparency: number
 		NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.2), NumberSequenceKeypoint.new(1, size) })
 	emitter.Lifetime = NumberRange.new(0.8, 1.3)
 	emitter.Speed = NumberRange.new(0.6, 1)
-	emitter.SpreadAngle = Vector2.new(15, 15)
+	emitter.SpreadAngle = Vector2.new(25, 15)
 	emitter.Drag = 2
 	-- devant le visage : l'attache suit la caméra, la buée part vers l'avant
 	emitter.EmissionDirection = Enum.NormalId.Front
@@ -145,8 +149,10 @@ function DeathCues.start()
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "DeathBreath"
 	attachment.Parent = workspace.Terrain
-	local strongBreath = makeBreath(attachment, "RevealBreath", 0.5, 0.8)
-	local faintBreath = makeBreath(attachment, "TraceBreath", 0.8, 0.45)
+	-- (réglé dans Studio : à 0,5 de transparence et 0,8 stud, la buée du signal faisait une boule blanche au centre de
+	-- l'écran, qui cachait la Mort en train de se révéler)
+	local strongBreath = makeBreath(attachment, "RevealBreath", 0.68, 0.6)
+	local faintBreath = makeBreath(attachment, "TraceBreath", 0.85, 0.4)
 	-- Givre posé (local, hors des personnages)
 	local frostFolder = Instance.new("Folder")
 	frostFolder.Name = "DeathFrost"
@@ -186,23 +192,36 @@ function DeathCues.start()
 		if not hit then
 			return
 		end
-		local part = Instance.new("Part")
-		part.Name = "Frost"
-		part.Shape = Enum.PartType.Cylinder
-		part.Size = FROST_SIZE
-		part.Material = Enum.Material.Ice
-		part.Color = FROST_COLOR
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		part.Transparency = DeathLook.frostTransparency(0)
-		-- axe du cylindre vers le haut : un disque à plat, tourné dans le sens de la marche
-		part.CFrame = CFrame.lookAt(hit.Position + hit.Normal * 0.03, hit.Position + hit.Normal * 0.03 + ahead)
-			* CFrame.Angles(0, 0, math.rad(90))
-		part.Parent = frostFolder
-		table.insert(frosts, { part = part, at = now })
+		-- repère posé sur le sol, tourné dans le sens de la marche
+		local base = CFrame.lookAt(hit.Position + hit.Normal * 0.03, hit.Position + hit.Normal * 0.03 + ahead)
+		for k = 1, 2 do
+			local scale = if k == 1 then 1 else FROST_SECOND
+			local part = Instance.new("Part")
+			part.Name = "Frost"
+			part.Size = Vector3.new(
+				FROST_SIZE.width.Min + math.random() * (FROST_SIZE.width.Max - FROST_SIZE.width.Min),
+				0.04,
+				FROST_SIZE.length.Min + math.random() * (FROST_SIZE.length.Max - FROST_SIZE.length.Min)
+			) * Vector3.new(scale, 1, scale)
+			part.Material = Enum.Material.Ice
+			part.Color = FROST_COLOR
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.CastShadow = false
+			part.Transparency = DeathLook.frostTransparency(0)
+			-- ellipse aplatie (la sphère remplit la pièce), tournée et décalée au hasard
+			local mesh = Instance.new("SpecialMesh")
+			mesh.MeshType = Enum.MeshType.Sphere
+			mesh.Parent = part
+			local shift = if k == 1
+				then Vector3.zero
+				else Vector3.new((math.random() - 0.5) * 2 * FROST_SPREAD, 0, (math.random() - 0.5) * 2 * FROST_SPREAD)
+			part.CFrame = base * CFrame.new(shift) * CFrame.Angles(0, math.rad(math.random(-30, 30)), 0)
+			part.Parent = frostFolder
+			table.insert(frosts, { part = part, at = now })
+		end
 	end
 
 	-- Cette méthode permet de faire vaciller une lumière lorsque la frame passe : facteur d'éclat (1 : rien) appliqué à
@@ -330,7 +349,8 @@ function DeathCues.start()
 		-- buées devant le visage : celle du signal, épaisse ; celle des traces, à peine visible
 		local camera = workspace.CurrentCamera
 		if camera then
-			attachment.WorldCFrame = camera.CFrame * CFrame.new(0, -0.35, -0.9) * CFrame.Angles(math.rad(-10), 0, 0)
+			-- sous le regard (la bouche), la buée part vers l'avant et le bas : elle ne couvre pas le centre de l'écran
+			attachment.WorldCFrame = camera.CFrame * CFrame.new(0, -0.75, -1.1) * CFrame.Angles(math.rad(-20), 0, 0)
 			if now < revealBreathUntil then
 				if now >= nextRevealPuff then
 					nextRevealPuff = now + SIGNAL.breathPeriod
