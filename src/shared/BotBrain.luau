@@ -254,10 +254,17 @@ function BotBrain.deathGoal(view): Goal?
 end
 
 -- Cette méthode permet de donner l'état de voile que veut un bot Mort pour son objectif lorsqu'il réfléchit (#142) :
--- révélée près d'un agonisant à faucher ou d'un mortel à frapper (#144), voilée sinon (souffle, pièges, errance).
-function BotBrain.wantedVeil(goal: Goal?, from: Vector3): string
+-- révélée près d'un agonisant à faucher ou d'un mortel à frapper (#144), voilée sinon (souffle, pièges, errance). Déjà
+-- montrée (`current`) en chasse, elle le reste tant que sa cible est à portée de chasse : révélée, elle court plus vite
+-- qu'un mortel, alors que se voiler puis se révéler lui coûterait 4 s (constaté dans Studio : elle lâchait tout fuyard).
+function BotBrain.wantedVeil(goal: Goal?, from: Vector3, current: string?): string
 	if goal and (goal.kind == Goal.Reap or goal.kind == Goal.Strike) and goal.position then
-		if BotBrain.flatDistance(goal.position, from) <= BotBrain.REVEAL_RANGE then
+		local distance = BotBrain.flatDistance(goal.position, from)
+		if distance <= BotBrain.REVEAL_RANGE then
+			return DeathRules.Veil.Revealed
+		end
+		local shown = DeathRules.isShown(current) or current == DeathRules.Veil.Revealing
+		if goal.kind == Goal.Strike and shown and distance <= BotBrain.HUNT_RANGE then
 			return DeathRules.Veil.Revealed
 		end
 	end

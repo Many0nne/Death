@@ -186,6 +186,19 @@ return function(T, Loader)
 			local goal = BotBrain.deathGoal({ position = ORIGIN, targets = { mortal } })
 			T.expectEqual(BotBrain.wantedVeil(goal, ORIGIN), "Revealed")
 			T.expectEqual(BotBrain.wantedVeil(goal, Vector3.new(-20, 3, 0)), "Veiled", "loin : voilée, rapide")
+			-- déjà révélée en chasse : elle le reste tant que la cible est à portée de chasse
+			T.expectEqual(BotBrain.wantedVeil(goal, Vector3.new(-10, 3, 0), "Revealed"), "Revealed")
+			T.expectEqual(
+				BotBrain.wantedVeil(goal, Vector3.new(12 - BotBrain.HUNT_RANGE - 5, 3, 0), "Revealed"),
+				"Veiled",
+				"cible hors de chasse : elle se voile"
+			)
+			local reap = { kind = Goal.Reap, id = 7, position = mortal.position, reach = 5, hold = 4 }
+			T.expectEqual(
+				BotBrain.wantedVeil(reap, Vector3.new(-10, 3, 0), "Revealed"),
+				"Veiled",
+				"fauchage : inchangé"
+			)
 			T.expect(BotBrain.veilAllows(goal, "Revealed"))
 			T.expect(not BotBrain.veilAllows(goal, "Raised"), "pas pendant la faux dressée")
 			T.expect(not BotBrain.veilAllows(goal, "Veiled"))

@@ -555,7 +555,7 @@ function BotDriver.start(services)
 			-- Voilée / révélée (#142) : révélée près d'un agonisant, voilée sinon ; à portée mais pas dans le bon état,
 			-- l'invite refuserait : elle attend la fin de sa transition, sans bruit, puis renonce
 			local veil = bot:GetAttribute(LightAttributes.Veil)
-			if services.death and BotBrain.shouldToggleVeil(veil, BotBrain.wantedVeil(goal, position)) then
+			if services.death and BotBrain.shouldToggleVeil(veil, BotBrain.wantedVeil(goal, position, veil)) then
 				services.death:toggleVeil(bot)
 				veil = bot:GetAttribute(LightAttributes.Veil)
 			end

@@ -31,6 +31,9 @@ local Outcome = Scythe.Outcome
 local BLADE_HEIGHT = 1
 -- Invite « Relever » interrompue (un des deux a bougé) : cachée ce temps-là (secondes), ce qui lâche le maintien
 local HELP_BREAK = 0.6
+-- Maintien lâché : gardé ce temps-là (secondes) pour le déclenchement, que Roblox envoie après PromptButtonHoldEnded
+-- (constaté dans Studio : sans ce délai, toute relève finie était refusée), puis oublié
+local HELP_RELEASE = 0.5
 
 local ScytheService = {}
 ScytheService.__index = ScytheService
@@ -104,7 +107,9 @@ function ScytheService.new(deps: Deps?)
 		marks = {} :: { [any]: { prompt: any?, root: any? } }, -- mortel marqué -> invite « Relever » posée sur lui
 		boosts = {} :: { [any]: number }, -- mortel -> fin de sa poussée de vitesse (horloge)
 		-- invite -> maintien en cours : mortel qui relève, début (horloge), positions de départ des deux
-		helps = {} :: { [any]: { helper: any, began: number, helperFrom: Vector3, markedFrom: Vector3 } },
+		helps = {} :: {
+			[any]: { helper: any, began: number, helperFrom: Vector3, markedFrom: Vector3, endedAt: number? },
+		},
 		blocked = {} :: { [any]: number }, -- invite cachée après une relève interrompue -> fin (horloge)
 	}, ScytheService)
 end
@@ -330,7 +335,7 @@ function ScytheService:_attach(player)
 	end, function(helper)
 		local help = self.helps[prompt]
 		if help and help.helper == helper then
-			self.helps[prompt] = nil
+			help.endedAt = self.deps.clock()
 		end
 	end)
 end
@@ -420,6 +425,13 @@ function ScytheService:step()
 		self:_attach(player)
 	end
 	for prompt, help in self.helps do
+		-- maintien lâché : plus surveillé, oublié s'il n'a pas été déclenché à temps
+		if help.endedAt then
+			if now - help.endedAt > HELP_RELEASE then
+				self.helps[prompt] = nil
+			end
+			continue
+		end
 		local marked = nil
 		for player, entry in self.marks do
 			if entry.prompt == prompt then
