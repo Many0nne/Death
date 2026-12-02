@@ -39,11 +39,15 @@ local OUTLINE_NAME = "DeathSightPrey"
 local REVEAL_NAME = "AgonyReveal"
 -- Attribut des corps de la Mort (Server.DeathBody.ATTRIBUTE) : un faux joueur Mort hors manche a le rôle Mortal
 local BODY_ATTRIBUTE = "DeathBody"
--- Halos : texture de bouffée ronde au bord vaporeux (celle de la fumée de l'ombre, #98, docs/assets.md), cœur plus
--- clair au milieu (part de la taille, part de blanc), vitesse d'apparition et de disparition (1/s), rayon arrêté avant
--- la lumière (studs : l'abat-jour ne la cache pas), pièces traversées au plus (vitres, voiles)
+-- Halos : texture de bouffée ronde au bord vaporeux (celle de la fumée de l'ombre, #98, docs/assets.md) ; la lueur est
+-- sous la gaze, le cœur plus clair par-dessus, dans l'interface de la gaze (la lumière qui perce entre les fils ; réglé
+-- dans Studio : sous la gaze seule, le lampadaire n'était qu'une tache brune) : part de la taille, part de blanc,
+-- opacité ; vitesse d'apparition et de disparition (1/s), rayon arrêté avant la lumière (studs : l'abat-jour ne la
+-- cache pas), pièces traversées au plus (vitres, voiles)
 local HALO_TEXTURE = "rbxassetid://105518246295498"
-local HALO_CORE = table.freeze({ size = 0.4, white = 0.55, opacity = 0.8 })
+local HALO_CORE = table.freeze({ size = 0.55, white = 0.35, opacity = 0.32, z = 4 })
+-- Interface de la gaze (Client.DeathGauzeView) où se pose le cœur des halos
+local GAUZE_GUI = "DeathGauze"
 local HALO_FADE = 6
 local HALO_SHORT = 1.5
 local HALO_PASSES = 3
@@ -138,7 +142,7 @@ local function newHalo(gui: ScreenGui): Halo
 		image.Parent = gui
 		return image
 	end
-	return { glow = blob("Glow", 1), core = blob("Core", 2), shown = 0, clear = false }
+	return { glow = blob("Glow", 1), core = blob("Core", HALO_CORE.z), shown = 0, clear = false }
 end
 
 -- Cette méthode permet de savoir si rien de solide ne cache une lumière à la caméra lorsque son tour de vérification
@@ -286,6 +290,10 @@ function DeathSight.start()
 			haloGui:Destroy()
 			haloGui = nil
 		end
+		-- les cœurs sont dans l'interface de la gaze, pas dans celle des halos
+		for _, halo in halos do
+			halo.core:Destroy()
+		end
 		table.clear(halos)
 		table.clear(checkOrder)
 	end
@@ -345,6 +353,9 @@ function DeathSight.start()
 			made.DisplayOrder = -2
 			made.Parent = playerGui
 			haloGui = made
+			for _, halo in halos do
+				halo.core:Destroy()
+			end
 			table.clear(halos)
 			gui = made
 		end
@@ -369,7 +380,13 @@ function DeathSight.start()
 			end
 		end
 		local height = gui.AbsoluteSize.Y
+		-- le cœur va dans l'interface de la gaze, par-dessus le tissu (sous la lueur s'il n'y a pas de gaze)
+		local gauze = playerGui:FindFirstChild(GAUZE_GUI)
+		local coreParent = if gauze and gauze:IsA("ScreenGui") then gauze else gui
 		for light, halo in halos do
+			if halo.core.Parent ~= coreParent then
+				halo.core.Parent = coreParent
+			end
 			local at = lights[light]
 			local target, size = 0, 0
 			local screen

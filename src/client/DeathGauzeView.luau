@@ -32,7 +32,8 @@ local TEXTURE = table.freeze({
 local COLOR = Color3.fromRGB(10, 9, 14)
 local SHEET_COLOR = Color3.fromRGB(20, 17, 27)
 local THREAD_COLOR = Color3.fromRGB(58, 52, 72)
-local LOOK = table.freeze({ tint = 0.3, weave = 0.55, folds = 0.25 })
+-- (itération 4, réglé dans Studio : à 0,3, un mur à 3 studs ne se voyait plus du tout)
+local LOOK = table.freeze({ tint = 0.42, weave = 0.55, folds = 0.25 })
 -- Taille d'un carreau de trame (pixels : 16 fils, un fil tous les 7 pixels ; plus gros, elle faisait une grille)
 local TILE = 112
 -- Bord épaissi (itération 3) : hauteur de la bande (part de la hauteur de l'écran) et transparence de la bande au bord
@@ -40,7 +41,7 @@ local TILE = 112
 -- ; part de la bande qui déborde sous l'ourlet
 -- (itération 4 : au bord, aussi dense que la gaze, elle cache le bas en escalier des colonnes)
 -- ; part dense de la bande (au-dessus de l'ourlet) qui suffit à cacher un coin de colonne
-local EDGE = table.freeze({ height = 0.05, edge = 0.3, middle = 0.75, below = 0.12, dense = 0.45 })
+local EDGE = table.freeze({ height = 0.05, edge = 0.42, middle = 0.78, below = 0.12, dense = 0.45 })
 -- Fils effilochés sous l'ourlet : place dans le tissu (part de sa largeur), longueur (part de la hauteur de l'écran,
 -- 1,5 % au plus) et inclinaison (degrés) ; épais de 2 pixels, transparence au départ
 local THREADS = table.freeze({

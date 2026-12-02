@@ -81,9 +81,10 @@ DeathSight.focus = table.freeze({
 -- voile) : début et fin (studs, voilée), couleur presque noire (celle du tissu), fin au-delà de laquelle il ne compte
 -- plus (studs) et part voilée de la vue à partir de laquelle il remplace l'Atmosphere ; en deçà, l'Atmosphere de la
 -- nuit s'épaissit jusqu'à `haze` (Density), pour que le passage de l'une à l'autre ne saute pas (revue de code)
+-- (réglé dans Studio : de 0,5 à 5, un mur à 3 studs était déjà noyé)
 DeathSight.fog = table.freeze({
-	start = 0.5,
-	finish = 5,
+	start = 1.5,
+	finish = 5.5,
 	color = Color3.fromRGB(8, 7, 12),
 	far = 2000,
 	threshold = 0.3,

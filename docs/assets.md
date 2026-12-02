@@ -1000,6 +1000,35 @@ balancement amorti après le lâcher ; fronces plus denses sous les doigts.
   propriétés qui changent sont écrites. Coût mesuré : à 200 colonnes, 3 ms par image pendant le geste (refusé) ; à 128
   avec ces réglages, 520 à 680 µs (repos, révélation et voile joués en boucle ; la mesure varie d'une session à
   l'autre).
+- **Itération 4 : gaze presque opaque, ourlet lissé.** La Mort voilée ne voit presque rien (décision de l'utilisateur) :
+  la gaze (`LOOK.tint` 0,42, fond un peu plus clair que le tissu, fils plus clairs encore pour que la trame se lise sur
+  une scène noire ; à 0,3, un mur à 3 studs ne se voyait plus) remplit l'écran, et un brouillard sombre propre à son
+  client (`Shared.DeathSight.fog` : `Lighting.FogStart` 1,5, `FogEnd` 5,5, couleur (8, 7, 12)) avale la scène au-delà.
+  Roblox ignore `Lighting.Fog*` tant qu'une `Atmosphere` est sous `Lighting` : `Client.DeathSight` la retire localement
+  le temps du voile ; sous 30 % de vue voilée, elle reste et s'épaissit (`hazeAt`, jusqu'à 0,75) pour que le passage
+  de l'une à l'autre ne saute pas. Profondeur de champ nette à 1,5 stud (masses proches floues). Les lumières
+  (lampes, lampadaires, lampes torche : `Client.SceneLights`) passent en **halos** : lueur colorée sous la gaze
+  (interface « DeathHalos », `DisplayOrder` −2), cœur plus clair par-dessus le tissu (dans l'interface de la gaze,
+  `ZIndex` 4 : sous la gaze seule, le lampadaire n'était qu'une tache brune), texture de bouffée de #98 ; taille et
+  opacité selon la distance et l'éclat (`DeathSight.haloLook`), plus forts pour un faisceau tourné vers elle ; cachés
+  derrière un mur (un rayon par image, à tour de rôle, vitres traversées). Silhouettes des mortels seulement de tout
+  près (`silhouetteAt` : pleines à 3,5 studs, plus rien à 6). **Ourlet** : chaque colonne s'arrête au plus haut de ses
+  deux bords (descendue au plus de la partie dense de la bande), et la bande du bord, aussi dense que la gaze à
+  l'ourlet (transparence 0,42), trace seule la ligne : plus de marches (itération 3 : colonnes coupées au milieu, la
+  moitié de la marche dépassait sous la ligne, sur la gauche où les colonnes sont larges).
+  - **Ordre d'affichage** : halos (−2), gaze (−1), HUD et le reste (0 et plus). La perception des cœurs (#143) doit se
+    dessiner dans une `ScreenGui` à `DisplayOrder` 0 ou plus, par projection à l'écran : un `BillboardGui` est rendu
+    avec la 3D, donc sous la gaze.
+  - **Mesuré dans Studio** (cour de nuit) : mur encore deviné en masse sombre à 3,1 et 3,9 studs, plus rien à 4,9 ;
+    mortel (bot) visible à 4,6 studs, plus rien à 6,4 ; lampadaire en halo à 15 et à 32 studs ; lampe torche d'un
+    mortel en halo blanc à 19 studs. Coût : viewmodel 244 µs par image au repos (gaze sur une colonne) ; calcul des
+    halos (liste des lumières, un rayon, projections) 18 µs par image, hors écriture de l'interface.
+  - **Faux dressée** (viewmodel, `DeathViewmodelPose.RAISE_KEYS`, état `Raise`) : de la faux dressée de la
+    révélation (`ScytheRaise`), la main gauche rejoint le manche (`Reap0`, 0,3 s, recollée par `holdLeft`), puis la
+    faux se met en garde, armée haut à droite (`Reap1`, 0,62 s), tendue à moitié en tremblant ; révélée, fondu vers le
+    repos. Corps vu d'un mortel : la révélation s'achève sur la faux levée, tenue pendant la faux dressée
+    (`DeathLook.RAISE_KEYS`), puis rendue au repos en 0,5 s une fois révélée (`RELEASE_KEYS`) ; tout changement d'état
+    se fond en 0,3 s depuis la dernière pose montrée (`Client.CloakAnimator`).
 
 **Corps vu d'un mortel** (`Client.CloakAnimator`, `Shared.DeathLook.veilFrame`) : le geste joue les mêmes poses clés
 sur le corps (main gauche sur la capuche puis par-dessus, faux dressée ; main gauche qui referme la cape) : les bras
