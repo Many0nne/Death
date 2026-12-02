@@ -3,8 +3,8 @@
 --   quand le joueur quitte le rôle ; rien n'est écrit côté serveur, les mortels gardent Shared.NightLighting ;
 -- - correction colorimétrique propre (« DeathSight » sous Lighting, locale) à la place de celle de la nuit,
 --   désactivée localement le temps du rôle : violet de nuit voilée, neutre révélée ;
--- - vue voilée (itération 4 : elle ne voit presque rien) : brouillard sombre local (Lighting.Fog*, l'Atmosphere de la
---   nuit retirée localement le temps du voile, sinon Roblox l'ignore) qui avale tout au-delà de 5 studs, masses
+-- - vue voilée (itération 4, rouverte un peu par #169) : brouillard sombre local (Lighting.Fog*, l'Atmosphere de la
+--   nuit retirée localement le temps du voile, sinon Roblox l'ignore) qui avale tout au-delà de 24 studs, masses
 --   proches floues (« DeathSightFocus », DepthOfFieldEffect local), retirés révélée ; le passage suit le geste
 --   (Shared.DeathSight.veiledAmount, calé sur DeathVeilAt) ;
 -- - halos des lumières (lampes, lampes torche : Client.SceneLights) à travers la gaze, une interface locale juste sous
