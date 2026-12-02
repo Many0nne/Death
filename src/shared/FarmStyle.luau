@@ -3,6 +3,8 @@
 -- bâtiments (façade, soubassement, toit, menuiseries) et habillage des meubles de la ferme. Pur (aucune instance) :
 -- Shared.HouseGeometry place les blocs, Server.HouseBuilder les instancie. Références : docs/captures/v165/references.
 -- Teintes passées et désaturées, jamais de blanc pur : la correction de nuit (NightLighting) retire encore 45 %.
+-- Passées veut dire claires : façades, sols et intérieurs gardent une valeur proche des blocs gris de #159 (un mur
+-- éclairé par une lampe doit se lire de nuit) ; seuls toits, feuillage et bois goudronné restent sombres.
 local FarmStyle = {}
 
 -- Bloc d'un habillage dans le repère du meuble (même schéma que HouseStyle.Part) : x latéral, y vers le haut depuis le
@@ -24,46 +26,48 @@ local function s(material: string, r: number, g: number, b: number, transparency
 end
 
 -- Palette de la ferme, fondue dans HouseStyle.surfaces (noms distincts de ceux de la maison v1, vérifié par les tests)
+-- Tôle et fer rouillés en Metal : CorrodedMetal ressort rose saumon dans Studio quelle que soit la teinte (mesuré #165).
+-- Eau en plastique sombre réfléchissant : le verre renvoyait le bleu du ciel.
 FarmStyle.surfaces = {
 	-- Façades
-	Limewash = s("Plaster", 150, 142, 122),
-	FieldStone = s("Cobblestone", 100, 96, 88),
-	StoneWall = s("Cobblestone", 112, 106, 94),
-	BarnRed = s("WoodPlanks", 104, 50, 40),
-	BarnRedFaded = s("WoodPlanks", 116, 70, 56),
-	SilverWood = s("WoodPlanks", 114, 110, 102),
-	PaleBoards = s("WoodPlanks", 138, 130, 114),
+	Limewash = s("Plaster", 160, 154, 134),
+	FieldStone = s("Cobblestone", 128, 122, 112),
+	StoneWall = s("Cobblestone", 140, 134, 120),
+	BarnRed = s("WoodPlanks", 146, 78, 64),
+	BarnRedFaded = s("WoodPlanks", 150, 100, 82),
+	SilverWood = s("WoodPlanks", 150, 146, 136),
+	PaleBoards = s("WoodPlanks", 166, 158, 140),
 	TarredWood = s("WoodPlanks", 56, 52, 48),
-	OldBrick = s("Brick", 110, 76, 62),
-	CorrugatedGrey = s("CorrodedMetal", 104, 100, 92),
+	OldBrick = s("Brick", 140, 100, 84),
+	CorrugatedGrey = s("Metal", 114, 112, 104),
 	-- Toits
 	RoofSlate = s("Slate", 64, 66, 70),
 	Shingles = s("Slate", 78, 70, 62),
-	RustTin = s("CorrodedMetal", 120, 74, 50),
-	RustTinDark = s("CorrodedMetal", 92, 62, 46),
+	RustTin = s("Metal", 76, 48, 36),
+	RustTinDark = s("Metal", 58, 42, 34),
 	-- Menuiseries, encadrements, souches
-	TrimWhite = s("WoodPlanks", 160, 152, 138),
+	TrimWhite = s("WoodPlanks", 176, 168, 152),
 	TrimDark = s("Wood", 62, 54, 46),
 	ShutterGreen = s("WoodPlanks", 70, 82, 68),
 	GrimyGlass = s("Glass", 38, 44, 46, 0.15, 0.15),
-	Boards = s("WoodPlanks", 90, 74, 56),
+	Boards = s("WoodPlanks", 116, 98, 76),
 	Chimney = s("Brick", 92, 68, 58),
-	IronDark = s("CorrodedMetal", 68, 64, 60),
+	IronDark = s("Metal", 52, 48, 46),
 	-- Intérieurs
-	LimewashInside = s("Plaster", 138, 128, 110),
-	RawPlanks = s("WoodPlanks", 102, 84, 64),
-	FloorBoards = s("WoodPlanks", 84, 66, 50),
-	DirtFloor = s("Ground", 82, 72, 58),
-	ConcreteFloor = s("Concrete", 98, 96, 90),
-	StainedConcrete = s("Concrete", 122, 120, 108),
+	LimewashInside = s("Plaster", 158, 148, 128),
+	RawPlanks = s("WoodPlanks", 130, 110, 86),
+	FloorBoards = s("WoodPlanks", 112, 90, 70),
+	DirtFloor = s("Ground", 108, 96, 78),
+	ConcreteFloor = s("Concrete", 124, 122, 114),
+	StainedConcrete = s("Concrete", 140, 138, 126),
 	-- Sol et nature
-	Meadow = s("Grass", 82, 88, 58),
-	YardDirt = s("Ground", 88, 76, 60),
-	FieldSoil = s("Ground", 72, 60, 46),
-	PathMud = s("Mud", 76, 64, 50),
+	Meadow = s("Grass", 104, 108, 74),
+	YardDirt = s("Ground", 114, 100, 80),
+	FieldSoil = s("Ground", 94, 80, 62),
+	PathMud = s("Mud", 98, 86, 68),
 	ForestFloor = s("Ground", 50, 48, 40),
 	Hedgerow = s("LeafyGrass", 44, 54, 38),
-	PondWater = s("Glass", 30, 40, 40, 0.15, 0.25),
+	PondWater = s("SmoothPlastic", 22, 28, 26, 0, 0.05),
 	Bark = s("Wood", 62, 54, 46),
 	Foliage1 = s("LeafyGrass", 50, 62, 40),
 	Foliage2 = s("LeafyGrass", 60, 68, 42),
@@ -75,9 +79,9 @@ FarmStyle.surfaces = {
 	CornDry = s("Grass", 128, 116, 76),
 	-- Clôture, repères
 	FencePost = s("Wood", 76, 64, 52),
-	SiloConcrete = s("Concrete", 132, 130, 116),
-	SiloDome = s("CorrodedMetal", 108, 70, 50),
-	MillWood = s("WoodPlanks", 106, 100, 90),
+	SiloConcrete = s("Concrete", 156, 154, 140),
+	SiloDome = s("Metal", 74, 52, 40),
+	MillWood = s("WoodPlanks", 132, 126, 114),
 	MillSail = s("Wood", 118, 110, 96),
 	-- Meubles de ferme
 	Hay = s("Grass", 146, 128, 80),
@@ -85,12 +89,12 @@ FarmStyle.surfaces = {
 	Manure = s("Mud", 60, 48, 36),
 	Log = s("Wood", 96, 74, 54),
 	LogEnd = s("Wood", 128, 102, 72),
-	Rust = s("CorrodedMetal", 108, 66, 44),
-	FadedRed = s("CorrodedMetal", 118, 56, 44),
+	Rust = s("Metal", 76, 48, 36),
+	FadedRed = s("Metal", 88, 44, 36),
 	Tyre = s("Rubber", 36, 34, 32),
 	Tarp = s("Fabric", 44, 48, 44),
 	Sack = s("Fabric", 132, 118, 90),
-	MilkCan = s("CorrodedMetal", 126, 124, 116),
+	MilkCan = s("Metal", 98, 96, 90),
 	DarkWater = s("Glass", 18, 22, 22, 0, 0.3),
 	Straw = s("Fabric", 156, 136, 88),
 	Cloth = s("Fabric", 82, 72, 62),

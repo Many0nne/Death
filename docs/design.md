@@ -185,10 +185,11 @@ Lobby explorable, brumeux : la Mort y dépose ses âmes, essaie ses capes et ses
 ## Première carte v2 : la ferme isolée, la nuit
 Codée (#147), disposition refaite en #159 selon les règles des cartes du genre
 ([carte-regles.md](carte-regles.md) : règles chiffrées, sources, mesures) : `src/shared/FarmLayout.luau`, construite
-par `Server.HouseBuilder` en **blocs gris** (aucun habillage), relief en Terrain. Elle remplace la maison de la v1,
+par `Server.HouseBuilder`, habillée en #165 (voir « Habillage » ci-dessous), relief en Terrain. Elle remplace la maison de la v1,
 gardée comme banc d'essai des tests (`tests/fixtures/HouseLayout.luau`). Plan sans Studio : `docs/plan/plan.svg` et
 `docs/plan/ferme-3d.html` (`lune run tools/house-map`) ; mesures : `lune run tools/house-report` ; captures :
-`docs/captures/` (comparaison avant / après #159 : `docs/captures/v159/`).
+`docs/captures/` (comparaison avant / après #159 : `docs/captures/v159/` ; habillage de #165 et planche de
+références : `docs/captures/v165/`).
 - **Taille** : 340 × 340 studs dans la clôture, forêt dense au-delà (décor). **Décision (#153)** : on garde la taille
   (dans la moyenne du genre) et on vise **~70 % dehors** en ajoutant des bâtiments. Mesuré : 33 056 studs² de sols
   dans les bâtiments (chaque sol compté une fois), 87 884 dehors dont 2 640 d'eau et 3 552 de maïs : **72 % dehors**
@@ -228,10 +229,21 @@ gardée comme banc d'essai des tests (`tests/fixtures/HouseLayout.luau`). Plan s
   tire 3 à au moins 150 studs l'une de l'autre (`Shared.Escape.drawObjectiveSpots`) ; **49 points de bascule** tagués
   `TippingPoint` (35 portes, 10 chutes en travers, 4 outils), pas encore codés (#146).
 - **Pièges v1** réduits au corps de ferme : lustre, deux étagères, deux carrelages mouillés.
-- **Budget** : 2 426 Parts (dont 756 pour la forêt hors carte).
+- **Habillage (#165)** : ferme isolée, ancienne, mal entretenue (planche : `docs/captures/v165/references/`).
+  `Shared.FarmStyle` (palette vieillie, familles de bâtiments, habillage des meubles) et `Shared.Envelope` (toits,
+  pignons, encadrements, portes de grange, barrière) ; les données d'apparence de `FarmLayout` (`family`, `roofs`,
+  `dress`) ne déplacent rien. Familles : corps de ferme en chaux sale sur soubassement de pierre, volets verts, ardoise,
+  cheminée ; grange rouge délavé à toit brisé de tôle rouillée, lanterneau, portes coulissantes ; étable en bois gris
+  argenté, bardeaux ; maison du commis en planches claires ; hangar en tôle ; atelier en brique et sa remise en bois
+  goudronné ; bergerie et porcherie en pierre sèche ; appentis (charretterie, porcherie, poulailler). Silo en béton
+  cerclé avec échelle, moulin à ailes en lattes, houppiers et buissons irréguliers, clôture doublée d'une barrière.
+  **Rien de l'habillage n'arrête le joueur** : toits, pignons et rehausses arrêtent la vue et la lumière, pas le
+  passage (aucun toit ne sert de marchepied) ; encadrements, barrière et blocs visibles des meubles ne gênent rien ;
+  chaque meuble garde son volume plein invisible. Raster de `MapMetrics` inchangé au sol (test `FarmStyle.spec`).
+- **Budget** : 4 465 Parts après l'habillage (2 426 en blocs gris, × 1,84 ; dont 1 132 pour la forêt hors carte).
 
 ## Prototype v2 (objectif : savoir si la chasse est amusante)
-- Ferme en **blocs gris** (bâtiments, champ, étang), sans habillage.
+- Ferme en blocs gris (#147, #159), puis première passe d'habillage (#165).
 - Mort : voilée / révélée, perception des cœurs, faux en deux coups, souffle sur 3 types de points de bascule.
 - Mortels : course et marche, rythme cardiaque, lampe torche, relever un marqué.
 - Agonie, fauchage, massage, lutte pour l'âme (codés, branchés sur le coup de faux).

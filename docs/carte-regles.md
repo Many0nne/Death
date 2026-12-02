@@ -42,7 +42,7 @@ Toutes sont des **estimations** à confirmer en jeu (sprint review). Mesures : f
 | 7 | Pièces d'objectif : rayon d'exclusion entre deux pièces d'une manche, loin du bord, tirage à la DbD | ≥ 150 entre pièces, ≥ 60 du bord | 154 à 284 entre pièces (200 tirages, tous complets) ; 60 au plus près du bord | non tenu |
 | 8 | Camionnette au centre ou près d'un axe, loin de chaque pièce | ≥ 120 | 120 au plus près ; à 21 studs du centre | 55 |
 | 9 | Aucune ligne de vue dégagée trop longue ; obstacles de vue d'au moins 8 studs | ≤ ~115 | 0,17 % des rayons au-delà (la plus longue : 262, vers le flanc d'une butte) | 22,4 % (449) |
-| 10 | Repères : un ou deux éléments hauts visibles de loin ; 3 à 4 repères locaux ; une lumière par grande zone | ≥ 40 de haut | silo 60 (+ feu au sommet), moulin 41 sur une butte de 11 ; vus de 44 % des points dehors ; repères locaux : arbre mort, tilleul, épouvantail, calvaire, ponton ; 8 lampes dehors, une par quart au moins | aucun |
+| 10 | Repères : un ou deux éléments hauts visibles de loin ; 3 à 4 repères locaux ; une lumière par grande zone | ≥ 40 de haut | silo 60 (+ feu au sommet), moulin 41 sur une butte de 11 ; vus de 37 % des points dehors (44 % avant les toits à pans de #165) ; repères locaux : arbre mort, tilleul, épouvantail, calvaire, ponton ; 8 lampes dehors, une par quart au moins | aucun |
 | 11 | Arbres : disque de Poisson à rayon variable, bosquets et clairières, plus de grille | 12 à 14 en bosquet, 25 à 40 en lisière ; clairières ~25 à 30 % des bois | 12 à 36 ; clairières 28 % ; graine fixe | grille |
 | 12 | Dégager devant chaque porte et autour de chaque structure ; arbres, rochers, buissons sans chevauchement | 15 | 15 (zones interdites du placement) | — |
 | 13 | Relief : 2 à 3 buttes là où la vue porterait trop loin, pentes franchissables | 8 à 12 de haut, 60 à 100 de large | 2 buttes : 11 sur 76 (pente 24°), 8 sur 60 (23°) | aucune |
@@ -78,7 +78,8 @@ Toutes sont des **estimations** à confirmer en jeu (sprint review). Mesures : f
 
 - Les dernières vues longues (0,17 % des rayons) visent les flancs des buttes : une cible en hauteur se voit par-dessus
   buissons et maïs. Les fourrés en couronne autour des sommets en coupent la plupart.
-- Les repères hauts se voient depuis 44 % des points dehors (70 % à moins de 10 studs de marche) : bois, bâtiments et
-  buissons les cachent de près. Le feu au sommet du silo aide la nuit.
+- Les repères hauts se voient depuis 37 % des points dehors (44 % avec des toits plats, avant #165) : bois, bâtiments
+  et buissons les cachent de près ; les toits à pans de l'habillage en cachent un peu plus (pentes douces sur les
+  bâtiments bas pour rester au-dessus du seuil de 35 % des tests). Le feu au sommet du silo aide la nuit.
 - Le nombre de cellules avec structure compte une structure par centre : un grand bâtiment qui chevauche deux cellules
   ne compte dans la seconde que s'il en couvre un quart.
