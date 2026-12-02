@@ -262,7 +262,11 @@ function DeathCues.start()
 			mesh.Parent = part
 			local shift = if k == 1
 				then Vector3.zero
-				else Vector3.new((math.random() - 0.5) * 2 * FROST_SPREAD, 0, (math.random() - 0.5) * 2 * FROST_SPREAD)
+				else Vector3.new(
+					(math.random() - 0.5) * 2 * FROST_SPREAD,
+					0,
+					(math.random() - 0.5) * 2 * FROST_SPREAD
+				)
 			part.CFrame = base * CFrame.new(shift) * CFrame.Angles(0, math.rad(math.random(-30, 30)), 0)
 			part.Parent = frostFolder
 			table.insert(frosts, { part = part, at = now })
