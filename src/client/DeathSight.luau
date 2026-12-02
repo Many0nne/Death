@@ -48,9 +48,12 @@ local function burnLamp(memo: Saved, part: Instance)
 	if not light or not light:IsA("Light") or memo.lamps[light] then
 		return
 	end
-	memo.lamps[light] = { color = light.Color, brightness = light.Brightness }
+	-- éclat d'origine : celui que Client.DeathCues a relevé si la lampe vacille encore (passage direct de mortel à Mort)
+	local base = light:GetAttribute(LA.CueBase)
+	local brightness = if type(base) == "number" then base else light.Brightness
+	memo.lamps[light] = { color = light.Color, brightness = brightness }
 	light.Color = Sight.lamp.Color
-	light.Brightness *= Sight.lamp.brightnessFactor
+	light.Brightness = brightness * Sight.lamp.brightnessFactor
 end
 
 -- Cette méthode permet de lister les proies à montrer à la Mort lorsque la frame commence : personnages des autres

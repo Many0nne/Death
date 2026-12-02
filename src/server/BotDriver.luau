@@ -620,9 +620,17 @@ function BotDriver.start(services)
 			if not idle(bot) then
 				move(bot, dt)
 			else
-				local root = bodyOf(bot)
-				if root and root.Anchored then
-					root.AssemblyLinearVelocity = Vector3.zero -- immobile : traîne et cape au repos
+				-- mis en pause : plus de chemin ni de bruit de préparation (relâché, il repart de là où on l'a posé),
+				-- immobile : traîne et cape au repos
+				local st = brains[bot]
+				local root, humanoid = bodyOf(bot)
+				if st then
+					setNoise(st, nil)
+					if root and humanoid then
+						halt(st, root, humanoid)
+					end
+				elseif root and root.Anchored then
+					root.AssemblyLinearVelocity = Vector3.zero
 				end
 			end
 		end

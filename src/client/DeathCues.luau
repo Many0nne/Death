@@ -48,7 +48,7 @@ local TRACE_FLICKER_SPEED = 9
 
 local DeathCues = {}
 
-type Subject = { root: BasePart, character: Model }
+type Subject = { root: BasePart }
 type Flicker = { base: number, written: number? }
 
 -- Cette méthode permet de lister les Morts suivies lorsque la frame commence : joueurs de rôle Mort (attributs sur le
@@ -59,7 +59,7 @@ local function deaths(): { [Instance]: Subject }
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") and player:GetAttribute(LA.LightRole) == DeathRules.Role.Death then
-			list[player] = { root = root, character = character :: Model }
+			list[player] = { root = root }
 		end
 	end
 	for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
@@ -70,7 +70,7 @@ local function deaths(): { [Instance]: Subject }
 			and root:IsA("BasePart")
 			and mannequin:GetAttribute(LA.LightRole) == DeathRules.Role.Death
 		then
-			list[mannequin] = { root = root, character = mannequin }
+			list[mannequin] = { root = root }
 		end
 	end
 	return list
@@ -78,7 +78,7 @@ end
 
 -- Cette méthode permet de lister les lumières qui peuvent vaciller lorsque la frame commence, avec leur position :
 -- lampes de la maison (PointLight « Light » des parts MapTags.Lamp) et faisceaux des lampes torche (celui du porteur
--- local et ceux posés sur la tête des autres).
+-- local et ceux posés sur la tête des autres, joueurs et, en Studio, mortels bots).
 local function lights(): { [Light]: Vector3 }
 	local list = {}
 	for _, part in CollectionService:GetTagged(MapTags.Lamp) do
@@ -95,8 +95,17 @@ local function lights(): { [Light]: Vector3 }
 			end
 		end
 	end
+	local bodies: { Instance } = {}
 	for _, player in Players:GetPlayers() do
-		local head = player.Character and player.Character:FindFirstChild("Head")
+		if player.Character then
+			table.insert(bodies, player.Character)
+		end
+	end
+	for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
+		table.insert(bodies, mannequin)
+	end
+	for _, body in bodies do
+		local head = body:FindFirstChild("Head")
 		local beam = head and head:FindFirstChild(SERVER_BEAM)
 		if beam and beam:IsA("Attachment") then
 			for _, light in beam:GetChildren() do
@@ -105,6 +114,21 @@ local function lights(): { [Light]: Vector3 }
 				end
 			end
 		end
+	end
+	return list
+end
+
+-- Cette méthode permet de lister les personnages (joueurs et mannequins des bots) lorsque le rayon du givre doit les
+-- traverser : la Mort passe à travers les mortels, le givre ne doit pas se poser sur eux.
+local function characters(): { Instance }
+	local list = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(list, player.Character)
+		end
+	end
+	for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
+		table.insert(list, mannequin)
 	end
 	return list
 end
@@ -161,8 +185,12 @@ function DeathCues.start()
 	frostParams.FilterType = Enum.RaycastFilterType.Exclude
 	frostParams.RespectCanCollide = true
 	local frosts: { { part: BasePart, at: number } } = {}
-	-- Mort suivie -> dernier état de voile vu (une révélation se signale à son début), pas de givre, frôlement
+	-- Mort suivie -> dernier état de voile vu (une révélation se signale à son début), pas de givre, frôlement, dernière
+	-- position et fin de l'attente après une téléportation (dissipée par un faisceau : rien ne trahit où elle reparaît,
+	-- comme Client.DeathView)
 	local seen: { [Instance]: string? } = {}
+	local positions: { [Instance]: Vector3 } = {}
+	local jumpUntil: { [Instance]: number } = {}
 	local steps: { [Instance]: { at: Vector3, side: number } } = {}
 	local rustles: { [Instance]: Sound } = {}
 	local revealBreathUntil, nextRevealPuff, nextTracePuff = 0, 0, 0
@@ -172,7 +200,7 @@ function DeathCues.start()
 
 	-- Cette méthode permet de poser une trace de givre sous la Mort lorsqu'elle a glissé d'un pas : un peu à gauche ou à
 	-- droite de sa marche (en quinconce), à plat sur le sol réel (rien s'il n'y a pas de sol dessous).
-	local function frost(subject: Instance, character: Model, root: BasePart, now: number)
+	local function frost(subject: Instance, root: BasePart, now: number)
 		local step = steps[subject]
 		local position = root.Position
 		if not step then
@@ -187,7 +215,9 @@ function DeathCues.start()
 		local across = ahead:Cross(Vector3.yAxis) * step.side * TRACES.frost.side
 		step.at = position
 		step.side = -step.side
-		frostParams.FilterDescendantsInstances = { character, frostFolder }
+		local exclude = characters()
+		table.insert(exclude, frostFolder)
+		frostParams.FilterDescendantsInstances = exclude
 		local hit = workspace:Raycast(position + across, Vector3.new(0, -12, 0), frostParams)
 		if not hit then
 			return
@@ -225,7 +255,8 @@ function DeathCues.start()
 	end
 
 	-- Cette méthode permet de faire vaciller une lumière lorsque la frame passe : facteur d'éclat (1 : rien) appliqué à
-	-- son éclat d'origine, relevé une fois et relu si le jeu l'a changé depuis la dernière écriture.
+	-- son éclat d'origine, relevé une fois (et posé sur la lumière, LightAttributes.CueBase) et relu si le jeu l'a changé
+	-- depuis la dernière écriture.
 	local function dim(light: Light, factor: number)
 		local entry = touched[light]
 		if not entry then
@@ -239,20 +270,25 @@ function DeathCues.start()
 		end
 		if factor >= 1 then
 			light.Brightness = entry.base
+			light:SetAttribute(LA.CueBase, nil)
 			touched[light] = nil
 			return
 		end
-		local value = entry.base * factor
-		light.Brightness = value
+		light:SetAttribute(LA.CueBase, entry.base)
+		light.Brightness = entry.base * factor
 		entry.written = light.Brightness
 	end
 
 	-- Cette méthode permet de rendre toutes les lumières touchées et de retirer givre et frôlements lorsque le joueur
-	-- n'est plus mortel.
+	-- n'est plus mortel ; une lumière reprise entre-temps par un autre module (Client.DeathSight, qui a relu l'éclat
+	-- d'origine) garde son nouvel éclat.
 	local function clearAll()
 		for light, entry in touched do
 			if light.Parent then
-				light.Brightness = entry.base
+				if entry.written == nil or light.Brightness == entry.written then
+					light.Brightness = entry.base
+				end
+				light:SetAttribute(LA.CueBase, nil)
 			end
 		end
 		table.clear(touched)
@@ -266,10 +302,12 @@ function DeathCues.start()
 		end
 		table.clear(rustles)
 		table.clear(steps)
+		table.clear(positions)
+		table.clear(jumpUntil)
 		revealBreathUntil = 0
 	end
 
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(dt)
 		local now = os.clock()
 		local character = player.Character
 		local own = character and character:FindFirstChild("HumanoidRootPart")
@@ -308,11 +346,17 @@ function DeathCues.start()
 				end
 			end
 			local rustle = rustles[subject]
-			if DeathLook.leavesTraces(veil) then
+			if DeathLook.jumped(positions[subject], s.root.Position, dt) then
+				jumpUntil[subject] = now + DeathLook.JUMP_HOLD
+				steps[subject] = nil
+			end
+			positions[subject] = s.root.Position
+			local holding = jumpUntil[subject] ~= nil and now < jumpUntil[subject]
+			if DeathLook.leavesTraces(veil) and not holding then
 				table.insert(veiled, s.root.Position)
 				nearest = math.min(nearest, distance)
 				if distance <= TRACES.frost.range then
-					frost(subject, s.character, s.root, now)
+					frost(subject, s.root, now)
 				else
 					steps[subject] = nil
 				end
@@ -339,6 +383,8 @@ function DeathCues.start()
 			if not current[subject] then
 				seen[subject] = nil
 				steps[subject] = nil
+				positions[subject] = nil
+				jumpUntil[subject] = nil
 				if rustles[subject] then
 					rustles[subject]:Destroy()
 					rustles[subject] = nil

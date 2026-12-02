@@ -12,6 +12,9 @@ return table.freeze({
 	VeilAt = "DeathVeilAt",
 	VeilReadyAt = "DeathVeilReadyAt",
 	VeilHold = "DeathVeilHold",
+	-- Sur une lumière, local au client d'un mortel : son éclat d'origine pendant que Client.DeathCues la fait vaciller
+	-- (Client.DeathSight le relit s'il prend la lumière en main à ce moment-là : passage direct de mortel à Mort)
+	CueBase = "DeathCueBase",
 	-- RemoteEvent (enfant de ReplicatedStorage) : le client de la Mort demande la bascule voilée / révélée
 	VeilEvent = "DeathVeilToggle",
 	-- Sur le Player qui joue la Mort, public : true quand un faisceau de lampe la touche, voilée comprise, nil sinon.

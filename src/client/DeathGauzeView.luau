@@ -151,7 +151,11 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 	end
 	local m = MOTION
 	local bob = m.bob * moving * math.sin(m.stride * t)
-	local dx = m.drift * math.sin(m.driftSpeed * t) + m.settle * state.settle + m.lag * sway.X - MARGIN * w
+	-- décalage de la gaze, borné à sa marge : sur un écran étroit, dérive, balancement et traîne cumulés ouvraient une
+	-- bande sans gaze au bord (revue de code)
+	local margin = MARGIN * w - 2
+	local shift = m.drift * math.sin(m.driftSpeed * t) + m.settle * state.settle + m.lag * sway.X
+	local dx = math.clamp(shift, -margin, margin) - MARGIN * w
 	local breath = m.breath * math.sin(2 * math.pi * t / m.breathPeriod)
 	local foldsX = m.folds * math.sin(0.6 * t + 0.4)
 	for k, c in view.columns do
@@ -171,9 +175,12 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 		c.hem.Position = UDim2.fromOffset((x0 + x1) / 2, (y0 + y1) / 2)
 		c.hem.Size = UDim2.fromOffset(length, HEM_HEIGHT)
 		c.hem.Rotation = math.deg(math.atan2(y1 - y0, x1 - x0))
+		-- part de texture du segment, gardée dans la texture (au raccord du motif, le segment glisse de quelques pixels
+		-- au lieu de lire au-delà du bord : revue de code)
+		local width = math.min(length / HEM_TILE * HEM_TEXTURE.X, HEM_TEXTURE.X)
 		local u = ((x0 - dx) % HEM_TILE) / HEM_TILE * HEM_TEXTURE.X
-		c.hem.ImageRectOffset = Vector2.new(math.min(u, HEM_TEXTURE.X - 1), 0)
-		c.hem.ImageRectSize = Vector2.new(length / HEM_TILE * HEM_TEXTURE.X, HEM_TEXTURE.Y)
+		c.hem.ImageRectOffset = Vector2.new(math.min(u, HEM_TEXTURE.X - width), 0)
+		c.hem.ImageRectSize = Vector2.new(width, HEM_TEXTURE.Y)
 	end
 end
 

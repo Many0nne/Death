@@ -515,15 +515,20 @@ function DeathViewmodel.start()
 		end
 		render(mount, rootFrame, DeathViewmodelPose.fk(posed))
 
-		-- gaze du voile : l'ourlet suit les doigts de la main gauche (point de prise projeté à l'écran)
+		-- gaze du voile : l'ourlet suit les doigts de la main gauche (point de prise projeté à l'écran, balancement compris,
+		-- comme la main dessinée), seulement quand le geste de la gaze est joué (une frappe en cours passe avant : la
+		-- gaze suit alors son minutage seul, revue de code)
 		local veilAge = info.veilAge or 0
 		local viewport = camera.ViewportSize
-		local screen = ViewmodelMotion.project(
-			DeathViewmodelPose.gripPoint(deltas),
-			camera.FieldOfView,
-			viewport.X / math.max(viewport.Y, 1)
-		)
-		local grip = if screen then Vector2.new((screen.X + 1) / 2, (1 - screen.Y) / 2) else nil
+		local grip: Vector2? = nil
+		if state == State.Reveal or state == State.Veil then
+			local screen = ViewmodelMotion.project(
+				sway + DeathViewmodelPose.gripPoint(deltas),
+				camera.FieldOfView,
+				viewport.X / math.max(viewport.Y, 1)
+			)
+			grip = if screen then Vector2.new((screen.X + 1) / 2, (1 - screen.Y) / 2) else nil
+		end
 		DeathGauzeView.render(mount.gauze, DeathGauze.frame(veil, veilAge, grip), now, info.moving, sway)
 
 		-- voilée : bras voilés de noir, à demi transparents ; révélée : pleins (calé sur le geste, Shared.DeathLook)

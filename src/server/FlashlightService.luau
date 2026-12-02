@@ -563,7 +563,7 @@ function FlashlightService:_stepDeath(player, dt: number)
 	-- Au vingtième près, nil à 0 (une progression qui démarre ne publie pas 0)
 	local rounded = math.floor(progress * 20 + 0.5) / 20
 	local published = if rounded > 0 then rounded else nil
-	-- Privée (#49) : un client mortel ne doit pas savoir que son faisceau tient la Mort, invisible dans l'ombre
+	-- Privée (#49) : la progression de la dissipation (le faisceau qui la tient, lui, est public : DeathInBeam ci-dessous)
 	local private = self.deps.privateOf(player)
 	if private then
 		PrivateState.write(private, LA.DispelProgress, published)
