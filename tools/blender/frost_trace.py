@@ -150,6 +150,7 @@ def write(path, rgba, name):
 
 
 def main():
+    """Cette méthode permet d'écrire la planche de givre (et son aperçu) lorsque le script est lancé par Blender."""
     args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
     out = args[0] if args else "frost_trace.png"
     rng = np.random.default_rng(SEED)

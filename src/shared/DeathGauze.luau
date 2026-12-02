@@ -49,6 +49,9 @@ DeathGauze.FOLDS = table.freeze({
 	table.freeze({ angle = -14, length = 0.5, strength = 1 }),
 	table.freeze({ angle = 44, length = 0.32, strength = 0.7 }),
 })
+-- Éventail resserré quand la pointe descend vers la main (part des angles : au plus 25° depuis la verticale ; les
+-- flancs de la pointe montent à environ 38° de la verticale en 16:9, 30° en 4:3)
+DeathGauze.FOLD_NARROW = 0.4
 -- Tissu froncé sous les doigts : plus dense près de la prise (largeur, part de la largeur de l'écran)
 DeathGauze.GATHER = 0.1
 -- Balancement après le lâcher : amortissement (1/s) et pulsation (rad/s)
@@ -152,10 +155,13 @@ function DeathGauze.folds(frame: Frame): { Fold }
 		return list
 	end
 	local origin = Vector2.new(frame.pinch, DeathGauze.hemAt(frame, frame.pinch))
+	-- pointe vers le bas (voile ramené sur le visage) : l'ourlet remonte raide de part et d'autre, un éventail large
+	-- sortirait du tissu ; resserré, il reste dedans (revue de code)
+	local spread = if frame.sag < 0 then DeathGauze.FOLD_NARROW else 1
 	for _, f in DeathGauze.FOLDS do
 		table.insert(list, {
 			origin = origin,
-			angle = f.angle,
+			angle = f.angle * spread,
 			length = f.length * (0.6 + 0.4 * frame.hold),
 			strength = f.strength * frame.hold,
 		})
@@ -169,7 +175,8 @@ end
 function DeathGauze.columns(frame: Frame, count: number): { number }
 	-- densité 1 + k / s près de la prise ; F, sa primitive, croît : on l'inverse en un seul passage sur une grille fine
 	-- (interpolation linéaire ; une dichotomie par borne coûtait trop cher à chaque image, mesuré dans Studio)
-	local k = 0.16 * math.clamp(frame.hold * 1.5, 0, 1)
+	-- (réglé dans Studio : à 0,16 et 0,06, 3,7 fois plus serrées, les flancs raides de la pointe faisaient des marches)
+	local k = 0.3 * math.clamp(frame.hold * 1.5, 0, 1)
 	local bounds = table.create(count + 1, 0)
 	if k <= 0 then
 		for i = 1, count do
@@ -177,7 +184,7 @@ function DeathGauze.columns(frame: Frame, count: number): { number }
 		end
 		return bounds
 	end
-	local s = 0.06
+	local s = 0.05
 	local p = frame.pinch
 	local base = math.tanh(-p / s)
 	local samples = count * 3
@@ -216,6 +223,11 @@ end
 function DeathGauze.visible(frame: Frame): boolean
 	if math.max(frame.hem, frame.hem + frame.sag) + DeathGauze.RAGGED.amount <= 0 then
 		return false
+	end
+	-- la pointe d'abord : plus étroite que l'écart entre deux échantillons, elle entre la première au voile (revue de
+	-- code)
+	if DeathGauze.hemAt(frame, frame.pinch) > 0.002 then
+		return true
 	end
 	-- bord irrégulier : au plus près du haut, seul le bruit dépasse peut-être (moins d'un pixel n'est rien)
 	for k = 0, 64 do

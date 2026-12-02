@@ -27,7 +27,8 @@ local LOOK = table.freeze({ tint = 0.72, weave = 0.62, folds = 0.2 })
 local TILE = 112
 -- Bord épaissi (itération 3) : hauteur de la bande (part de la hauteur de l'écran) et transparence de la bande au bord
 -- de l'ourlet (elle s'efface vers le haut dans la gaze) : plus dense, encore translucide, pas une ligne noire
-local EDGE = table.freeze({ height = 0.05, edge = 0.58, middle = 0.86 })
+-- ; part de la bande qui déborde sous l'ourlet
+local EDGE = table.freeze({ height = 0.05, edge = 0.58, middle = 0.86, below = 0.12 })
 -- Fils effilochés sous l'ourlet : place dans le tissu (part de sa largeur), longueur (part de la hauteur de l'écran,
 -- 1,5 % au plus) et inclinaison (degrés) ; épais de 2 pixels, transparence au départ
 local THREADS = table.freeze({
@@ -157,7 +158,8 @@ function DeathGauzeView.new(playerGui: Instance): View
 		folds.Size = UDim2.fromScale(1, 1)
 		-- bord épaissi de la colonne, incliné comme l'ourlet, posé dessus (son bas sur la ligne de l'ourlet)
 		local edge = streak("Edge" .. k, COLOR, 1, EDGE.edge, 3, gui)
-		edge.AnchorPoint = Vector2.new(0.5, 1)
+		-- placé par son centre : Roblox tourne un élément autour de son centre, pas de son AnchorPoint
+		edge.AnchorPoint = Vector2.new(0.5, 0.5)
 		local gradient = edge:FindFirstChildOfClass("UIGradient") :: UIGradient
 		gradient.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
@@ -170,7 +172,7 @@ function DeathGauzeView.new(playerGui: Instance): View
 	local threads = {}
 	for k in THREADS do
 		local thread = streak("Thread" .. k, COLOR, THREAD.transparency, 1, 3, gui)
-		thread.AnchorPoint = Vector2.new(0.5, 0)
+		thread.AnchorPoint = Vector2.new(0.5, 0.5)
 		table.insert(threads, thread)
 	end
 	-- plis en éventail : forts à la pointe (bas du cadre), effacés à leur bout
@@ -179,7 +181,7 @@ function DeathGauzeView.new(playerGui: Instance): View
 		local lines = {}
 		for _, layer in { "shadow", "crease", "light" } do
 			local line = streak("Fold" .. k .. layer, FOLD[layer].color, 1, 0, 2, gui)
-			line.AnchorPoint = Vector2.new(0.5, 1)
+			line.AnchorPoint = Vector2.new(0.5, 0.5)
 			-- le pli est le plus marqué un peu au-dessus de la pointe, pâle à la pointe même (réglé dans Studio : forts à
 			-- la pointe, les trois plis et les fronces y faisaient une tache sombre au-dessus des doigts)
 			local gradient = line:FindFirstChildOfClass("UIGradient") :: UIGradient
@@ -221,11 +223,15 @@ local function placeFold(lines: FoldLines, origin: Vector2?, angle: number, leng
 		if not origin or strength <= 0.01 then
 			line.Visible = false
 		else
-			-- le reflet est décalé de côté, perpendiculairement au pli
+			-- centre du pli : à mi-longueur depuis la pointe, dans sa direction (le haut tourné de `angle` dans le sens
+			-- horaire : Roblox tourne l'élément autour de son centre, revue de code) ; le reflet est décalé de côté,
+			-- perpendiculairement au pli
 			local a = math.rad(angle)
+			local along = Vector2.new(math.sin(a), -math.cos(a)) * (length / 2)
 			local side = Vector2.new(math.cos(a), math.sin(a)) * style.offset
+			local center = origin + along + side
 			line.Visible = true
-			line.Position = UDim2.fromOffset(origin.X + side.X, origin.Y + side.Y)
+			line.Position = UDim2.fromOffset(center.X, center.Y)
 			line.Size = UDim2.fromOffset(style.width, length)
 			line.Rotation = angle
 			line.BackgroundTransparency = 1 - style.opacity * strength
@@ -346,9 +352,15 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 			c.edge.Visible = shown
 		end
 		if shown then
-			local ex, ey = math.round((x0 + x1) / 2), math.round((y0 + y1) / 2)
+			-- centre de la bande : au milieu du segment, remonté le long de la normale tournée vers le tissu, son bas un
+			-- peu sous l'ourlet (EDGE.below) : il couvre les demi-coins des colonnes, même là où l'ourlet est raide
+			-- (réglé dans Studio : posée pile sur l'ourlet, les flancs de la pointe montraient des marches)
+			local angle = math.atan2(y1 - y0, x1 - x0)
+			local half = EDGE.height * h * (0.5 - EDGE.below)
+			local ex = math.round((x0 + x1) / 2 + math.sin(angle) * half)
+			local ey = math.round((y0 + y1) / 2 - math.cos(angle) * half)
 			local el = math.round(math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)) + 2
-			local er = math.round(math.deg(math.atan2(y1 - y0, x1 - x0)) * 2) / 2
+			local er = math.round(math.deg(angle) * 2) / 2
 			if last.ex ~= ex or last.ey ~= ey then
 				last.ex, last.ey = ex, ey
 				c.edge.Position = UDim2.fromOffset(ex, ey)
@@ -370,8 +382,11 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 		local tx = spec.u * cloth + dx
 		local ty = h * DeathGauze.hemAt(state, tx / w) + bob
 		thread.Visible = tx > 0 and tx < w and ty > 0 and ty < h
-		thread.Position = UDim2.fromOffset(tx, ty - 1)
-		thread.Size = UDim2.fromOffset(THREAD.width, spec.length * h)
+		-- centre du fil : à mi-longueur sous l'ourlet, penché de `tilt` (accroché par son haut)
+		local length = spec.length * h
+		local a = math.rad(spec.tilt)
+		thread.Position = UDim2.fromOffset(tx - math.sin(a) * length / 2, ty - 1 + math.cos(a) * length / 2)
+		thread.Size = UDim2.fromOffset(THREAD.width, length)
 		thread.Rotation = spec.tilt
 	end
 	-- plis en éventail depuis la pointe, tant que la main tient le tissu

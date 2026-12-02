@@ -985,16 +985,21 @@ balancement amorti après le lâcher ; fronces plus denses sous les doigts.
   révélation, pointe vers le haut, 0,17 au voile, pointe vers le bas ; mesuré dans Studio : 16 % de la hauteur de
   l'écran dans les deux gestes), et 3 plis partent de la pointe en éventail vers le haut (−62°, −14°, +44° depuis la
   verticale, `DeathGauze.folds`), larges et doux (creux de 40 et 14 pixels superposés, reflet pâle de 12 pixels), les
-  plus marqués un peu au-dessus de la pointe. Ailleurs, l'ourlet est irrégulier (3 ondes sans commune mesure, 2,5 % de
+  plus marqués un peu au-dessus de la pointe ; resserrés à 40 % quand la pointe descend vers la main (voile : les
+  flancs de la pointe montent à 38° de la verticale en 16:9, un éventail large sortait du tissu, test Lune en 16:9 et
+  4:3). Plis, bande du bord et fils sont placés par leur centre : Roblox tourne un élément autour de son centre, pas de
+  son `AnchorPoint` (revue de code ; avant, les plis se croisaient au-dessus des doigts au lieu de partir de la pointe). Ailleurs, l'ourlet est irrégulier (3 ondes sans commune mesure, 2,5 % de
   la hauteur, effacées sous les doigts). Plus de frange en brosse ni de bord roulé noir (`veil_hem.png` n'est plus
   utilisée) : une bande dégradée de 5 % de la hauteur, posée sur l'ourlet, épaissit le bord (transparence 0,58 au bord,
-  0,86 à mi-hauteur), et 8 fils effilochés de 2 pixels pendent dessous (0,6 à 1,5 % de la hauteur). Réglé dans Studio :
-  des arêtes de plis de 2 à 3 pixels faisaient des fils tendus en étoile ; forts à la pointe, les plis faisaient une
-  tache sombre au-dessus des doigts. Colonnes : 128, plus serrées sous les doigts (`DeathGauze.columns`), coupées au
-  milieu de leurs deux bords (à 80 colonnes coupées au plus haut, le bord irrégulier faisait des marches de 4 pixels) ;
-  une seule colonne au repos (`DeathGauze.resting`) et seules les propriétés qui changent sont écrites. Coût mesuré :
-  à 200 colonnes, 3 ms par image pendant le geste (refusé) ; à 128 avec ces réglages, 650 à 680 µs au repos, 840 µs en
-  moyenne sur la révélation jouée en boucle.
+  0,86 à mi-hauteur, 12 % de la bande sous l'ourlet pour couvrir les demi-marches des colonnes), et 8 fils effilochés
+  de 2 pixels pendent dessous (0,6 à 1,5 % de la hauteur). Réglé dans Studio : des arêtes de plis de 2 à 3 pixels
+  faisaient des fils tendus en étoile ; forts à la pointe, les plis faisaient une tache sombre au-dessus des doigts.
+  Colonnes : 128, jusqu'à 7 fois plus serrées sous les doigts (`DeathGauze.columns`), coupées au milieu de leurs deux
+  bords (à 80 colonnes coupées au plus haut, le bord irrégulier faisait des marches de 4 pixels ; 3,7 fois plus serrées,
+  les flancs raides de la pointe en faisaient encore) ; une seule colonne au repos (`DeathGauze.resting`) et seules les
+  propriétés qui changent sont écrites. Coût mesuré : à 200 colonnes, 3 ms par image pendant le geste (refusé) ; à 128
+  avec ces réglages, 520 à 680 µs (repos, révélation et voile joués en boucle ; la mesure varie d'une session à
+  l'autre).
 
 **Corps vu d'un mortel** (`Client.CloakAnimator`, `Shared.DeathLook.veilFrame`) : le geste joue les mêmes poses clés
 sur le corps (main gauche sur la capuche puis par-dessus, faux dressée ; main gauche qui referme la cape) : les bras

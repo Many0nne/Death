@@ -198,6 +198,40 @@ return function(T, Loader)
 			T.expectEqual(#G.folds(frameAt(Veil.Revealing, G.REVEAL.gone)), 0, "aucun pli une fois lancée")
 		end)
 
+		T.it(
+			"les plis restent dans le tissu (au-dessus de l'ourlet), pointe en haut comme en bas, 16:9 et 4:3",
+			function()
+				for _, case in { { Veil.Revealing, 0.45 }, { Veil.Veiling, 1 } } do
+					local f = frameAt(case[1], case[2])
+					for _, aspect in { 9 / 16, 3 / 4 } do
+						for _, fold in G.folds(f) do
+							local a = math.rad(fold.angle)
+							-- le long du pli, jusqu'à la moitié de sa longueur (au-delà, il est loin de l'ourlet)
+							for i = 1, 20 do
+								local s = fold.length * 0.5 * i / 20
+								local x = fold.origin.X + s * math.sin(a) * aspect
+								local y = fold.origin.Y - s * math.cos(a)
+								T.expect(
+									y <= G.hemAt(f, x) + 1e-6,
+									string.format(
+										"%s : pli de %d° sous l'ourlet (aspect %.2f)",
+										case[1],
+										fold.angle,
+										aspect
+									)
+								)
+							end
+						end
+					end
+				end
+			end
+		)
+
+		T.it("visible dès que la pointe entre, même entre deux échantillons", function()
+			local f = { hem = 0.004, pinch = 0.5 + 0.5 / 64, sag = -0.17, hold = 1, settle = 0, ripple = 0 }
+			T.expect(G.visible(f), "pointe à l'écran")
+		end)
+
 		T.it("colonnes : couvrent la largeur, plus serrées sous les doigts", function()
 			local f = frameAt(Veil.Revealing, 0.45)
 			local b = G.columns(f, 80)
