@@ -1,7 +1,7 @@
 # Death
 
 ## Overview
-Jeu Roblox (projet Rojo) d'horreur asymétrique, 1 Mort contre 4 mortels (concept v2, #140) : la Mort, voilée et presque
+Jeu Roblox (projet Rojo) d'horreur asymétrique, 1 Mort contre 4 mortels (concept v2, #140) : la Mort, voilée et
 invisible, traque les mortels au bruit de leur cœur et se révèle pour les frapper de sa faux (deux coups, puis
 fauchage) ; les mortels doivent réunir de quoi fuir une ferme isolée avant la fin de la nuit. La carte est la ferme
 (#147) ; le code des pièges date de la v1 et sera remplacé au fil du prototype v2. Titre de travail : Faucheuse.

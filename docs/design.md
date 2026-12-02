@@ -51,7 +51,8 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   coupure) ; **buée de respiration** du mortel à moins de 12 studs (trois volutes pâles toutes les 2,6 s) ; **givre au
   sol** à chacun de ses pas (un tous les 2,6 studs glissés), qui s'efface en 3,5 s ; **frôlement** de tissu très bas
   (son provisoire) qui porte à 12 studs. Toutes nettement plus faibles que le signal de révélation, qui reste le moment
-  fort. Dans le **faisceau d'une lampe torche**, à moins de 12 à 18 studs, l'air ondule légèrement là où elle se tient :
+  fort. Dans le **faisceau d'une lampe torche**, l'air ondule légèrement là où elle se tient (pleinement jusqu'à 12 studs
+  du regard, plus rien au-delà de 18) :
   l'outil des mortels pour la chercher ; il disparaît hors du faisceau.
 - **Se révéler** : elle **retire le voile de son visage** (vue de la Mort : la main gauche soulève la gaze et la rejette
   par-dessus la tête) ; son vrai modèle apparaît à partir de rien, la capuche rabattue et la cape déployée, en
