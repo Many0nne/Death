@@ -13,7 +13,8 @@
 -- - La Mort elle-même (vue libre, hors première personne) : son corps et sa faux toujours visibles, voilés de noir
 --   tant qu'elle est voilée, pleins révélée.
 local DeathRules = require(script.Parent.DeathRules)
-local Scythe = require(script.Parent.Scythe)
+local DeathViewmodelPose = require(script.Parent.DeathViewmodelPose)
+local ScytheGesture = require(script.Parent.ScytheGesture)
 
 local DeathLook = {}
 
@@ -102,17 +103,24 @@ DeathLook.VEIL_KEYS = table.freeze({
 	{ at = 1.6, pose = "Bind" },
 })
 
--- Coup de faux vu d'un mortel (#144, geste provisoire en attendant #150) : la faux se lève pendant l'armé
--- (Scythe.WINDUP : la menace qui prévient), s'abat d'un coup (Reap2, la frappe du viewmodel), tenue un instant, puis
--- revient à la pose du modèle ; secondes depuis le début du coup (attribut DeathSwingAt)
-DeathLook.SWING_KEYS = table.freeze({
-	{ at = 0, pose = "Bind" },
-	{ at = Scythe.WINDUP, pose = "ScytheRaise" },
-	{ at = Scythe.WINDUP + 0.15, pose = "Reap2" },
-	{ at = Scythe.WINDUP + 0.45, pose = "Reap2" },
-	{ at = Scythe.WINDUP + 1.05, pose = "Bind" },
+-- Coup de faux et éblouie vus d'un mortel (#150) : la chronologie du viewmodel (Shared.ScytheGesture), la garde du
+-- viewmodel ("Rest") remplacée par la pose du modèle ; le buste tourne (Frame.twist) et la cape se déploie
+-- (Frame.flare), de quoi lire chaque temps de loin pour esquiver. Itération 2 : les poses clés du viewmodel, cadrées pour
+-- l'œil de la Mort, se jouaient à hauteur de tête sur le corps (lame cachée derrière le capuchon à l'armé, frappe
+-- au-dessus du regard d'un mortel) : le corps a ses propres poses (BODY_KEYS, tools/blender/viewmodel_keys.py), la
+-- frappe y va à vitesse constante (ScytheGesture.BODY_SWEEP_EASE). Règles : tests/lib/BodyFraming.luau.
+DeathLook.BIND = "Bind"
+DeathLook.BODY_KEYS = table.freeze({
+	Rest = DeathLook.BIND,
+	Reap0 = "BodyReady",
+	Swing0 = "BodySwing0",
+	Swing1 = "BodySwing1",
+	Swing2 = "BodySwing2",
+	SwingOver = "BodySwingOver",
+	WipeA = "BodyWipeA",
+	WipeB = "BodyWipeB",
+	Dazzle = "BodyDazzle",
 })
-DeathLook.SWING_TIME = DeathLook.SWING_KEYS[#DeathLook.SWING_KEYS].at
 
 export type VeilFrame = {
 	body: number, -- part visible du vrai modèle (0 : caché, 1 : plein)
@@ -177,13 +185,118 @@ function DeathLook.veilFrame(state: string?, age: number): VeilFrame
 	return { body = 0, trouble = 1, flare = 0, wrap = 0, from = "Bind", to = "Bind", weight = 0 }
 end
 
+-- Cette méthode permet de poser une image du geste sur le corps lorsqu'un mortel la regarde : chaque pose clé du
+-- viewmodel devient sa pose du corps (BODY_KEYS ; la garde devient la pose du modèle).
+local function onBody(frame: ScytheGesture.Frame): ScytheGesture.Frame
+	frame.from = DeathLook.BODY_KEYS[frame.from] or frame.from
+	frame.to = DeathLook.BODY_KEYS[frame.to] or frame.to
+	return frame
+end
+
 -- Cette méthode permet de donner le geste du coup de faux sur le corps `age` secondes après son début lorsqu'un mortel
--- regarde la Mort frapper : poses clés encadrantes et part de la seconde, nil hors du geste.
-function DeathLook.swingFrame(age: number?): (string?, string?, number)
-	if age == nil or age < 0 or age >= DeathLook.SWING_TIME then
-		return nil, nil, 0
+-- regarde la Mort frapper, selon l'issue du coup (`hit`, nil : pas encore connue, connue à l'âge `known`) ; nil hors du
+-- geste.
+function DeathLook.swingFrame(age: number?, hit: boolean?, known: number?): ScytheGesture.Frame?
+	if age == nil or age < 0 or age >= ScytheGesture.duration(hit) then
+		return nil
 	end
-	return DeathLook.keyAt(DeathLook.SWING_KEYS, age)
+	return onBody(ScytheGesture.swing(age, hit, known, ScytheGesture.BODY_SWEEP_EASE))
+end
+
+-- Cette méthode permet de donner la pose éblouie sur le corps `age` secondes après son début (pour #145) ; nil hors du
+-- geste.
+function DeathLook.dazzleFrame(age: number?): ScytheGesture.Frame?
+	if age == nil or age < 0 or age >= ScytheGesture.DAZZLE.time then
+		return nil
+	end
+	return onBody(ScytheGesture.dazzle(age))
+end
+
+-- poses clés du corps lues une fois ; la pose du modèle est vide
+local bodyPoses: { [string]: DeathViewmodelPose.Pose } = { [DeathLook.BIND] = {} }
+
+-- Cette méthode permet de lire une pose clé du corps (ou d'un geste de voile) lorsqu'un geste est rendu sur le corps ;
+-- la pose du modèle (BIND) est vide.
+function DeathLook.keyPose(name: string): DeathViewmodelPose.Pose
+	local pose = bodyPoses[name]
+	if not pose then
+		pose = DeathViewmodelPose.key(name)
+		bodyPoses[name] = pose
+	end
+	return pose
+end
+
+-- Poses clés du corps où la main gauche pince la lame (essuie)
+local WIPE_KEYS = { BodyWipeA = true, BodyWipeB = true }
+-- prise de la main gauche sur la lame de chaque pose d'essuie (repère de la faux à sa place dans le modèle), calculée
+-- une fois
+local bladeHolds: { [string]: { wrist: Vector3, rotation: CFrame } } = {}
+
+-- Cette méthode permet de relever où la main gauche pince la lame dans une pose d'essuie (poignet et rotation de la
+-- main, repère de la faux à sa place dans le modèle).
+local function bladeHold(name: string): { wrist: Vector3, rotation: CFrame }
+	local hold = bladeHolds[name]
+	if not hold then
+		local d = DeathViewmodelPose.fk(DeathLook.keyPose(name))
+		local scythe = d[DeathViewmodelPose.SCYTHE_BONE]
+		hold = {
+			wrist = scythe:Inverse() * (d.L_Hand * DeathViewmodelPose.BONE.L_Hand.head),
+			rotation = scythe.Rotation:Inverse() * d.L_Hand.Rotation,
+		}
+		bladeHolds[name] = hold
+	end
+	return hold
+end
+
+-- Cette méthode permet de poser une image du coup ou de l'éblouie sur le corps (rotations locales des os) : poses
+-- clés fondues, main gauche recollée à la faux tant qu'elle la tient (elle ne glisse pas entre deux poses clés).
+function DeathLook.gesturePose(frame: ScytheGesture.Frame): DeathViewmodelPose.Pose
+	local pose = DeathViewmodelPose.blend(DeathLook.keyPose(frame.from), DeathLook.keyPose(frame.to), frame.weight)
+	local toBlade, fromBlade = WIPE_KEYS[frame.to], WIPE_KEYS[frame.from]
+	if (toBlade or fromBlade) and not (toBlade and fromBlade) and frame.from ~= DeathLook.BIND then
+		-- passage du manche à la lame (ou retour) : la main glisse le long de la faux, de sa prise sur le manche à sa
+		-- prise sur la lame, au lieu de traverser l'air (revue de code : elle s'en écartait de 1,3 stud)
+		local name = if toBlade then frame.to else frame.from
+		-- part du chemin vers la lame (0 : prise du manche, 1 : prise de la lame)
+		local w = if toBlade then frame.weight else 1 - frame.weight
+		local blade = bladeHold(name)
+		local wrist, rotation = blade.wrist, blade.rotation
+		local heel = bladeHold("BodyWipeA")
+		if name ~= "BodyWipeA" and w > 0.5 then
+			-- prise plus loin sur la lame : la main passe par le talon (en ligne droite, elle coupait l'intérieur de la lame)
+			local k = (w - 0.5) * 2
+			wrist, rotation = heel.wrist:Lerp(blade.wrist, k), heel.rotation:Lerp(blade.rotation, k)
+		elseif name ~= "BodyWipeA" then
+			local k = w * 2
+			wrist = DeathViewmodelPose.HOLD_WRIST:Lerp(heel.wrist, k)
+			rotation = DeathViewmodelPose.HOLD_ROTATION:Lerp(heel.rotation, k)
+		else
+			wrist = DeathViewmodelPose.HOLD_WRIST:Lerp(blade.wrist, w)
+			rotation = DeathViewmodelPose.HOLD_ROTATION:Lerp(blade.rotation, w)
+		end
+		DeathViewmodelPose.holdLeftAt(pose, 1, wrist, rotation)
+	elseif frame.hold > 0 then
+		DeathViewmodelPose.holdLeft(pose, frame.hold)
+	end
+	return pose
+end
+
+-- Cette méthode permet de tourner les os des bras autour de l'axe du corps (tête de Spine, verticale) lorsque le buste
+-- tourne de `angle` radians (+ : vers la droite) ; modifie et renvoie `deltas`.
+function DeathLook.twisted(deltas: { [string]: CFrame }, angle: number): { [string]: CFrame }
+	-- Spine (pièce UpperTorso, soudée à la racine) reste en place, les épaules portent la rotation
+	if math.abs(angle) < 1e-4 then
+		return deltas
+	end
+	local pivot = DeathViewmodelPose.BONE.Spine.head
+	-- un angle Y positif tourne le devant (-Z) vers la gauche : + vers la droite = angle négatif
+	local turn = CFrame.new(pivot) * CFrame.Angles(0, -angle, 0) * CFrame.new(-pivot)
+	for name, d in deltas do
+		if name ~= "Spine" then
+			deltas[name] = turn * d
+		end
+	end
+	return deltas
 end
 
 -- Cette méthode permet de donner la part visible du trouble pour un mortel lorsque l'on sait si la Mort est dans le

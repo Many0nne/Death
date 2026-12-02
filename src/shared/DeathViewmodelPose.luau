@@ -15,12 +15,14 @@
 -- réel) et traction de l'âme (la main gauche seule) ; révélation et voile (#142, calés sur l'état de voile publié par
 -- le serveur : la main gauche saisit l'ourlet de la gaze qui couvre le visage, le soulève et le rejette par-dessus la
 -- tête, puis la faux se dresse ; la main gauche reprend la gaze au-dessus de la tête et la ramène sur le visage,
--- Shared.DeathGauze) ; coup de faux (#144, geste provisoire en attendant #150 : armé puis la frappe du fauchage). Les
--- changements d'état sont fondus (BLEND_TIME, STRIKE_BLEND, SWING_BLEND).
+-- Shared.DeathGauze) ; coup de faux (#150, chronologie de Shared.ScytheGesture : armé par-dessus l'épaule, frappe en
+-- diagonale, puis hitstop et essuie au touché, dépassement et récupération au raté) et éblouie (#150, pour #145 :
+-- l'avant-bras gauche devant les yeux). Les changements d'état sont fondus (BLEND_TIME, STRIKE_BLEND, SWING_BLEND).
 local DeathRules = require(script.Parent.DeathRules)
 local GameConfig = require(script.Parent.GameConfig)
 local Scythe = require(script.Parent.Scythe)
 local Keys = require(script.Parent.DeathViewmodelKeys)
+local ScytheGesture = require(script.Parent.ScytheGesture)
 local ViewmodelMotion = require(script.Parent.ViewmodelMotion)
 
 local DeathViewmodelPose = {}
@@ -35,9 +37,11 @@ DeathViewmodelPose.State = table.freeze({
 	Reveal = "Reveal", -- se révèle (#142) : la main gauche soulève la gaze et la rejette en arrière, la faux se dresse
 	Raise = "Raise", -- faux dressée (#142, itération 4) : la main gauche rejoint le manche, la faux se met en garde
 	Veil = "Veil", -- se voile (#142) : la main gauche reprend la gaze au-dessus de la tête et la ramène sur le visage
-	-- coup de faux (#144) : armé (la main gauche rejoint le manche, la faux recule haut à droite, Scythe.WINDUP), puis la
-	-- frappe du fauchage (strikePath), calés sur le début du coup publié par le serveur (DeathSwingAt)
+	-- coup de faux (#150) : armé, frappe, puis essuie (touché) ou dépassement et récupération (raté), calés sur le début
+	-- du coup publié par le serveur (DeathSwingAt) et son issue (DeathSwingHit) ; Shared.ScytheGesture
 	Swing = "Swing",
+	-- éblouie (#150, pour #145) : l'avant-bras gauche levé devant les yeux, la faux baissée (ScytheGesture.dazzle)
+	Dazzle = "Dazzle",
 })
 local State = DeathViewmodelPose.State
 
@@ -148,16 +152,12 @@ DeathViewmodelPose.STRIKE_TIME = DeathViewmodelPose.STRIKE.descent
 -- Fondu vers la frappe (secondes) : presque nul, sinon le fondu amollit la descente
 DeathViewmodelPose.STRIKE_BLEND = 0.04
 
--- Coup de faux (#144, provisoire) : armé en Scythe.WINDUP (repos -> main gauche sur le manche Reap0 -> faux armée Reap1,
--- tendue), puis la frappe (STRIKE, comme le fauchage accompli) ; fondu court vers l'armé, qui ne dure que 0,4 s
+-- Coup de faux (#150) : chronologie de Shared.ScytheGesture (armé en Scythe.WINDUP, fin du geste à HIT_TIME touché,
+-- MISS_TIME raté) ; fondu court vers l'armé, qui ne dure que 0,4 s. Tremblement des bras au hitstop (radians au plus).
 DeathViewmodelPose.SWING_WINDUP = Scythe.WINDUP
-DeathViewmodelPose.SWING_KEYS = table.freeze({
-	{ at = 0, pose = "Rest" },
-	{ at = 0.12, pose = "Reap0" },
-	{ at = Scythe.WINDUP, pose = "Reap1" },
-})
-DeathViewmodelPose.SWING_TIME = Scythe.WINDUP + DeathViewmodelPose.STRIKE_TIME
 DeathViewmodelPose.SWING_BLEND = 0.08
+DeathViewmodelPose.HITSTOP_TREMBLE = math.rad(1.2)
+DeathViewmodelPose.DAZZLE_TIME = ScytheGesture.DAZZLE.time
 
 -- Lutte pour l'âme (retour de l'utilisateur) : la main gauche seule, paume vers l'avant, tire l'âme à distance ; la
 -- faux reste au repos dans la main droite. De PullFrom (main tendue vers l'âme) à PullTo (ramenée vers soi, doigts
@@ -185,8 +185,9 @@ DeathViewmodelPose.FADE_TIME = 0.3
 -- Attribut de debug (Studio seulement), sur le Player : impose un état pour les captures, "Rest", "Reach", "Blow",
 -- "Blow:<secondes depuis le souffle>", "Reap:<avancée 0..1>",
 -- "Strike:<secondes depuis la fin de l'invite>", "Pull:<part 0..1>", "Reveal:<secondes>", "Raise:<secondes>",
--- "Veil:<secondes>" ou "Swing:<secondes depuis le début du coup>" (sans valeur : geste en boucle) ; nil rend la main aux
--- événements du jeu
+-- "Veil:<secondes>", "Swing:<secondes depuis le début du coup>" (issue inconnue : armé et frappe), "SwingHit:<s>"
+-- (touché : hitstop et essuie), "SwingMiss:<s>" (raté : dépassement et récupération) ou "Dazzle:<s>" (éblouie) ; sans
+-- valeur : geste en boucle ; nil rend la main aux événements du jeu
 DeathViewmodelPose.DEBUG_ATTRIBUTE = "DebugViewmodel"
 
 export type Input = {
@@ -197,6 +198,8 @@ export type Input = {
 	strikeAge: number?, -- secondes depuis la fin d'un fauchage (invite accomplie)
 	veil: string?, -- état de voile de la Mort (DeathRules.Veil, attribut DeathVeil)
 	swingAge: number?, -- secondes depuis le début du dernier coup de faux (#144, attribut DeathSwingAt)
+	swingHit: boolean?, -- issue du coup (attribut DeathSwingHit), nil tant qu'elle n'est pas connue
+	dazzleAge: number?, -- secondes depuis le début de l'éblouissement (#150, pour #145)
 }
 
 -- Cette méthode permet de savoir si une frappe est en cours lorsque son âge est connu.
@@ -205,14 +208,19 @@ local function striking(age: number?): boolean
 end
 
 -- Cette méthode permet de choisir l'état du viewmodel lorsque les événements du jeu changent : une frappe en cours se
--- joue en entier (même si la lutte commence), un coup de faux aussi (#144), puis une révélation ou un voile en cours
--- (#142), puis la lutte passe avant le fauchage, puis le geste du souffle en cours, puis la main tendue ; sinon le repos.
+-- joue en entier (même si la lutte commence), puis l'éblouissement, puis un coup de faux, joué en entier selon son
+-- issue (#150), puis une révélation ou un voile en cours (#142), puis la lutte passe avant le fauchage, puis le geste
+-- du souffle en cours, puis la main tendue ; sinon le repos.
 function DeathViewmodelPose.choose(input: Input): string
 	if striking(input.strikeAge) then
 		return State.Strike
 	end
+	local dazzle = input.dazzleAge
+	if dazzle ~= nil and dazzle >= 0 and dazzle < DeathViewmodelPose.DAZZLE_TIME then
+		return State.Dazzle
+	end
 	local swing = input.swingAge
-	if swing ~= nil and swing >= 0 and swing < DeathViewmodelPose.SWING_TIME then
+	if swing ~= nil and swing >= 0 and swing < ScytheGesture.duration(input.swingHit) then
 		return State.Swing
 	end
 	if input.veil == DeathRules.Veil.Revealing then
@@ -237,17 +245,24 @@ function DeathViewmodelPose.choose(input: Input): string
 	return State.Rest
 end
 
--- Cette méthode permet de lire l'attribut de debug lorsqu'il est posé : état imposé et sa valeur (âge du souffle,
--- avancée du fauchage, part de l'âme) ; nil si la valeur n'est pas un état connu.
-function DeathViewmodelPose.parseDebug(value: any): (string?, number?)
+-- Variantes du coup de faux imposées par le debug : issue du coup (touché, raté)
+local DEBUG_SWING = { SwingHit = true, SwingMiss = false }
+
+-- Cette méthode permet de lire l'attribut de debug lorsqu'il est posé : état imposé, sa valeur (âge du souffle,
+-- avancée du fauchage, part de l'âme, âge du coup) et l'issue imposée d'un coup de faux (SwingHit, SwingMiss) ; nil si
+-- la valeur n'est pas un état connu.
+function DeathViewmodelPose.parseDebug(value: any): (string?, number?, boolean?)
 	if type(value) ~= "string" then
-		return nil, nil
+		return nil, nil, nil
 	end
 	local name, amount = string.match(value, "^(%a+):?([%d%.]*)$")
-	if not name or not State[name] then
-		return nil, nil
+	if name and DEBUG_SWING[name] ~= nil then
+		return State.Swing, tonumber(amount), DEBUG_SWING[name]
 	end
-	return State[name], tonumber(amount)
+	if not name or not State[name] then
+		return nil, nil, nil
+	end
+	return State[name], tonumber(amount), nil
 end
 
 export type Pose = { [string]: CFrame }
@@ -317,6 +332,8 @@ end
 local HOLD = Keys.LEFT_HOLD
 local HOLD_ROTATION = CFrame.new(0, 0, 0, HOLD.rotation[1], HOLD.rotation[2], HOLD.rotation[3], HOLD.rotation[4])
 DeathViewmodelPose.HOLD_PASSES = 3
+DeathViewmodelPose.HOLD_WRIST = HOLD.wrist
+DeathViewmodelPose.HOLD_ROTATION = HOLD_ROTATION
 
 -- Cette méthode permet de donner la plus petite rotation qui amène la direction `a` sur `b`.
 local function between(a: Vector3, b: Vector3): CFrame
@@ -328,6 +345,12 @@ end
 -- `weight` (0 : pose clé seule) ; entre deux poses clés (ou pendant un fondu), la main ne glisse donc pas sur le
 -- manche. Les doigts gardent la forme de la pose clé.
 function DeathViewmodelPose.holdLeft(pose: Pose, weight: number)
+	DeathViewmodelPose.holdLeftAt(pose, weight, HOLD.wrist, HOLD_ROTATION)
+end
+
+-- Cette méthode permet de recoller la main gauche sur la faux à une prise donnée (poignet et rotation de L_Hand dans le
+-- repère de la faux à sa place dans le modèle) lorsqu'elle glisse le long de la faux (#150, essuie vu des mortels).
+function DeathViewmodelPose.holdLeftAt(pose: Pose, weight: number, wrist: Vector3, handRotation: CFrame)
 	if weight <= 0 then
 		return
 	end
@@ -335,8 +358,8 @@ function DeathViewmodelPose.holdLeft(pose: Pose, weight: number)
 	local before = { L_UpperArm = pose.L_UpperArm, L_Forearm = pose.L_Forearm, L_Hand = pose.L_Hand }
 	local d = DeathViewmodelPose.fk(pose)
 	local scythe = d[DeathViewmodelPose.SCYTHE_BONE]
-	local target = scythe * HOLD.wrist
-	local targetRotation = scythe.Rotation * HOLD_ROTATION
+	local target = scythe * wrist
+	local targetRotation = scythe.Rotation * handRotation
 	local sh = up.head
 	local l1 = (fo.head - up.head).Magnitude
 	local l2 = (ha.head - fo.head).Magnitude
@@ -529,7 +552,21 @@ export type Info = {
 	strikeAge: number?, -- Strike : secondes depuis la fin de l'invite
 	veilAge: number?, -- Reveal, Raise, Veil : secondes depuis le début de la transition
 	swingAge: number?, -- Swing : secondes depuis le début du coup de faux
+	swingHit: boolean?, -- Swing : issue du coup (nil : pas encore connue)
+	swingKnown: number?, -- Swing : âge du coup quand son issue est arrivée (défaut : à la frappe)
+	dazzleAge: number?, -- Dazzle : secondes depuis le début de l'éblouissement
 }
+
+-- Cette méthode permet de donner l'image du geste du coup de faux ou de l'éblouissement (Shared.ScytheGesture) lorsque
+-- l'état les joue (vue, torsion, prise) ; nil pour les autres états.
+function DeathViewmodelPose.gesture(state: string, info: Info): ScytheGesture.Frame?
+	if state == State.Swing then
+		return ScytheGesture.swing(info.swingAge or 0, info.swingHit, info.swingKnown)
+	elseif state == State.Dazzle then
+		return ScytheGesture.dazzle(info.dazzleAge or 0)
+	end
+	return nil
+end
 
 -- Cette méthode permet de poser la frappe `age` secondes après son départ lorsque la faux armée s'abat (fauchage
 -- accompli, ou coup de faux au bout de l'armé) : pose, bras qui flottent ensemble, part de la prise de la main gauche.
@@ -555,19 +592,17 @@ function DeathViewmodelPose.pose(state: string, info: Info): Pose
 		aimed = true
 	elseif state == State.Strike then
 		pose, together, hold = strikePose(info.strikeAge or 0, info.t)
-	elseif state == State.Swing then
-		local age = info.swingAge or 0
-		local windup = DeathViewmodelPose.SWING_WINDUP
-		if age < windup then
-			-- armé : la main gauche rejoint le manche, la faux recule et se tend, de plus en plus
-			local keys = DeathViewmodelPose.SWING_KEYS
-			pose = DeathViewmodelPose.keyed(keys, age)
-			tense(pose, ViewmodelMotion.ease(age / windup), info.t)
-			hold = ViewmodelMotion.ease(age / keys[2].at)
-			together = age > keys[2].at / 2
-		else
-			pose, together, hold = strikePose(age - windup, info.t)
+	elseif state == State.Swing or state == State.Dazzle then
+		-- coup de faux et éblouie (#150) : poses clés de la chronologie, tension de l'armé, tremblement du hitstop
+		local frame = DeathViewmodelPose.gesture(state, info) :: ScytheGesture.Frame
+		pose = DeathViewmodelPose.blend(cached(frame.from), cached(frame.to), frame.weight)
+		tense(pose, frame.tension, info.t)
+		if state == State.Swing and frame.shake > 0 then
+			local a = DeathViewmodelPose.HITSTOP_TREMBLE * frame.shake
+			turnArm(pose, "R", CFrame.Angles(math.sin(info.t * 83) * a, 0, math.sin(info.t * 71) * a))
 		end
+		hold = frame.hold
+		together = hold > 0.5
 	elseif state == State.Blow then
 		pose = DeathViewmodelPose.blend(
 			cached("Rest"),

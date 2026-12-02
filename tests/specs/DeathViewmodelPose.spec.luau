@@ -70,30 +70,69 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("DeathViewmodelPose : coup de faux (#144)", function()
-		T.it("joue le coup de faux en entier (armé puis frappe), même si le voile commence", function()
+	T.describe("DeathViewmodelPose : coup de faux et éblouie (#150)", function()
+		local G = L:require("src/shared/ScytheGesture")
+		T.it("joue le coup de faux en entier selon son issue, même si le voile commence", function()
 			T.expectEqual(P.choose({ reaping = false, reaching = false, swingAge = 0 }), State.Swing)
 			T.expectEqual(
 				P.choose({ reaping = false, reaching = false, swingAge = 0.6, veil = "Veiling" }),
 				State.Swing,
 				"un coup commencé se finit"
 			)
-			T.expectEqual(P.choose({ reaping = false, reaching = false, swingAge = P.SWING_TIME }), State.Rest)
+			T.expectEqual(P.choose({ reaching = false, reaping = false, swingAge = 2.2, swingHit = true }), State.Swing)
+			T.expectEqual(
+				P.choose({ reaching = false, reaping = false, swingAge = 2.2, swingHit = false }),
+				State.Rest,
+				"le raté finit avant l'essuie"
+			)
+			T.expectEqual(
+				P.choose({ reaping = false, reaching = false, swingAge = G.HIT_TIME, swingHit = true }),
+				State.Rest
+			)
 			T.expectEqual(P.choose({ reaping = false, reaching = false, swingAge = -0.1 }), State.Rest)
 		end)
-		T.it("armé en 0,4 s jusqu'à la faux armée du fauchage, puis la même frappe", function()
-			local Scythe = L:require("src/shared/Scythe")
-			T.expectEqual(P.SWING_WINDUP, Scythe.WINDUP)
-			T.expectNear(P.SWING_TIME, Scythe.WINDUP + P.STRIKE_TIME)
-			local armed = P.pose(State.Swing, { t = 0, moving = 0, swingAge = Scythe.WINDUP })
-			local struck = P.pose(State.Strike, { t = 0, moving = 0, strikeAge = 0 })
-			for bone, q in struck do
-				local a = armed[bone] or CFrame.identity
-				T.expect((a.Position - q.Position).Magnitude < 1e-3, "même départ de frappe : " .. bone)
-			end
-			local s, v = P.parseDebug("Swing:0.3")
+		T.it("fait passer l'éblouissement avant le coup, pendant DAZZLE_TIME", function()
+			T.expectEqual(
+				P.choose({ reaping = false, reaching = false, swingAge = 0.2, dazzleAge = 0.1 }),
+				State.Dazzle
+			)
+			T.expectEqual(P.choose({ reaping = false, reaching = false, dazzleAge = P.DAZZLE_TIME }), State.Rest)
+		end)
+		T.it("lit le coup imposé par le debug avec son issue, et l'éblouie", function()
+			local s, v, hit = P.parseDebug("Swing:0.3")
 			T.expectEqual(s, State.Swing)
 			T.expectNear(v, 0.3)
+			T.expectEqual(hit, nil)
+			s, v, hit = P.parseDebug("SwingHit:1.2")
+			T.expectEqual(s, State.Swing)
+			T.expectNear(v, 1.2)
+			T.expectEqual(hit, true)
+			s, _, hit = P.parseDebug("SwingMiss")
+			T.expectEqual(s, State.Swing)
+			T.expectEqual(hit, false)
+			s, v = P.parseDebug("Dazzle:0.5")
+			T.expectEqual(s, State.Dazzle)
+			T.expectNear(v, 0.5)
+		end)
+		T.it("part de la garde et y revient, touché comme raté", function()
+			local rest = P.fk(P.pose(State.Rest, base))
+			for _, hit in { true, false } do
+				local start = P.fk(P.pose(State.Swing, { t = 0, moving = 0, swingAge = 0, swingHit = hit }))
+				local done =
+					P.fk(P.pose(State.Swing, { t = 0, moving = 0, swingAge = G.duration(hit) - 1e-4, swingHit = hit }))
+				T.expectNear((start.R_Hand.Position - rest.R_Hand.Position).Magnitude, 0, 1e-3)
+				T.expectNear((done.R_Hand.Position - rest.R_Hand.Position).Magnitude, 0, 0.01)
+			end
+		end)
+		T.it("armé chargé, frappe en diagonale, hitstop, essuie et dépassement lisibles", function()
+			local issues = {}
+			F.swingRules(issues)
+			expectClean(issues, "coup de faux")
+		end)
+		T.it("éblouie : l'avant-bras gauche devant les yeux, la faux baissée", function()
+			local issues = {}
+			F.dazzleRules(issues)
+			expectClean(issues, "éblouie")
 		end)
 	end)
 
@@ -146,6 +185,13 @@ return function(T, Loader)
 					"VeilSweep",
 					"GauzeLow",
 					"GauzeHigh",
+					"Swing0",
+					"Swing1",
+					"Swing2",
+					"SwingOver",
+					"WipeA",
+					"WipeB",
+					"Dazzle",
 				}
 			do
 				local key = Keys.KEYS[name]
@@ -215,7 +261,7 @@ return function(T, Loader)
 		T.it("ne pose ni main ni faux sur le HUD, ne coupe rien, ne croise jamais les bras", function()
 			local issues = {}
 			for _, sample in F.samples() do
-				F.common(F.view(sample.state, sample.info), issues, sample.label)
+				F.common(F.view(sample.state, sample.info), issues, sample.label, sample.handNear)
 			end
 			expectClean(issues, "règles communes")
 		end)

@@ -1,7 +1,7 @@
 """Poses clés du viewmodel de la Mort (#111) : images clés sur le rig du corps, doigts compris. Sans interface.
 
   blender -b --factory-startup --python tools/blender/viewmodel_keys.py -- [--no-drape] [--render <dossier>]
-      [--blend <sortie.blend>] [--size <largeur>]
+      [--blend <sortie.blend>] [--size <largeur>] [--only <Pose1,Pose2>]
 
 Construit le modèle (tools/blender/death_model.py), puis pour chaque pose clé de POSES :
 - place la faux (point de prise, direction du manche et de la lame, vus de la caméra du joueur) ; la main droite la
@@ -58,6 +58,10 @@ POLE_SWEEP = (-0.3, -1.0, 0.2)
 # gaze tenue en haut du cadre (#142, itération 2) : coude bien dehors, l'avant-bras entre en diagonale par la gauche
 # (coude bas, la manche couvrait le milieu de l'écran : rendu de contrôle)
 POLE_GAUZE = (-1.0, -0.7, 0.3)
+# essuie (#150) : main gauche sur la lame baissée, coude bas et dehors ; éblouie : avant-bras levé devant les yeux,
+# coude bas (la manche entre par le bas gauche, pas par la liste des mortels en haut à gauche)
+POLE_WIPE = (-0.7, -1.0, 0.1)
+POLE_DAZZLE = (-1.0, -0.28, 0.1)
 # Prise de la main gauche sur le manche, au-dessus de la droite (t du manche) et côté d'où vient son poignet (repère
 # du manche posé dans le modèle : vers l'épaule gauche, un peu en arrière)
 LEFT_GRIP_T = scythe.HAND_T - 0.1
@@ -70,6 +74,12 @@ def cam_to_world(v):
     """Cette méthode permet de passer un point de l'espace caméra (X à droite, Y en haut, -Z devant) au repère Blender
     de la racine."""
     return EYE + Vector((v[0], -v[2], v[1]))
+
+
+def world_to_cam(w):
+    """Cette méthode permet de passer un point du repère Blender de la racine à l'espace caméra (inverse de
+    cam_to_world)."""
+    return (w.x - EYE.x, w.z - EYE.z, -(w.y - EYE.y))
 
 
 def cam_dir(v):
@@ -333,7 +343,7 @@ ROLL_STEP = 10
 WRIST_FREE = 75
 
 
-def pose_arm(rest, side, wrist, hand_rot, shape, pole):
+def pose_arm(rest, side, wrist, hand_rot, shape, pole, up_cost=None):
     """Cette méthode permet de poser un bras pour amener le poignet en `wrist` et la main à la rotation `hand_rot`
     (canonique -> monde), doigts de forme `shape` : pôle du coude cherché autour de `pole` (poignet le moins tordu),
     IK, pronation par le radius ; renvoie ({os: (rotation monde, tête)}, mesures)."""
@@ -351,7 +361,7 @@ def pose_arm(rest, side, wrist, hand_rot, shape, pole):
         el = sol[3]
         # coude plus haut que l'épaule ou que le poignet : il monterait dans le champ
         lift = max(0.0, el.z - sh.z) + max(0.0, el.z - wrist.z)
-        cost = sol[7] + ELBOW_UP_COST * lift + POLE_COST * math.radians(abs(k)) + 5 * (wrist - sol[5]).length
+        cost = sol[7] + (ELBOW_UP_COST if up_cost is None else up_cost) * lift + POLE_COST * math.radians(abs(k)) + 5 * (wrist - sol[5]).length
         if best is None or cost < best[0]:
             best = (cost, sol)
     r_up, r_fo, r_ra, el, c, wpos, phi, res = best[1]
@@ -467,6 +477,11 @@ def build_poses(rest, sc):
                                                   "Pinky": (25, 30, 22), "Thumb": (30, 15, 10)}),
         "grasp": relaxed(rest, -1, 1.0, 1.2, {"Index": (28, 34, 26), "Middle": (30, 36, 28), "Ring": (32, 38, 28),
                                               "Pinky": (35, 40, 28), "Thumb": (40, 20, 15)}),
+        # essuie (#150) : la lame pincée entre le pouce et l'index, les autres doigts repliés dessous
+        # éblouie (#150, itération 2) : doigts écartés et à demi repliés, la main fait écran
+        "shield": relaxed(rest, -1, 1.5, 1.3),
+        "pinch": relaxed(rest, -1, 1.0, 0.7, {"Index": (35, 45, 20), "Middle": (50, 60, 35), "Ring": (60, 70, 40),
+                                              "Pinky": (65, 70, 40), "Thumb": (35, 25, 15)}),
     }
 
     def right_on(s_delta):
@@ -477,9 +492,9 @@ def build_poses(rest, sc):
         w, r = hand_on_scythe(rest, -1, s_delta, lw, lrot)
         return pose_arm(rest, -1, w, r, lshape, cam_dir(POLE[-1]))
 
-    def left_free(wrist_cam, fingers_cam, back_cam, shape, pole=POLE_FREE):
+    def left_free(wrist_cam, fingers_cam, back_cam, shape, pole=POLE_FREE, up_cost=None):
         return pose_arm(rest, -1, cam_to_world(wrist_cam), frame_of(cam_dir(fingers_cam), cam_dir(back_cam)),
-                        shapes[shape], cam_dir(pole))
+                        shapes[shape], cam_dir(pole), up_cost)
 
     def left_pointing(wrist_cam, fingers_cam, back_cam, shape, pole=POLE_FREE):
         """Cette méthode permet de poser la main tendue lorsque l'index doit viser le point regardé (centre de l'écran,
@@ -535,8 +550,33 @@ def build_poses(rest, sc):
                        ("PullTug", left_free(*LEFT["pullTug"], "reach_out", POLE_PULL))):
         add(name, rest_scythe, left, (roll,))
     for name, scy in SCYTHE.items():
-        if name.startswith("Reap"):
+        if name.startswith("Reap") or name.startswith("Swing"):
             add(name, scy, left_on)
+    # essuie (#150) : la faux baissée en travers, la main gauche pince la lame près du talon (WipeA) puis glisse
+    # jusqu'au ventre de la lame (WipeB) ; la main suit la lame posée (points de la lame dans l'espace caméra)
+    wipe = sc.delta(*SCYTHE["wipe"])
+    for name, s_blade in (("WipeA", WIPE["from"]), ("WipeB", WIPE["to"])):
+        point = world_to_cam(wipe @ (scythe.placement() @ scythe.blade_point(s_blade, 0.45, 0)))
+        fingers, back, lift = WIPE["fingers"], WIPE["back"], WIPE["lift"]
+        # le poignet en retrait de la prise (milieu des doigts) le long des doigts, puis décalé de `lift`
+        wrist = Vector(point) - Vector(fingers).normalized() * WIPE["reach"] + Vector(lift)
+        add(name, SCYTHE["wipe"], left_free(tuple(wrist), fingers, back, "pinch", POLE_WIPE))
+    # éblouie (#150, pour #145) : l'avant-bras gauche levé devant les yeux, en diagonale depuis le bas gauche (la manche
+    # ne monte pas sur la liste des mortels), paume vers le visage ; la faux baissée
+    # (l'avant-bras levé en travers : le coude monte à hauteur d'œil, sans pénalité)
+    dazzle_left = left_free(*LEFT["dazzle"], "shield", POLE_DAZZLE, up_cost=0.0)
+    add("Dazzle", SCYTHE["dazzle"], dazzle_left, range(-90, 91, 10), hide_blade=True)
+    # corps vu des mortels (#150, itération 2) : coup à deux mains, essuie (la main gauche pince la lame comme au
+    # viewmodel, points de la lame posée) et éblouie (le même avant-bras devant les yeux, faux baissée)
+    for name in ("BodyReady", "BodySwing0", "BodySwing1", "BodySwing2", "BodySwingOver"):
+        add(name, BODY_SCYTHE[name], left_on)
+    body_wipe = sc.delta(*BODY_SCYTHE["bodyWipe"])
+    for name, s_blade in (("BodyWipeA", WIPE["from"]), ("BodyWipeB", WIPE["to"])):
+        point = world_to_cam(body_wipe @ (scythe.placement() @ scythe.blade_point(s_blade, 0.45, 0)))
+        fingers, back = BODY_WIPE["fingers"], BODY_WIPE["back"]
+        wrist = Vector(point) - Vector(fingers).normalized() * WIPE["reach"] + Vector(BODY_WIPE["lift"])
+        add(name, BODY_SCYTHE["bodyWipe"], left_free(tuple(wrist), fingers, back, "pinch", POLE_WIPE))
+    add("BodyDazzle", BODY_SCYTHE["bodyDazzle"], dazzle_left)
     # voilée / révélée (#142) : révélation (la main gauche monte saisir le bord de la capuche, la rabat en arrière, puis
     # s'ouvre sur le côté pendant que la faux se dresse) et voile (la main gauche saisit le bord gauche de la cape et la
     # referme devant la caméra) ; la faux reste au repos sauf quand elle se dresse
@@ -566,7 +606,57 @@ SCYTHE = {
     # révélation (#142) : la faux se dresse devant, à droite, manche penché vers l'avant (la lame entre par le haut du
     # cadre), lame tournée vers la gauche
     "raise": ((0.85, -0.5, -1.55), (-0.12, 0.72, -0.68), (-1.0, 0.1, 0.1)),
+    # coup de faux (#150), deux mains sur le manche : armé (Swing0 : les mains ramènent la faux par-dessus l'épaule
+    # droite, manche vers l'arrière et le haut, la douille et la lame derrière, hors du cadre en haut à droite), contact
+    # (Swing1 : le manche vers l'avant, la lame en travers du centre de l'écran, à hauteur de taille), fin de la frappe
+    # (Swing2 : bas gauche) et dépassement d'un coup raté (SwingOver : la lame continue vers la gauche et l'arrière,
+    # elle entraîne les bras). La lame mène : elle pointe vers où va le coup.
+    # (itération 2 : la pointe de la lame déjà dans le coin haut droit au bout de l'armé, lame tournée vers la droite et
+    # l'avant ; derrière, la lame n'entrait à l'écran qu'à mi-frappe. Mains plus basses : le manche sort par le bord
+    # droit, sous la lame, sinon il cachait la pointe en jeu)
+    "Swing0": ((1.08, 0.12, -1.18), (0.53, 0.5, 0.69), (0.57, 0.39, -0.72)),
+    "Swing1": ((0.45, -1.0, -1.55), (-0.28, 0.3, -0.91), (-0.9, -0.35, 0.1)),
+    "Swing2": ((0.1, -1.1, -1.4), (-0.75, -0.15, -0.65), (-0.2, -0.9, 0.4)),
+    "SwingOver": ((-0.2, -1.15, -1.25), (-0.95, -0.25, 0.15), (0.1, -0.9, 0.4)),
+    # essuie (#150) : faux baissée en travers, la douille à gauche du centre, la lame qui pend vers le bas et la caméra
+    # (au retour en garde, elle passe par le centre, pas sur la liste des mortels en haut à gauche ; la main droite reste
+    # au-dessus du panneau du rôle)
+    "wipe": ((1.25, -0.2, -1.4), (-0.93, 0.28, -0.23), (0.1, -0.9, 0.35)),
+    # éblouie (#150) : faux baissée, tenue comme au repos un peu plus bas, lame tournée vers le sol, hors de l'écran
+    # (itération 2 : douille vers le bas, le bout du manche remontait en travers de l'écran, rendu de contrôle)
+    "dazzle": ((1.3, -0.8, -1.95), (0.25, 1.0, 0.75), (0.6, -0.6, 0.4)),
 }
+# Poses du corps vu des mortels (#150, itération 2 ; Shared.DeathLook) : les poses du viewmodel, cadrées pour l'œil de la
+# Mort, se jouaient à hauteur de tête sur le corps (lame cachée derrière le capuchon à l'armé, frappe au-dessus du regard
+# d'un mortel). Mêmes conventions (espace caméra : la racine est à (0 ; -2,68 ; 0,62), le sol à -6,33, le haut du
+# capuchon à +0,86), placements cherchés sous Lune puis vérifiés par tests/lib/BodyFraming.luau :
+# - garde à deux mains (BodyReady, à la place de Reap0 : prise de l'armé, de l'essuie et de la récupération) : la faux
+#   dressée devant le corps, la lame en haut, tournée vers la gauche ;
+# - armé (BodySwing0, buste tourné de 30° vers la droite) : la main droite levée au-dessus de l'épaule droite, le manche
+#   dressé au-dessus de la tête, la lame en l'air au-dessus et devant elle, pointée vers l'avant et la droite, hors de la
+#   silhouette, de plat vers le mortel (vue d'un mortel à 8 studs, plus grande que l'ancienne faux dressée) ;
+# - contact (BodySwing1) : manche vers l'avant et la gauche, la lame devant, à hauteur du torse d'un mortel (4 studs du
+#   sol), à 5 studs devant ;
+# - fin de la frappe (BodySwing2) : la lame en bas à gauche, devant ; dépassement d'un raté (BodySwingOver) : plus à
+#   gauche, elle passe sur le côté ;
+# - essuie (bodyWipe) : la faux en travers devant le corps, à hauteur de poitrine, la lame qui pend vers le sol ;
+# - éblouie (bodyDazzle) : la faux baissée le long du côté droit, lame vers le sol devant.
+BODY_SCYTHE = {
+    "BodyReady": ((0.85, -0.98, -0.68), (0.25, 0.95, -0.15), (-0.8, 0.1, -0.6)),
+    "BodySwing0": ((0.47, 0.82, -1.1), (-0.84, 0.53, 0.09), (0.22, 0.49, -0.84)),
+    "BodySwing1": ((0.02, -1.38, -2.02), (-0.76, -0.31, -0.58), (0.64, -0.14, -0.76)),
+    "BodySwing2": ((-0.01, -2.21, -1.42), (-0.87, -0.33, -0.37), (0.49, -0.48, -0.73)),
+    "BodySwingOver": ((-0.51, -2.13, -0.21), (-0.91, -0.34, 0.24), (0.07, -0.69, -0.72)),
+    "bodyWipe": ((0.9, -1.28, -0.68), (-1.0, 0.0, -0.1), (0.0, -1.0, 0.0)),
+    "bodyDazzle": ((1.35, -2.31, -0.87), (0.15, -0.66, 0.73), (0.24, -0.7, -0.68)),
+}
+# Essuie (#150) : la main gauche pince la lame (point à `from` puis `to` le long de la lame, 0 talon, 1 pointe), doigts
+# vers le haut, dos de la main vers l'avant ; le poignet en retrait de `reach` le long des doigts, décalé de `lift`
+WIPE = {"from": 0.05, "to": 0.28, "fingers": (0.3, 0.2, -0.93), "back": (-0.3, 0.9, 0.0), "reach": 0.35,
+        "lift": (0.0, 0.0, 0.08)}
+# Essuie du corps (#150, itération 2) : la lame pend devant le corps, la main gauche la pince de face, doigts vers la
+# droite et le bas (le long de la lame), dos de la main vers l'avant (vers le mortel)
+BODY_WIPE = {"fingers": (0.6, -0.6, -0.5), "back": (0.0, 0.3, -1.0), "lift": (0.0, 0.0, 0.0)}
 # Main gauche libre (espace caméra) : poignet, direction des doigts, dos de la main
 LEFT = {
     # repos (retour de l'utilisateur) : coude plus bas, paume tournée vers la caméra, à demi visible en bas à gauche
@@ -604,6 +694,10 @@ LEFT = {
     # et les doigts tiennent l'ourlet vers les trois quarts de la hauteur ; en haut, vers le cinquième.
     "gauzeLow": ((-0.35, -1.05, -1.35), (0.15, 0.97, 0.1), (0.0, 0.103, -0.995)),
     "gauzeHigh": ((-0.4, 0.08, -1.3), (0.15, 0.95, 0.2), (0.0, 0.206, -0.978)),
+    # éblouie (#150, pour #145 ; itération 2) : l'avant-bras gauche en travers du haut de l'écran, du bas gauche vers le
+    # centre, la main devant le centre, doigts à demi repliés vers le haut et la droite, dos de la main vers la caméra
+    # (la paume face à la lumière : se protéger, pas « stop »)
+    "dazzle": ((0.02, 0.06, -0.64), (0.85, 0.45, -0.1), (0.05, -0.1, 1.0)),
 }
 
 
@@ -792,7 +886,7 @@ def render(rest, frames, out_dir, width):
         close.location = EYE
         close.rotation_euler = (hpos - EYE).normalized().to_track_quat("-Z", "Y").to_euler()
         shots = [(cam, "", None), (out_cam, "_out", None), (close, "_main", None)]
-        if not name.startswith("Reap"):
+        if not name.startswith(("Reap", "Swing", "Dazzle", "Body")):
             # main gauche libre : gros plans de profil, côté index et côté auriculaire (courbe des doigts)
             shots += [(side_cam, "_profil_index", 1), (side_cam, "_profil_auriculaire", -1)]
         for c, sfx, toward in shots:
@@ -831,12 +925,15 @@ def profile_camera(rest, camera, toward):
 def args():
     """Cette méthode permet de lire les options passées après `--`."""
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    opts = {"drape": True, "render": None, "blend": None, "size": 806}
+    opts = {"drape": True, "render": None, "blend": None, "size": 806, "only": None}
     k = 0
     while k < len(argv):
         a = argv[k]
         if a == "--no-drape":
             opts["drape"] = False
+        elif a == "--only":
+            opts["only"] = set(argv[k + 1].split(","))
+            k += 1
         elif a in ("--render", "--blend", "--size"):
             opts[a[2:]] = argv[k + 1] if a != "--size" else int(argv[k + 1])
             k += 1
@@ -859,7 +956,8 @@ def main():
     frames = key_rig(rest, poses)
     write_module(rest, poses, sc)
     if opts["render"]:
-        render(rest, frames, opts["render"], opts["size"])
+        only = opts["only"]
+        render(rest, {n: f for n, f in frames.items() if not only or n in only}, opts["render"], opts["size"])
     if opts["blend"]:
         bpy.ops.wm.save_as_mainfile(filepath=opts["blend"])
     print("VIEWMODEL OK")

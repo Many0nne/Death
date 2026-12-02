@@ -21,21 +21,35 @@ return function(T, Loader)
 		return current, reached
 	end
 
-	T.describe("DeathLook.swingFrame : coup de faux vu d'un mortel (#144)", function()
-		local Scythe = loader:require("src/shared/Scythe")
-		T.it("la faux se lève pendant l'armé, s'abat, puis revient à la pose du modèle", function()
-			local from, to, w = DeathLook.swingFrame(0)
-			T.expectEqual(from, "Bind")
-			T.expectEqual(w, 0)
-			from, to = DeathLook.swingFrame(Scythe.WINDUP)
-			T.expectEqual(to, "ScytheRaise", "levée au bout de l'armé")
-			from, to, w = DeathLook.swingFrame(Scythe.WINDUP + 0.1)
-			T.expectEqual(from, "ScytheRaise")
-			T.expectEqual(to, "Reap2")
-			T.expect(w > 0 and w < 1, "en train de s'abattre")
-			T.expectEqual((DeathLook.swingFrame(DeathLook.SWING_TIME)), nil, "fini")
-			T.expectEqual((DeathLook.swingFrame(nil)), nil)
-			T.expectEqual((DeathLook.swingFrame(-1)), nil)
+	T.describe("DeathLook.swingFrame : coup de faux et éblouie vus d'un mortel (#150)", function()
+		local G = loader:require("src/shared/ScytheGesture")
+		T.it(
+			"joue la chronologie du viewmodel avec les poses du corps, de la pose du modèle à la pose du modèle",
+			function()
+				local f = DeathLook.swingFrame(0) :: any
+				T.expectEqual(f.from, "Bind", "la garde du viewmodel devient la pose du modèle")
+				T.expectEqual(f.weight, 0)
+				f = DeathLook.swingFrame(G.WINDUP - 0.01) :: any
+				T.expectEqual(
+					f.from,
+					"BodySwing0",
+					"faux armée au-dessus de l'épaule au bout de l'armé (pose du corps)"
+				)
+				T.expect(f.twist > 0.3, "buste tourné vers la droite à l'armé")
+				f = DeathLook.swingFrame(G.HIT_TIME - 0.01, true) :: any
+				T.expectEqual(f.to, "Bind", "retour à la pose du modèle à la fin de l'essuie")
+				T.expectEqual((DeathLook.swingFrame(G.HIT_TIME, true)), nil, "fini")
+				T.expectEqual((DeathLook.swingFrame(G.MISS_TIME, false)), nil, "raté fini plus tôt")
+				T.expectEqual((DeathLook.swingFrame(nil)), nil)
+				T.expectEqual((DeathLook.swingFrame(-1)), nil)
+			end
+		)
+		T.it("éblouie : l'avant-bras levé, de la pose du modèle à la pose du modèle", function()
+			local f = DeathLook.dazzleFrame(0.5) :: any
+			T.expectEqual(f.from, "Bind")
+			T.expectEqual(f.to, "BodyDazzle")
+			T.expectNear(f.weight, 1)
+			T.expectEqual((DeathLook.dazzleFrame(G.DAZZLE.time)), nil)
 		end)
 	end)
 

@@ -2,7 +2,8 @@
 -- frapper (attributs LightRole, DeathVeil, DeathSwing) : clic gauche, R2 à la manette, bouton « Faux » à l'écran
 -- tactile (visible seulement quand le coup est possible ; ContextActionService). L'appui envoie la demande au serveur
 -- (RemoteEvent ScytheAttributes.StrikeEvent), qui décide de tout (Server.DeathController : armé, frappe ; touché :
--- Server.ScytheService) ; rien n'est joué ici. `keyLabel` donne au HUD le nom de la touche selon la dernière entrée.
+-- Server.ScytheService) ; rien n'est joué ici, sauf l'instant de l'appui (`pressedAt`), d'où le viewmodel démarre
+-- l'armé sans attendre le serveur (#150). `keyLabel` donne au HUD le nom de la touche selon la dernière entrée.
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +25,15 @@ local PAD = Enum.KeyCode.ButtonR2
 local TOUCH_POSITION = UDim2.new(1, -95, 1, -210)
 
 local ScytheControl = {}
+
+-- Dernier appui envoyé au serveur (os.clock), nil avant le premier
+local lastPress: number? = nil
+
+-- Cette méthode permet de donner l'instant (os.clock) du dernier appui envoyé au serveur lorsque le viewmodel démarre
+-- l'armé localement (#150) ; nil avant le premier.
+function ScytheControl.pressedAt(): number?
+	return lastPress
+end
 
 -- Cette méthode permet de donner le nom de la touche du coup lorsque le HUD l'affiche : celui de l'entrée utilisée en
 -- dernier (manette, tactile ou souris).
@@ -55,6 +65,7 @@ function ScytheControl.start()
 		if state == Enum.UserInputState.Begin then
 			local event = ReplicatedStorage:FindFirstChild(SA.StrikeEvent)
 			if event and event:IsA("RemoteEvent") then
+				lastPress = os.clock()
 				event:FireServer()
 			end
 		end
