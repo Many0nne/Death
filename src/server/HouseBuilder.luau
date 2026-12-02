@@ -216,9 +216,13 @@ local function removeTemplateParts(parent: Instance)
 	end
 end
 
+-- Couche de Terrain enfouie sous le sol (y -4..0) : sans elle, la surface fait une marche au pied d'une butte (le
+-- pathfinding refuse d'y monter) ; son occupation la garde sous le dessus du sol en blocs (pas de scintillement)
+local BURIED_OCCUPANCY = 0.85
+
 -- Cette méthode permet de construire le relief (buttes de la description) en Terrain lorsque la carte est construite
--- dans le Workspace : voxels de 4 studs dont l'occupation suit HouseGeometry.groundHeight (pentes douces), de la base
--- du sol (y = 0) au sommet ; chaque région de butte est réécrite entièrement (reconstruire la carte ne cumule rien).
+-- dans le Workspace : voxels de 4 studs dont l'occupation suit HouseGeometry.groundHeight (pentes douces), sur une
+-- couche enfouie sous le sol ; chaque région de butte est réécrite entièrement (reconstruire la carte ne cumule rien).
 function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
 	local res = 4
 	terrain:SetMaterialColor(Enum.Material.Grass, COLORS.Hill)
@@ -228,16 +232,19 @@ function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
 		local z0 = math.floor((hill.z - hill.radius) / res) * res
 		local x1 = math.ceil((hill.x + hill.radius) / res) * res
 		local z1 = math.ceil((hill.z + hill.radius) / res) * res
-		local region = Region3.new(Vector3.new(x0, 0, z0), Vector3.new(x1, top, z1))
-		local nx, ny, nz = (x1 - x0) / res, top / res, (z1 - z0) / res
+		local region = Region3.new(Vector3.new(x0, -res, z0), Vector3.new(x1, top, z1))
+		local nx, ny, nz = (x1 - x0) / res, top / res + 1, (z1 - z0) / res
 		local materials, occupancies = {}, {}
 		for i = 1, nx do
 			materials[i], occupancies[i] = {}, {}
 			for j = 1, ny do
 				materials[i][j], occupancies[i][j] = {}, {}
 				for k = 1, nz do
-					local h = HouseGeometry.groundHeight(layout, x0 + (i - 0.5) * res, z0 + (k - 0.5) * res)
-					local occupancy = math.clamp((h - (j - 1) * res) / res, 0, 1)
+					local occupancy = BURIED_OCCUPANCY
+					if j > 1 then
+						local h = HouseGeometry.groundHeight(layout, x0 + (i - 0.5) * res, z0 + (k - 0.5) * res)
+						occupancy = math.clamp((h - (j - 2) * res) / res, 0, 1)
+					end
 					materials[i][j][k] = if occupancy > 0 then Enum.Material.Grass else Enum.Material.Air
 					occupancies[i][j][k] = occupancy
 				end

@@ -14,6 +14,14 @@ v1). Plan sans Studio : `docs/plan/`.
 | Grange et mezzanine en coupe (jour) | ![](grange.jpg) |
 | Cour, porche et grange, éclairage du jeu (nuit) | ![](nuit-cour.jpg) |
 | Ponton et lanterne de l'étang, éclairage du jeu (nuit) | ![](nuit-etang.jpg) |
+| Vue aérienne oblique (nuit, jour) | ![](oblique-nuit.jpg) ![](oblique-jour.jpg) |
+| Aux yeux (6 studs), apparition des mortels (nuit, jour) | ![](yeux-apparition-nuit.jpg) ![](yeux-apparition-jour.jpg) |
+| Aux yeux, dans la cour (nuit, jour) | ![](yeux-cour-nuit.jpg) ![](yeux-cour-jour.jpg) |
+| Aux yeux, lisière nord-est (nuit, jour) | ![](yeux-lisiere-nuit.jpg) ![](yeux-lisiere-jour.jpg) |
+| Aux yeux, bord du champ de maïs (nuit, jour) | ![](yeux-champ-nuit.jpg) ![](yeux-champ-jour.jpg) |
+| Le silo vu du pré du sud, à l'autre bout de la carte (jour, nuit) | ![](repere-jour.jpg) ![](repere-nuit.jpg) |
+
+Comparaison avant / après la disposition de #159 (mêmes angles) : [v159/README.md](v159/README.md).
 
 Vues de dessus : le haut de l'image est le côté portail (sud). Les vues « jour » remplacent l'éclairage de nuit pour
 lire le décor ; seules les vues « nuit » montrent la carte telle qu'en manche.
