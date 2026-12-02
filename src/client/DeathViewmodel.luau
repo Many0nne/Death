@@ -76,8 +76,10 @@ local DEBUG_LOOP = {
 }
 -- État de voile que joue un geste imposé par le debug (le tissu suit le même état)
 local DEBUG_VEIL = { [State.Reveal] = DeathRules.Veil.Revealing, [State.Veil] = DeathRules.Veil.Veiling }
--- Tissu au bord du regard (#142) : teinte et matière de la cape du modèle (tools/models/death.manifest.json, Cloak)
-local DRAPE_COLOR = Color3.fromRGB(12, 12, 15)
+-- Tissu au bord du regard (#142) : matière de la cape du modèle, teinte un peu plus claire que sa couleur de base
+-- (tools/models/death.manifest.json, Cloak : 12, 12, 15) : si près de l'œil, sans sa texture, celle-ci donnait un
+-- aplat noir sans plis (constaté dans Studio)
+local DRAPE_COLOR = Color3.fromRGB(34, 31, 40)
 -- Fumée de la cape qui se dissout (texture de l'ombre de #98, Client.DeathView) : bouffées par lé du pan
 local DRAPE_SMOKE_TEXTURE = "rbxassetid://105518246295498"
 local DRAPE_PUFFS = 4
@@ -301,19 +303,23 @@ end
 -- dessiner.
 local function renderDrape(mount: Mount, cameraFrame: CFrame, frame: DeathDrape.Frame, t: number)
 	local visible = DeathDrape.visible(frame)
-	local fade = if visible then frame.fade else 1
-	if mount.drapeFade ~= fade then
-		mount.drapeFade = fade
-		for _, strip in mount.drape do
-			strip.Transparency = fade
-		end
-	end
 	if not visible then
+		if mount.drapeFade ~= 1 then
+			mount.drapeFade = 1
+			for _, strip in mount.drape do
+				strip.Transparency = 1
+			end
+		end
 		return
 	end
+	mount.drapeFade = frame.fade
 	local frames = mount.drapeFrames
 	for k, piece in DeathDrape.pieces(frame, t) do
-		mount.drape[k].Size = piece.size
+		local strip = mount.drape[k]
+		strip.Size = piece.size
+		if strip.Transparency ~= piece.transparency then
+			strip.Transparency = piece.transparency
+		end
 		frames[k] = cameraFrame * piece.cframe
 	end
 	workspace:BulkMoveTo(mount.drape, frames, Enum.BulkMoveMode.FireCFrameChanged)

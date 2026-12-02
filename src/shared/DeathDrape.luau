@@ -16,37 +16,41 @@ local Veil = DeathRules.Veil
 
 -- Bord de la capuche : lés répartis sur un arc autour de l'œil (rayon en studs, de -span/2 à +span/2), hauteur du bas
 -- du lé du milieu (studs, à la distance `radius` ; il descend moins sur les côtés : arc d'une capuche vue de dedans),
--- hauteur d'un lé, irrégularité du bas, épaisseur, pli alterné (radians), bascule quand la capuche est rabattue
--- (radians, autour de l'axe X de l'œil : le bord remonte et passe derrière la tête)
+-- hauteur d'un lé, irrégularité du bas, épaisseur, pli alterné (radians : faible, un pli fort découpait le bord en
+-- dents de scie, constaté dans Studio), bascule quand la capuche est rabattue (radians, autour de l'axe X de l'œil : le
+-- bord remonte et passe derrière la tête)
 DeathDrape.HOOD = table.freeze({
-	strips = 11,
+	strips = 17,
 	radius = 1.05,
 	span = math.rad(150),
-	edge = 0.66,
+	edge = 0.68,
 	height = 0.7,
-	ragged = 0.07,
+	ragged = 0.05,
 	thickness = 0.03,
-	pleat = math.rad(14),
+	pleat = math.rad(4),
 	lift = math.rad(115),
 })
--- Pans de la cape : lés côte à côte depuis le bord intérieur vers l'extérieur (largeur angulaire d'un lé, radians), de
--- `top` à `bottom` (studs), sur un cercle de rayon `radius` autour de l'œil. Angle du bord intérieur (radians depuis le
--- centre du regard, positif à droite) : au repos voilée, sur les côtés du cadre (`edge` du demi-champ horizontal de la
--- caméra, restFor : 56° à 1611 x 759, 52° en 16:9 ; `rest` en est la valeur de référence), ouvert (hors du cadre) et
--- fermé (les deux bords se croisent au centre).
+-- Pans de la cape : lés côte à côte du bord intérieur jusqu'à `outer` (radians depuis le centre du regard, bien au-delà
+-- du bord du cadre : fermée, la cape couvre tout le regard ; constaté dans Studio, des lés de largeur fixe laissaient
+-- les côtés à nu), de `top` à `bottom` (studs), sur un cercle de rayon `radius` autour de l'œil. Angle du bord intérieur
+-- (positif à droite) : au repos voilée, sur les côtés du cadre (`edge` du demi-champ horizontal de la caméra, restFor :
+-- 56° à 1611 x 759, 52° en 16:9 ; `rest` en est la valeur de référence), ouvert (hors du cadre) et fermé (les deux bords
+-- se croisent au centre). Le bord du pan gauche passe sous les doigts de la main qui le tire (`lead` après le poignet).
 DeathDrape.CAPE = table.freeze({
-	strips = 7,
+	strips = 8,
 	radius = 1.15,
-	width = math.rad(8),
+	outer = math.rad(118),
 	top = 1.5,
 	bottom = -1.9,
 	ragged = 0.15,
 	thickness = 0.03,
-	pleat = math.rad(12),
+	pleat = math.rad(8),
+	overlap = 1.5,
 	rest = math.rad(56),
 	edge = 0.92,
 	open = math.rad(100),
 	closed = math.rad(4),
+	lead = math.rad(5),
 })
 -- Ondulation lente des lés (radians, pulsation en rad/s)
 DeathDrape.SWAY = table.freeze({ amount = math.rad(3), speed = 1.3 })
@@ -100,7 +104,7 @@ function DeathDrape.frame(state: string?, age: number, hand: number?, rest: numb
 		local T = DeathDrape.VEIL_TIMES
 		if age < T.back then
 			-- le pan gauche revient vers la main, la suit, puis se ferme ; le droit vient à sa rencontre
-			local grabbed = hand or -C.rest
+			local grabbed = if hand then hand + C.lead else -C.rest
 			local left = lerp(-C.open, grabbed, smooth(0, T.grab, age))
 			left = lerp(left, C.closed, smooth(T.closed - 0.2, T.closed, age))
 			return {
@@ -119,7 +123,7 @@ function DeathDrape.frame(state: string?, age: number, hand: number?, rest: numb
 	return { hood = 1, left = -C.rest, right = C.rest, fade = 0 }
 end
 
-export type Piece = { cframe: CFrame, size: Vector3 }
+export type Piece = { cframe: CFrame, size: Vector3, transparency: number }
 
 -- Cette méthode permet de donner le nombre de lés lorsque le client les crée (capuche, puis pan gauche, puis droit).
 function DeathDrape.count(): number
@@ -132,8 +136,15 @@ local function jitter(k: number): number
 	return math.sin(k * 12.9898 + 4.1) * 0.6 + math.sin(k * 7.233 + 1.7) * 0.4
 end
 
+-- Cette méthode permet de donner la transparence du lé `k` pendant la dissolution (`fade` de 0 à 1) : chaque lé part à
+-- son tour (constaté dans Studio : des lés tous à demi transparents se superposaient en bandes).
+local function dissolved(k: number, fade: number): number
+	local delay = 0.5 * (0.5 + 0.5 * jitter(k * 3.1 + 0.7))
+	return math.clamp((fade - delay) / 0.5, 0, 1)
+end
+
 -- Cette méthode permet de poser chaque lé (espace de la caméra) pour une place du tissu à l'instant `t` (ondulation) :
--- capuche, pan gauche, pan droit, toujours dans le même ordre.
+-- capuche, pan gauche, pan droit, toujours dans le même ordre, avec sa transparence (dissolution).
 function DeathDrape.pieces(frame: Frame, t: number): { Piece }
 	local H, C, S = DeathDrape.HOOD, DeathDrape.CAPE, DeathDrape.SWAY
 	local out = table.create(DeathDrape.count())
@@ -151,20 +162,23 @@ function DeathDrape.pieces(frame: Frame, t: number): { Piece }
 		table.insert(out, {
 			cframe = lift * piece,
 			size = Vector3.new(2 * H.radius * math.sin(H.span / (H.strips - 1) / 2) * 1.35, H.height, H.thickness),
+			transparency = dissolved(k, frame.fade),
 		})
 	end
 	for _, side in { -1, 1 } do
 		local edge = if side < 0 then frame.left else frame.right
+		-- du bord intérieur jusqu'à `outer`, vers l'extérieur (vers la gauche pour le pan gauche)
+		local width = math.max(C.outer - side * edge, math.rad(4)) / C.strips
 		for k = 1, C.strips do
-			-- du bord intérieur vers l'extérieur (vers la gauche pour le pan gauche)
-			local theta = edge + side * (k - 0.5) * C.width
+			local theta = edge + side * (k - 0.5) * width
 			local sway = S.amount * math.sin(S.speed * 0.9 * t + 2.1 * k + side)
 			local bottom = C.bottom - C.ragged * (0.5 + 0.5 * jitter(k + 3 * side))
 			local center = Vector3.new(C.radius * math.sin(theta), (C.top + bottom) / 2, -C.radius * math.cos(theta))
 			local pleat = if k % 2 == 0 then C.pleat else -C.pleat
 			table.insert(out, {
 				cframe = CFrame.new(center) * CFrame.Angles(0, -theta + pleat, 0) * CFrame.Angles(0, 0, sway),
-				size = Vector3.new(2 * C.radius * math.sin(C.width / 2) * 1.35, C.top - bottom, C.thickness),
+				size = Vector3.new(2 * C.radius * math.sin(width / 2) * C.overlap, C.top - bottom, C.thickness),
+				transparency = dissolved(H.strips + k + (if side < 0 then 0 else C.strips), frame.fade),
 			})
 		end
 	end

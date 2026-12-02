@@ -292,9 +292,10 @@ function DeathController:_stepDeath(player, _dt: number)
 	end
 	-- CFrame.Position : lisible aussi sous Lune (tests), comme dans les autres services
 	self:_set(player, LA.Lit, self.deps.lights:isLit(root.CFrame.Position))
-	-- Réécrite à chaque frame : un autre script (ou un reset du personnage) ne peut pas la faire dériver
+	-- Réécrite à chaque frame : un autre script (ou un reset du personnage) ne peut pas la faire dériver ; une transition
+	-- figée par le debug fige aussi la Mort (captures sous des angles fixes)
 	local rooted = self.rooted[player] ~= nil
-	humanoid.WalkSpeed = if rooted then 0 else DeathRules.speedOf(veil.state)
+	humanoid.WalkSpeed = if rooted or veil.hold then 0 else DeathRules.speedOf(veil.state)
 	if rooted and humanoid.JumpHeight ~= 0 then
 		humanoid.JumpHeight = 0
 		humanoid.JumpPower = 0

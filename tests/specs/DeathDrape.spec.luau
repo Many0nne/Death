@@ -77,12 +77,33 @@ return function(T, Loader)
 
 		T.it("voile : le bord gauche suit la main, la cape se ferme au centre, puis se dissout", function()
 			local grabbed = D.frame("Veiling", 0.3, math.rad(-40))
-			T.expectNear(grabbed.left, math.rad(-40), 1e-6, "le bord est dans la main")
+			T.expectNear(grabbed.left, math.rad(-40) + D.CAPE.lead, 1e-6, "le bord est sous les doigts")
 			local closed = D.frame("Veiling", D.VEIL_TIMES.closed, math.rad(2))
 			T.expect(closed.left >= closed.right, "les deux bords se croisent : plus rien ne passe")
 			T.expectEqual(closed.fade, 0, "tissu plein")
+			-- fermée, les pans couvrent le regard jusqu'aux bords du cadre (largeur de 16:9 comprise)
+			local pieces = D.pieces(closed, 0)
+			local half = math.atan(math.tan(math.rad(40)) * 16 / 9)
+			for _, side in { -1, 1 } do
+				local far = -math.huge
+				for k = D.HOOD.strips + 1, D.count() do
+					local p = pieces[k].cframe.Position
+					far = math.max(far, side * math.atan2(p.X, -p.Z))
+				end
+				T.expect(far > half, string.format("côté %d couvert jusqu'à %.0f°", side, math.deg(far)))
+			end
 			local dissolved = D.frame("Veiling", D.VEIL_TIMES.dissolved, math.rad(2))
 			T.expectEqual(dissolved.fade, 1)
+			local half = D.frame("Veiling", (D.VEIL_TIMES.dissolve + D.VEIL_TIMES.dissolved) / 2, math.rad(2))
+			local low, high = 1, 0
+			for _, piece in D.pieces(half, 0) do
+				low = math.min(low, piece.transparency)
+				high = math.max(high, piece.transparency)
+			end
+			T.expect(low < 0.3 and high > 0.7, "les lés partent à leur tour, pas tous ensemble")
+			for _, piece in D.pieces(dissolved, 0) do
+				T.expectEqual(piece.transparency, 1)
+			end
 			local done = D.frame("Veiling", 2, nil)
 			local veiled = D.frame("Veiled", 0)
 			T.expectNear(done.hood, veiled.hood, 1e-6, "pas de saut vers la Mort voilée")
