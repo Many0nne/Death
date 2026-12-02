@@ -14,10 +14,18 @@ local Lib = {}
 
 local SPECS_DIR = "tests/specs"
 
+-- Mots de filtre (le séparateur « -- » de lune run est ignoré)
+local words = {}
+for _, arg in process.args do
+	if arg ~= "--" then
+		table.insert(words, arg)
+	end
+end
+
 local specs = {}
 for _, name in fs.readDir(SPECS_DIR) do
-	local wanted = #process.args == 0
-	for _, word in process.args do
+	local wanted = #words == 0
+	for _, word in words do
 		wanted = wanted or string.find(name, word, 1, true) ~= nil
 	end
 	if string.match(name, "%.spec%.luau$") and wanted then
@@ -25,6 +33,10 @@ for _, name in fs.readDir(SPECS_DIR) do
 	end
 end
 table.sort(specs)
+if #specs == 0 then
+	print("aucune spec ne correspond à : " .. table.concat(words, " "))
+	process.exit(1)
+end
 
 for _, name in specs do
 	local path = SPECS_DIR .. "/" .. name

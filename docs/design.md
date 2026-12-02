@@ -166,7 +166,7 @@ gardée comme banc d'essai des tests (`tests/fixtures/HouseLayout.luau`). Plan s
   chemin de la charretterie, champ de maïs, abords du hangar, butte du moulin, lisière nord, étang), découpées
   automatiquement en zones autour des bâtiments, toutes reliées en boucles. Bois et bosquets posés par un **disque de
   Poisson** à densité variable (`Shared.Scatter`, graine fixe) : 89 arbres, 199 buissons (traversables, ils cachent la
-  vue), 20 rochers, 20 souches, clairières sur 28 % des bois ; verger planté en rangs, haies bocagères. Buissons
+  vue), 16 rochers, 17 souches, clairières sur 28 % des bois ; verger planté en rangs, haies bocagères. Buissons
   supplémentaires là où la vue portait au-delà de 115 studs (`lune run tools/house-haies`).
 - **Structures de poursuite** (règle 3) : bâtiments, silo, moulin, meules, tas de bois, carcasse de moissonneuse,
   fumier, charrette de foin, abri de l'étang : une structure dans 67 % des cellules de 57 studs.
@@ -189,7 +189,7 @@ gardée comme banc d'essai des tests (`tests/fixtures/HouseLayout.luau`). Plan s
   tire 3 à au moins 150 studs l'une de l'autre (`Shared.Escape.drawObjectiveSpots`) ; **49 points de bascule** tagués
   `TippingPoint` (35 portes, 10 chutes en travers, 4 outils), pas encore codés (#146).
 - **Pièges v1** réduits au corps de ferme : lustre, deux étagères, deux carrelages mouillés.
-- **Budget** : 2 433 Parts (dont 756 pour la forêt hors carte).
+- **Budget** : 2 426 Parts (dont 756 pour la forêt hors carte).
 
 ## Prototype v2 (objectif : savoir si la chasse est amusante)
 - Ferme en **blocs gris** (bâtiments, champ, étang), sans habillage.

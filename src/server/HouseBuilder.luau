@@ -222,7 +222,8 @@ local BURIED_OCCUPANCY = 0.85
 
 -- Cette méthode permet de construire le relief (buttes de la description) en Terrain lorsque la carte est construite
 -- dans le Workspace : voxels de 4 studs dont l'occupation suit HouseGeometry.groundHeight (pentes douces), sur une
--- couche enfouie sous le sol ; chaque région de butte est réécrite entièrement (reconstruire la carte ne cumule rien).
+-- couche enfouie sous le sol ; chaque région de butte est réécrite entièrement (HouseBuilder.build efface d'abord le
+-- Terrain).
 function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
 	local res = 4
 	-- Sol nu (Ground) : l'herbe du Terrain pousserait des touffes, un habillage que le prototype en blocs gris n'a pas
@@ -320,7 +321,10 @@ function HouseBuilder.build(parent: Instance, layout: any?): Model
 	end
 	house.Parent = parent
 	if parent:IsA("Workspace") then
-		HouseBuilder.buildTerrain((parent :: Workspace).Terrain, description)
+		-- Le Terrain ne sert qu'au relief de la carte : une construction précédente (autre description) est effacée
+		local terrain = (parent :: Workspace).Terrain
+		terrain:Clear()
+		HouseBuilder.buildTerrain(terrain, description)
 	end
 	return house
 end

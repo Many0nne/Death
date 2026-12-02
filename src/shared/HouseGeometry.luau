@@ -2324,6 +2324,16 @@ local function checkKinds(layout, errors: { string })
 			table.insert(errors, tostring(f.id) .. " : taille absente ou invalide (" .. f.kind .. ")")
 		end
 	end
+	-- Un rocher ou une souche au cœur d'un buisson (sans collision) serait un obstacle invisible
+	for _, f in layout.features or {} do
+		if (f.kind == "Rock" or f.kind == "Stump") and type(f.x) == "number" then
+			for _, b in layout.features do
+				if b.kind == "Bush" and positive(b.size) and (f.x - b.x) ^ 2 + (f.z - b.z) ^ 2 < (b.size / 2) ^ 2 then
+					table.insert(errors, tostring(f.id) .. " : caché dans le buisson " .. tostring(b.id))
+				end
+			end
+		end
+	end
 	for _, hill in layout.hills or {} do
 		if HouseGeometry.hillSlope(hill) > HouseGeometry.MAX_HILL_SLOPE then
 			table.insert(

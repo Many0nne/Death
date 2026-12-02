@@ -322,16 +322,12 @@
 <polygon points="984.49,1035.26 991.13,1046.32 997.05,1042.77 990.4,1031.71" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="91.15,880.46 99.75,886.48 104.74,879.36 96.14,873.33" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="282.26,845.68 285.75,863.64 297.53,861.35 294.03,843.39" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
-<polygon points="305.84,704.8 319.04,708.84 322.37,697.93 309.17,693.9" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="1038.88,825.6 1027.4,827.83 1029,836.07 1040.49,833.84" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="1008.68,645.21 993.69,649.51 996.33,658.74 1011.33,654.44" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
-<polygon points="841.89,389.77 832.42,396.65 836.13,401.74 845.59,394.87" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
-<polygon points="998.52,441.55 1014.5,446.75 1017.93,436.19 1001.95,431" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="96.35,284.84 105.87,297.95 115.58,290.9 106.06,277.79" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="87.16,83.93 92.86,93.8 100.65,89.3 94.95,79.43" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="241.96,230.04 227.05,236.37 231.85,247.69 246.76,241.36" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="264.96,107.34 259.24,113.49 268.89,122.49 274.62,116.35" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
-<polygon points="422.19,81.09 435.83,88.65 439.03,82.88 425.39,75.32" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="848.75,201.92 841.19,207.83 845.44,213.27 853,207.36" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="739.85,76.67 729.7,91.17 738.3,97.19 748.45,82.69" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
 <polygon points="1016.38,82.8 1033.02,85.13 1034.94,71.47 1018.3,69.13" fill="#9a9ca2" stroke="#444" stroke-width="0.6"/>
@@ -420,12 +416,9 @@
 <rect x="55.85" y="944.32" width="7.2" height="7.2" fill="#2a2218"/>
 <rect x="337.86" y="1043.08" width="6.9" height="6.9" fill="#2a2218"/>
 <rect x="732.69" y="1020.22" width="6.6" height="6.6" fill="#2a2218"/>
-<rect x="790.45" y="801.83" width="8.4" height="8.4" fill="#2a2218"/>
 <rect x="910.06" y="904.16" width="8.7" height="8.7" fill="#2a2218"/>
 <rect x="185.65" y="668.09" width="6.3" height="6.3" fill="#2a2218"/>
-<rect x="195.26" y="361.73" width="6" height="6" fill="#2a2218"/>
 <rect x="905.12" y="661.21" width="6.6" height="6.6" fill="#2a2218"/>
-<rect x="858.82" y="437.4" width="6" height="6" fill="#2a2218"/>
 <rect x="1036.33" y="304.61" width="8.7" height="8.7" fill="#2a2218"/>
 <rect x="754.3" y="225.01" width="6.3" height="6.3" fill="#2a2218"/>
 <rect x="681.82" y="74.53" width="6.9" height="6.9" fill="#2a2218"/>

@@ -21,9 +21,8 @@ local GameConfig = {
 	INTERMISSION_DURATION = 10,
 	-- Mode test (Studio) : nombre minimal de mortels face à la Mort
 	TEST_MIN_MORTALS = 1,
-	-- Objectif de fuite (#7) : clés à trouver (une par pièce, hors de la pièce de la sortie ; la carte ne pose aucun
-	-- emplacement au garage ni devant la maison, trop près du but), maintien des actions en
-	-- secondes, rayon de la sortie en studs (au bout de l'allée, devant le portail de la rue)
+	-- Objectif de fuite (#7) : clés à trouver (une par pièce ; tirées loin du bord et du véhicule, voir OBJECTIVE_*),
+	-- maintien des actions en secondes, rayon de la sortie en studs (devant le portail du domaine)
 	ESCAPE_KEY_COUNT = 3,
 	-- Tirage des pièces d'objectif (#159, docs/carte-regles.md règles 7 et 8) : au moins OBJECTIVE_SPACING studs entre
 	-- deux pièces d'une manche, OBJECTIVE_EDGE du bord du terrain et OBJECTIVE_CAR_DISTANCE du véhicule de fuite

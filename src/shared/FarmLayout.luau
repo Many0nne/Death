@@ -1119,7 +1119,8 @@ local function treeDensity(x: number, z: number): number
 	return math.clamp(wood * smoothstep(FarmLayout.CLEARING, FarmLayout.CLEARING + 0.22, n) * 1.4, 0, 1)
 end
 FarmLayout.treeDensity = treeDensity
-FarmLayout.woodAt = function(x: number, z: number): number
+-- Cette méthode permet de lire la part boisée (0..1) d'un point lorsque les tests et les outils de mesure en ont besoin.
+function FarmLayout.woodAt(x: number, z: number): number
 	return regionValue(x, z, "wood")
 end
 
@@ -1442,6 +1443,25 @@ for i, b in FarmLayout.BREAKERS do
 		FarmLayout.features[#FarmLayout.features].id = "Breaker" .. i
 	end
 end
+-- Un rocher ou une souche noyé dans un buisson serait un obstacle invisible : retiré
+do
+	local kept = {}
+	for _, f in FarmLayout.features do
+		local hidden = false
+		if f.kind == "Rock" or f.kind == "Stump" then
+			for _, b in FarmLayout.features do
+				if b.kind == "Bush" and (f.x - b.x) ^ 2 + (f.z - b.z) ^ 2 < (b.size / 2) ^ 2 then
+					hidden = true
+					break
+				end
+			end
+		end
+		if not hidden then
+			table.insert(kept, f)
+		end
+	end
+	FarmLayout.features = kept
+end
 
 -- Cette méthode permet de résumer les éléments du terrain en une empreinte (nombre et somme des positions arrondies au
 -- centième) lorsque l'on vérifie que Roblox tire la même végétation que Lune (Server.HouseBuilder la compare à
@@ -1457,7 +1477,7 @@ function FarmLayout.fingerprint(layout): string
 end
 
 -- Empreinte attendue (calculée sous Lune, vérifiée par tests/specs/FarmLayout.spec.luau)
-FarmLayout.FEATURES_FINGERPRINT = "339:151682527"
+FarmLayout.FEATURES_FINGERPRINT = "332:250522246"
 
 -- Forêt dense au-delà de la clôture (décor non praticable)
 FarmLayout.scenery = {

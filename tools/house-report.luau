@@ -26,6 +26,7 @@ local Illumination = loader:require("src/shared/Illumination")
 local MapMetrics = loader:require("src/shared/MapMetrics")
 local Escape = loader:require("src/shared/Escape")
 local GameConfig = loader:require("src/shared/GameConfig")
+local Scatter = loader:require("src/shared/Scatter")
 
 local errors = HouseGeometry.validate(layout)
 if #errors > 0 then
@@ -334,11 +335,11 @@ for _, spot in spots do
 	nearCar = math.min(nearCar, math.sqrt((spot.x - layout.car.x) ^ 2 + (spot.z - layout.car.z) ^ 2))
 	nearEdge = math.min(nearEdge, spot.x - layout.bounds.x0, layout.bounds.x1 - spot.x, spot.z - layout.bounds.z0, layout.bounds.z1 - spot.z)
 end
-local full, closest, farthest, state = 0, math.huge, 0, 1
+local full, closest, farthest = 0, math.huge, 0
+local rnd = Scatter.random(7)
 for _ = 1, 200 do
 	local chosen = Escape.drawObjectiveSpots(spots, GameConfig.ESCAPE_KEY_COUNT, function(n)
-		state = (state * 1103515245 + 12345) % 2147483648
-		return state % n + 1
+		return math.floor(rnd() * n) + 1
 	end, rules)
 	full += if #chosen == GameConfig.ESCAPE_KEY_COUNT then 1 else 0
 	local byId = {}
