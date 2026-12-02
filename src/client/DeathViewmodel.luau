@@ -75,6 +75,9 @@ local OPAQUE = { Sleeves = true }
 local SCYTHE_NAME = "Scythe"
 -- Attribut du modèle du viewmodel qui porte l'état affiché (Shared.DeathViewmodelPose.State)
 local STATE_ATTRIBUTE = "State"
+-- Attribut du modèle du viewmodel qui porte la phase du geste du coup ou de l'éblouie (Shared.ScytheGesture.Phase),
+-- lisible depuis Studio pour mesurer les temps vus du client (#150), sans effet sur le jeu
+local PHASE_ATTRIBUTE = "Phase"
 -- Constante de temps du balancement quand la caméra tourne (secondes)
 local SWAY_TAU = 0.12
 -- Période de répétition des gestes imposés par l'attribut de debug (souffle, fauchage), secondes
@@ -617,6 +620,10 @@ function DeathViewmodel.start()
 		-- le viewmodel suit la vue écartée (le corps tourne avec elle)
 		local gesture = DeathViewmodelPose.gesture(state, info)
 		ScytheTrail.set(mount.trail, gesture)
+		local phase = if gesture then gesture.phase else nil
+		if mount.model:GetAttribute(PHASE_ATTRIBUTE) ~= phase then
+			mount.model:SetAttribute(PHASE_ATTRIBUTE, phase)
+		end
 		local kick = if gesture then ScytheGesture.viewOffset(gesture, now) else CFrame.identity
 		kickShown = kickShown:Lerp(kick, ViewmodelMotion.smoothing(dt, KICK_TAU))
 		camera.CFrame = cameraCFrame * kickShown
