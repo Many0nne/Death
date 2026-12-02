@@ -26,7 +26,9 @@ local Goal = BotBrain.Goal
 
 -- Portées horizontales (studs) en deçà desquelles un bot agit : sous celles des invites (clé 8, voiture 8 depuis son
 -- centre, piège 10 depuis l'objet, fauchage 8), pour que le même joueur à cet endroit puisse le faire aussi
-BotBrain.KEY_REACH = 4
+-- Clé : 5,5 et non 4 (#147) : sur un meuble de 4 studs de côté, le point d'approche que rend le pathfinding tombe à
+-- un peu plus de 4 studs du centre, et le bot s'arrêtait là sans jamais ramasser
+BotBrain.KEY_REACH = 5.5
 BotBrain.CAR_REACH = 7
 BotBrain.TRAP_REACH = 5
 BotBrain.REAP_REACH = 5

@@ -72,13 +72,28 @@ local function placeRoot(character: Model, root: BasePart, cframe: CFrame)
 	character:PivotTo(cframe * root.PivotOffset)
 end
 
--- Écart (studs) entre un emplacement d'objectif et le point d'errance posé au sol à côté, vers le centre de sa zone :
--- hors du meuble qui porte l'emplacement (4 studs de profondeur au plus)
-local KEY_WANDER_OFFSET = 4
+-- Écart (studs) entre un emplacement d'objectif et le point d'errance posé au sol à côté : hors du meuble qui porte
+-- l'emplacement (5 studs de côté au plus), avec la place d'un personnage autour
+local KEY_WANDER_OFFSET = 7
+-- Volume qui doit être libre de tout bloc solide autour d'un point d'errance (un personnage y tient debout)
+local WANDER_CLEARANCE = Vector3.new(4, 4, 4)
+
+-- Cette méthode permet de savoir si un personnage tient debout à un point du sol lorsque l'on pose un point d'errance :
+-- aucun bloc qui arrête le joueur dans le volume au-dessus du sol (ancrages et volumes de pièce ne comptent pas).
+local function clearAt(floorPoint: Vector3): boolean
+	local center = floorPoint + Vector3.new(0, WANDER_CLEARANCE.Y / 2 + 0.2, 0)
+	for _, part in workspace:GetPartBoundsInBox(CFrame.new(center), WANDER_CLEARANCE) do
+		if part.CanCollide then
+			return false
+		end
+	end
+	return true
+end
 
 -- Cette méthode permet de lister les points d'errance lorsque le pilote démarre : centre au sol de chaque pièce
--- intérieure, et un point au sol près de chaque emplacement d'objectif (sur la ferme, la moitié sont dehors, loin des
--- bâtiments : un bot ne voit une clé qu'à KEY_SIGHT).
+-- intérieure, et un point au sol dégagé près de chaque emplacement d'objectif (sur la ferme, la moitié sont dehors,
+-- loin des bâtiments : un bot ne voit une clé qu'à KEY_SIGHT). Le point est cherché vers le centre de la zone, puis
+-- au sud, au nord, à l'est et à l'ouest ; un point coincé contre un meuble bloquerait le bot.
 local function wanderSpots(house: Instance): { Vector3 }
 	local spots = {}
 	local zones: { [string]: BasePart } = {}
@@ -95,11 +110,24 @@ local function wanderSpots(house: Instance): { Vector3 }
 	end
 	for _, spot in keySpots do
 		local zone = zones[spot:GetAttribute(MapTags.Attributes.RoomId)]
-		if zone then
-			local toCenter = Vector3.new(zone.Position.X - spot.Position.X, 0, zone.Position.Z - spot.Position.Z)
-			local offset = if toCenter.Magnitude > 1e-3 then toCenter.Unit * KEY_WANDER_OFFSET else Vector3.zero
-			local floorY = zone.Position.Y - zone.Size.Y / 2
-			table.insert(spots, Vector3.new(spot.Position.X + offset.X, floorY, spot.Position.Z + offset.Z))
+		if not zone then
+			continue
+		end
+		local floorY = zone.Position.Y - zone.Size.Y / 2
+		local toCenter = Vector3.new(zone.Position.X - spot.Position.X, 0, zone.Position.Z - spot.Position.Z)
+		local directions = { Vector3.new(0, 0, -1), Vector3.new(0, 0, 1), Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0) }
+		if toCenter.Magnitude > KEY_WANDER_OFFSET then
+			table.insert(directions, 1, toCenter.Unit)
+		end
+		local half = zone.Size / 2
+		for _, direction in directions do
+			local p = Vector3.new(spot.Position.X, floorY, spot.Position.Z) + direction * KEY_WANDER_OFFSET
+			local rel = p - zone.Position
+			local inside = math.abs(rel.X) < half.X - 2 and math.abs(rel.Z) < half.Z - 2
+			if inside and clearAt(p) then
+				table.insert(spots, p)
+				break
+			end
 		end
 	end
 	return spots
@@ -373,13 +401,16 @@ function BotDriver.start(services)
 				end
 			end
 			local escape = services.escape
-			-- Une clé ne s'aperçoit pas à travers un mur (la portée, elle, est dans Shared.BotBrain)
+			-- Une clé ne s'aperçoit pas à travers un mur (la portée, elle, est dans Shared.BotBrain). Une clé déjà visée
+			-- le reste tant qu'elle est à portée : sur un seuil de porte, l'angle du mur la cache et la montre d'un pas à
+			-- l'autre, et le bot piétinait entre la clé et son errance
 			local eye = position + Vector3.new(0, EYE_HEIGHT, 0)
 			local keys = {}
 			for _, key in escape.keys() do
 				local near = (key.position - eye).Magnitude <= BotBrain.KEY_SIGHT
 				local skipped = (st.refused[key.id] or 0) > now -- injoignable d'ici (aucun chemin)
-				if near and not skipped and LineOfSight.clear(eye, key.position, key.part) then
+				local aimed = st.memory.key == BotBrain.goalKey({ kind = Goal.Key, id = key.id } :: any)
+				if near and not skipped and (aimed or LineOfSight.clear(eye, key.position, key.part)) then
 					table.insert(keys, key)
 				end
 			end

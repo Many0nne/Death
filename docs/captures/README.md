@@ -1,24 +1,26 @@
 # Captures de la carte
 
-Rendu réel de la maison dans Studio, depuis des points de vue fixes (`tools/captures.luau`), pour suivre l'évolution de
-la carte d'une PR à l'autre. L'historique git de chaque image montre les versions successives. Plan sans Studio :
-`docs/plan/`.
+Rendu réel de la ferme dans Studio, depuis des points de vue fixes (`tools/captures.luau`), pour suivre l'évolution de
+la carte d'une PR à l'autre. L'historique git de chaque image montre les versions successives (avant #147 : la maison
+v1). Plan sans Studio : `docs/plan/`.
 
 | Vue | Capture |
 |---|---|
-| Ensemble côté rue (jour) | ![](ensemble-rue.jpg) |
-| Ensemble côté jardin (jour) | ![](ensemble-jardin.jpg) |
-| Cave en coupe (jour) | ![](niveau-cave.jpg) |
-| Rez-de-chaussée en coupe (jour) | ![](niveau-rdc.jpg) |
-| Étage en coupe (jour) | ![](niveau-etage.jpg) |
-| Façade depuis la rue, éclairage du jeu (nuit) | ![](nuit-rue.jpg) |
+| Ensemble côté portail (jour) | ![](ensemble-portail.jpg) |
+| Ensemble côté lisière (jour) | ![](ensemble-lisiere.jpg) |
+| Ferme vue de dessus, toits retirés (jour) | ![](dessus.jpg) |
+| Corps de ferme, rez-de-chaussée en coupe (jour) | ![](corps-de-ferme-rdc.jpg) |
+| Corps de ferme, étage en coupe (jour) | ![](corps-de-ferme-etage.jpg) |
+| Grange et mezzanine en coupe (jour) | ![](grange.jpg) |
+| Cour, porche et grange, éclairage du jeu (nuit) | ![](nuit-cour.jpg) |
+| Ponton et lanterne de l'étang, éclairage du jeu (nuit) | ![](nuit-etang.jpg) |
 
-Vues de dessus : le haut de l'image est le côté rue. Les vues « jour » remplacent l'éclairage de nuit pour lire le
-décor ; seule `nuit-rue` montre la carte telle qu'en manche.
+Vues de dessus : le haut de l'image est le côté portail (sud). Les vues « jour » remplacent l'éclairage de nuit pour
+lire le décor ; seules les vues « nuit » montrent la carte telle qu'en manche.
 
 ## Pièces
 
-Une vue par pièce intérieure, calculée depuis `Shared.HouseLayout` : plongée depuis le côté rue (bas de l'image),
+Une vue par pièce intérieure, calculée depuis `Shared.FarmLayout` : plongée depuis le sud (bas de l'image),
 niveaux supérieurs masqués, pièces voisines visibles autour. Une pièce ajoutée au plan a sa vue sans retouche de
 l'outil ; la galerie ci-dessous est réécrite par `stamp`. Les zones extérieures sont dans les vues d'ensemble.
 
@@ -26,42 +28,30 @@ l'outil ; la galerie ci-dessous est réécrite par `stamp`. Les zones extérieur
 
 | Pièce | Niveau | Capture |
 |---|---|---|
-| Cave | Cave | ![](pieces/cave.jpg) |
-| Cellier | Cave | ![](pieces/cellar.jpg) |
-| Cave à vin | Cave | ![](pieces/winecellar.jpg) |
-| Atelier | Cave | ![](pieces/workshop.jpg) |
-| Escalier de la cave | Cave | ![](pieces/cavestairs.jpg) |
-| Escalier de l'atelier | Cave | ![](pieces/workshopstairs.jpg) |
-| Salon | Rez-de-chaussée | ![](pieces/living.jpg) |
-| Entrée | Rez-de-chaussée | ![](pieces/entry.jpg) |
-| Dégagement | Rez-de-chaussée | ![](pieces/halldown.jpg) |
-| Salle à manger | Rez-de-chaussée | ![](pieces/dining.jpg) |
-| Cuisine | Rez-de-chaussée | ![](pieces/kitchen.jpg) |
-| Bibliothèque | Rez-de-chaussée | ![](pieces/library.jpg) |
-| Buanderie | Rez-de-chaussée | ![](pieces/laundry.jpg) |
-| Véranda | Rez-de-chaussée | ![](pieces/veranda.jpg) |
-| Garage | Rez-de-chaussée | ![](pieces/garage.jpg) |
+| Salle commune | Rez-de-chaussée | ![](pieces/common.jpg) |
+| Couloir | Rez-de-chaussée | ![](pieces/hall.jpg) |
+| Cellier | Rez-de-chaussée | ![](pieces/pantry.jpg) |
+| Séjour | Rez-de-chaussée | ![](pieces/parlour.jpg) |
+| Arrière-cuisine | Rez-de-chaussée | ![](pieces/scullery.jpg) |
 | Escalier | Rez-de-chaussée | ![](pieces/stairs.jpg) |
-| Escalier du garage | Rez-de-chaussée | ![](pieces/garagestairs.jpg) |
-| Bureau | Étage | ![](pieces/study.jpg) |
-| Palier | Étage | ![](pieces/hallup.jpg) |
-| Chambre des parents | Étage | ![](pieces/masterbedroom.jpg) |
-| Dressing | Étage | ![](pieces/dressing.jpg) |
-| Salle de bain | Étage | ![](pieces/bathroom.jpg) |
-| Chambre d'enfant | Étage | ![](pieces/kidsbedroom.jpg) |
-| Couloir de l'étage | Étage | ![](pieces/halleast.jpg) |
-| Chambre d'amis | Étage | ![](pieces/guestbedroom.jpg) |
-| Chambre d'ado | Étage | ![](pieces/teenbedroom.jpg) |
-| Salle d'eau | Étage | ![](pieces/showerroom.jpg) |
-| Grenier | Étage | ![](pieces/attic.jpg) |
-| Abri de jardin | Rez-de-chaussée | ![](pieces/shed.jpg) |
+| Palier | Étage | ![](pieces/landing.jpg) |
+| Chambre sud | Étage | ![](pieces/bedroomsouth.jpg) |
+| Chambre nord | Étage | ![](pieces/bedroomnorth.jpg) |
+| Réserve à grain | Étage | ![](pieces/storeroom.jpg) |
+| Grange | Rez-de-chaussée | ![](pieces/nave.jpg) |
+| Remise à foin | Rez-de-chaussée | ![](pieces/bays.jpg) |
+| Mezzanine | Étage | ![](pieces/mezzanine.jpg) |
+| Escalier de la grange | Rez-de-chaussée | ![](pieces/barnstairs.jpg) |
+| Hangar | Rez-de-chaussée | ![](pieces/hangar.jpg) |
+| Étable | Rez-de-chaussée | ![](pieces/stable.jpg) |
+| Cabane | Rez-de-chaussée | ![](pieces/cabin.jpg) |
 
 <!-- pieces:fin -->
 
 ## Quand les reprendre
 
 `tools/check.sh` (étape `captures`, aussi en CI) échoue dès qu'une source de la carte a changé depuis la dernière prise
-(`sources.sha256` : HouseLayout, HouseGeometry, HouseStyle, NightLighting, HouseBuilder, NightAmbience), ou qu'une vue
+(`sources.sha256` : FarmLayout, HouseGeometry, HouseStyle, NightLighting, HouseBuilder, NightAmbience), ou qu'une vue
 n'a pas d'image (pièce ajoutée). La PR qui change la carte reprend donc les captures avant de merger.
 
 ## Procédure (Studio via le MCP, sous le verrou)
