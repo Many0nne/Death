@@ -3,7 +3,7 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local Escape = loader:require("src/shared/Escape")
 	local SpawnPlan = loader:require("src/shared/SpawnPlan")
-	local HouseLayout = loader:require("src/shared/HouseLayout")
+	local FarmLayout = loader:require("src/shared/FarmLayout")
 	local HouseGeometry = loader:require("src/shared/HouseGeometry")
 	local GameConfig = loader:require("src/shared/GameConfig")
 	local MapTags = loader:require("src/shared/MapTags")
@@ -24,9 +24,9 @@ return function(T, Loader)
 		end
 	end
 
-	-- Emplacements de clés de la vraie maison, comme Server.EscapeService les lit sur les ancrages KeySpot
+	-- Emplacements de clés de la ferme, comme Server.EscapeService les lit sur les ancrages KeySpot
 	local houseSpots, exitRoom = {}, nil
-	for _, p in HouseGeometry.build(HouseLayout).pieces do
+	for _, p in HouseGeometry.build(FarmLayout).pieces do
 		if table.find(p.tags, MapTags.KeySpot) then
 			table.insert(houseSpots, { id = p.attributes.AnchorId, room = p.room })
 		elseif table.find(p.tags, MapTags.Exit) then
@@ -83,8 +83,8 @@ return function(T, Loader)
 			T.expectEqual(#Escape.drawKeySpots(spots, 5, pickFixed(1), "Garage"), 3)
 		end)
 
-		T.it("trouve assez d'emplacements dans la maison, hors de la pièce de la sortie", function()
-			T.expectEqual(exitRoom, "Driveway")
+		T.it("trouve assez d'emplacements dans la ferme, hors de la zone de la sortie", function()
+			T.expectEqual(exitRoom, "Entrance")
 			local roomOf = {}
 			for _, spot in houseSpots do
 				roomOf[spot.id] = spot.room
@@ -98,13 +98,13 @@ return function(T, Loader)
 			end
 			-- L'exclusion tient pour une pièce qui a des emplacements (la sortie n'en a pas)
 			for seed = 1, 20 do
-				for _, id in Escape.drawKeySpots(houseSpots, GameConfig.ESCAPE_KEY_COUNT, pickSeeded(seed), "Kitchen") do
-					T.expect(roomOf[id] ~= "Kitchen", "clé dans la pièce exclue : " .. id)
+				for _, id in Escape.drawKeySpots(houseSpots, GameConfig.ESCAPE_KEY_COUNT, pickSeeded(seed), "Nave") do
+					T.expect(roomOf[id] ~= "Nave", "clé dans la pièce exclue : " .. id)
 				end
 			end
-			-- Aucun emplacement près du but : ni au garage (voiture), ni devant la maison (sortie)
+			-- Aucun emplacement près du but : ni dans la cour (camionnette), ni à l'entrée du domaine (sortie)
 			for _, spot in houseSpots do
-				T.expect(spot.room ~= "Garage" and spot.room ~= "FrontYard", "clé trop près du but : " .. spot.id)
+				T.expect(spot.room ~= "Yard" and spot.room ~= "Entrance", "clé trop près du but : " .. spot.id)
 			end
 		end)
 	end)
@@ -197,9 +197,9 @@ return function(T, Loader)
 			T.expectEqual((SpawnPlan.assign(9, { 1 }, 4, 0, pickFixed(1))), nil)
 		end)
 
-		T.it("couvre les apparitions de la maison", function()
+		T.it("couvre les apparitions de la ferme", function()
 			local mortals, deaths = 0, 0
-			for _, a in HouseLayout.anchors do
+			for _, a in FarmLayout.anchors do
 				if a.kind == "MortalSpawn" then
 					mortals += 1
 				elseif a.kind == "DeathSpawn" then

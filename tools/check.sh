@@ -37,7 +37,7 @@ else
 fi
 
 echo "== plan"
-# docs/plan (plan 2D et vue 3D) se régénère depuis HouseLayout : lune run tools/house-map
+# docs/plan (plan 2D et vue 3D) se régénère depuis FarmLayout : lune run tools/house-map
 lune run tools/house-map -- --check || status=1
 
 echo "== captures"

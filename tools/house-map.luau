@@ -1,5 +1,5 @@
--- Plan de la carte sans ouvrir Studio (lune run tools/house-map) : écrit docs/plan/plan.svg (plan 2D des trois niveaux)
--- et docs/plan/maison-3d.html (vue 3D Three.js) depuis Shared.HouseLayout et les blocs de Shared.HouseGeometry, ceux
+-- Plan de la carte sans ouvrir Studio (lune run tools/house-map) : écrit docs/plan/plan.svg (plan 2D de chaque niveau)
+-- et docs/plan/ferme-3d.html (vue 3D Three.js) depuis Shared.FarmLayout et les blocs de Shared.HouseGeometry, ceux
 -- que Server.HouseBuilder construit. `--check` ne réécrit rien et échoue si les fichiers ne sont plus à jour
 -- (tools/check.sh). Ne remplace pas la vérification en jeu (traversées, collisions, éclairage réel).
 local fs = require("@lune/fs")
@@ -7,16 +7,16 @@ local process = require("@lune/process")
 local Loader = require("../tests/lib/Loader")
 
 local loader = Loader.new()
-local HouseLayout = loader:require("src/shared/HouseLayout")
+local FarmLayout = loader:require("src/shared/FarmLayout")
 local HouseGeometry = loader:require("src/shared/HouseGeometry")
 local HouseStyle = loader:require("src/shared/HouseStyle")
 
 local OUT_DIR = "docs/plan"
 local SVG_PATH = OUT_DIR .. "/plan.svg"
-local HTML_PATH = OUT_DIR .. "/maison-3d.html"
+local HTML_PATH = OUT_DIR .. "/ferme-3d.html"
 local TEMPLATE_PATH = "tools/house-map.viewer.html"
 
-local layout = HouseLayout
+local layout = FarmLayout
 local byId = HouseGeometry.roomsById(layout)
 local built = HouseGeometry.build(layout)
 local B = layout.bounds
@@ -41,14 +41,19 @@ end
 ---------------------------------------------------------------------------------------------------------------------
 -- Plan 2D
 ---------------------------------------------------------------------------------------------------------------------
-local SCALE = 7 -- pixels par stud
+local SCALE = 3 -- pixels par stud
 local PAD = 3 -- studs de marge autour du terrain
 local PANEL_W = (B.x1 - B.x0 + 2 * PAD) * SCALE
 local PANEL_H = (B.z1 - B.z0 + 2 * PAD) * SCALE
 local TITLE_H = 40
 local GAP = 24
-local LEGEND_H = 120
-local LEVELS = { -1, 0, 1 }
+local LEGEND_H = 150
+-- Niveaux de la description, du plus bas au plus haut
+local LEVELS = {}
+for level in layout.levels do
+	table.insert(LEVELS, level)
+end
+table.sort(LEVELS)
 local WIDTH = #LEVELS * PANEL_W + (#LEVELS + 1) * GAP
 local HEIGHT = TITLE_H + PANEL_H + LEGEND_H + GAP
 
@@ -73,6 +78,15 @@ local COLORS = {
 	exit = "#ff2e63",
 	car = "#3b4a63",
 	breaker = "#ffef5a",
+	forest = "#3f5a3a",
+	corn = "#c9b458",
+	water = "#3d6f9e",
+	tree = "#2f4a2b",
+	path = "#b9a27f",
+	planks = "#8a6b45",
+	tipDoor = "#d23b2f",
+	tipFall = "#b5651d",
+	tipTool = "#5a5a5a",
 	text = "#1d1f24",
 	textDark = "#f2f2f2",
 	bg = "#f4f2ee",
@@ -173,9 +187,6 @@ local function roomFill(room): string
 	if room.outdoor then
 		return if room.lit then COLORS.outdoorLit else COLORS.outdoorDark
 	end
-	if room.id == "Shed" then
-		return COLORS.shed
-	end
 	return if room.lit then COLORS.lit else COLORS.dark
 end
 
@@ -215,13 +226,17 @@ local function drawLevel(index: number, level: number)
 			local x0, x1 = math.max(s.x0, B.x0 - PAD), math.min(s.x1, B.x1 + PAD)
 			local z0, z1 = math.max(s.z0, B.z0 - PAD), math.min(s.z1, B.z1 + PAD)
 			if x0 < x1 and z0 < z1 then
-				rect(ox, x0, x1, z0, z1, if s.kind == "Street" then 'fill="#55565c"' else 'fill="#8d9a86"')
+				local fill = if s.kind == "Street"
+					then 'fill="#55565c"'
+					elseif s.kind == "Forest" then string.format('fill="%s"', COLORS.forest)
+					else 'fill="#8d9a86"'
+				rect(ox, x0, x1, z0, z1, fill)
 			end
 		end
 	else
-		-- Emprise de la maison au rez, en pointillés, pour se repérer
+		-- Emprise des bâtiments au rez, en pointillés, pour se repérer
 		for _, room in layout.rooms do
-			if not room.outdoor and HouseGeometry.spansLevel(room, 0) and room.id ~= "Shed" then
+			if not room.outdoor and HouseGeometry.spansLevel(room, 0) then
 				rect(ox, room.x0, room.x1, room.z0, room.z1, 'fill="none" stroke="#b9b5ab" stroke-dasharray="4 3"')
 			end
 		end
@@ -230,6 +245,36 @@ local function drawLevel(index: number, level: number)
 	for _, room in layout.rooms do
 		if HouseGeometry.spansLevel(room, level) then
 			rect(ox, room.x0, room.x1, room.z0, room.z1, string.format('fill="%s"', roomFill(room)))
+		end
+	end
+	if level == 0 then
+		-- Terrain : allées et ponton, maïs, eau, arbres (houppier et tronc)
+		for _, d in layout.decor or {} do
+			local fill = if d.tint == "Planks" then COLORS.planks else COLORS.path
+			local w, dz = d.size[1], d.size[2]
+			rect(ox, d.x - w / 2, d.x + w / 2, d.z - dz / 2, d.z + dz / 2, string.format('fill="%s" fill-opacity="0.7"', fill))
+		end
+		for _, f in layout.features or {} do
+			if f.kind == "Corn" then
+				rect(ox, f.x0, f.x1, f.z0, f.z1, string.format('fill="%s" fill-opacity="0.75"', COLORS.corn))
+			elseif f.kind == "Water" then
+				rect(ox, f.x0, f.x1, f.z0, f.z1, string.format('fill="%s"', COLORS.water))
+			end
+		end
+		for _, p in built.pieces do
+			if p.kind == "Canopy" then
+				local x0, x1, z0, z1 = bounds(p)
+				circle(
+					ox,
+					(x0 + x1) / 2,
+					(z0 + z1) / 2,
+					(x1 - x0) / 2 * SCALE,
+					string.format('fill="%s" fill-opacity="0.55"', COLORS.tree)
+				)
+			elseif p.kind == "Trunk" then
+				local x0, x1, z0, z1 = bounds(p)
+				rect(ox, x0, x1, z0, z1, 'fill="#2a2218"')
+			end
 		end
 	end
 	-- Escaliers : marches, paliers et cloison ; la teinte s'assombrit avec la hauteur
@@ -277,7 +322,7 @@ local function drawLevel(index: number, level: number)
 			if p.kind == "Car" and string.match(p.name, "^Body") then
 				local x0, x1, z0, z1 = bounds(p)
 				rect(ox, x0, x1, z0, z1, string.format('fill="%s" stroke="#111" rx="6"', COLORS.car))
-				label(ox, p.center.X, p.center.Z, "Voiture", 11, COLORS.textDark, "bold")
+				label(ox, p.center.X, p.center.Z, "Camionnette", 11, COLORS.textDark, "bold")
 			end
 		end
 	end
@@ -341,13 +386,19 @@ local function drawLevel(index: number, level: number)
 			label(ox, a.x, a.z, "M", 9, "white", "bold")
 		elseif a.kind == "Exit" then
 			circle(ox, a.x, a.z, 9, string.format('fill="%s" stroke="white" stroke-width="2"', COLORS.exit))
-			label(ox, a.x, a.z + 3.2, "SORTIE", 12, COLORS.exit, "bold")
+			label(ox, a.x, a.z + 5, "SORTIE", 12, COLORS.exit, "bold")
+		elseif a.kind == "TippingPoint" then
+			local fill = if a.tipping == "Door"
+				then COLORS.tipDoor
+				elseif a.tipping == "Tool" then COLORS.tipTool
+				else COLORS.tipFall
+			rect(ox, a.x - 1.2, a.x + 1.2, a.z - 1.2, a.z + 1.2, string.format('fill="%s" stroke="white" stroke-width="1"', fill))
 		end
 	end
 	-- Noms des pièces
 	for _, room in layout.rooms do
 		if HouseGeometry.spansLevel(room, level) then
-			local color = if room.lit and room.id ~= "Shed" then COLORS.text else COLORS.textDark
+			local color = if room.lit then COLORS.text else COLORS.textDark
 			local cx, cz = (room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2
 			local name = room.name
 			if room.stairs then
@@ -387,10 +438,17 @@ local function drawLegend()
 		{ "rect", COLORS.outdoorDark, "Dehors sombre" },
 		{ "rect", COLORS.wall, "Mur (ouverture = porte)" },
 		{ "rect", COLORS.fence, "Clôture" },
-		{ "rect", COLORS.leaf, "Battant fermé (porte d'entrée, garage, portail)" },
+		{ "rect", COLORS.leaf, "Battant fermé (portail)" },
 		{ "rect", COLORS.trap, "Meuble piège (étagère)" },
-		{ "rect", COLORS.prop, "Meuble" },
-		{ "circle", COLORS.key, "Emplacement de clés" },
+		{ "rect", COLORS.prop, "Meuble, meule, muret" },
+		{ "circle", COLORS.key, "Emplacement d'objectif (clés)" },
+		{ "rect", COLORS.corn, "Maïs haut (traversable)" },
+		{ "rect", COLORS.water, "Eau (infranchissable)" },
+		{ "circle", COLORS.tree, "Arbre" },
+		{ "rect", COLORS.path, "Allée, ponton" },
+		{ "rect", COLORS.tipDoor, "Point de bascule : porte" },
+		{ "rect", COLORS.tipFall, "Point de bascule : chute en travers" },
+		{ "rect", COLORS.tipTool, "Point de bascule : outil" },
 		{ "circle", COLORS.lamp, "Lampe (halo = portée) ; cerclée orange = lustre piège" },
 		{ "rect", COLORS.wet, "Sol mouillé (piège)" },
 		{ "circle", COLORS.mortal, "Apparition mortel" },
@@ -446,7 +504,7 @@ local function drawLegend()
 	end
 	out(
 		string.format(
-			'<text x="%s" y="%s" font-size="12" fill="#666">Généré par lune run tools/house-map depuis Shared.HouseLayout. 1 case de grille = 10 studs. Murs coupés à 1,5 stud du sol.</text>',
+			'<text x="%s" y="%s" font-size="12" fill="#666">Généré par lune run tools/house-map depuis Shared.FarmLayout. 1 case de grille = 10 studs. Murs coupés à 1,5 stud du sol.</text>',
 			num(GAP),
 			num(HEIGHT - 10)
 		)
@@ -495,7 +553,7 @@ local svgText = table.concat(svg, "\n") .. "\n"
 ---------------------------------------------------------------------------------------------------------------------
 -- Vue 3D : blocs calculés, injectés dans le gabarit Three.js
 ---------------------------------------------------------------------------------------------------------------------
-local HIDDEN = { Zone = true, Boundary = true }
+local HIDDEN = { Zone = true, Boundary = true, Barrier = true, Mist = true }
 
 -- Cette méthode permet d'écrire un composant d'axe avec trois décimales lorsque l'on exporte l'orientation d'un bloc
 -- (les quarts de tour restent exacts : 0, 1, -1).
@@ -547,6 +605,8 @@ for _, p in built.pieces do
 		local tag = p.tags[1]
 		if tag == "TrapCandidate" then
 			kind = "WetFloor"
+		elseif tag == "TippingPoint" then
+			kind = "TippingPoint"
 		else
 			kind = tag
 		end
@@ -607,8 +667,9 @@ for _, room in layout.rooms do
 	)
 end
 local data = string.format(
-	'{"levelHeight":%d,"bounds":[%s,%s,%s,%s],"boxes":[\n%s\n],"labels":[\n%s\n]}',
+	'{"levelHeight":%d,"levels":[%s],"bounds":[%s,%s,%s,%s],"boxes":[\n%s\n],"labels":[\n%s\n]}',
 	layout.LEVEL_HEIGHT,
+	table.concat(LEVELS, ","),
 	num(B.x0),
 	num(B.z0),
 	num(B.x1),

@@ -4,11 +4,11 @@ return function(T, Loader)
 	local loader = Loader.new()
 	local HouseBuilder = loader:require("src/server/HouseBuilder")
 	local HouseGeometry = loader:require("src/shared/HouseGeometry")
-	local HouseLayout = loader:require("src/shared/HouseLayout")
+	local HouseLayout = loader:require("tests/fixtures/HouseLayout")
 	local Illumination = loader:require("src/shared/Illumination")
 
 	local world = Instance.new("Folder")
-	local house = HouseBuilder.build(world)
+	local house = HouseBuilder.build(world, HouseLayout)
 	local byId = HouseGeometry.roomsById(HouseLayout)
 
 	-- Hauteur du HumanoidRootPart d'un personnage R15 debout au-dessus du sol (point testé pour la Mort)

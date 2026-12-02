@@ -1,9 +1,11 @@
--- Construit la maison en blocs habillés à partir de la description partagée (Shared.HouseLayout → Shared.HouseGeometry,
--- matériaux et couleurs de Shared.HouseStyle ; un bloc sans surface garde le gris du prototype).
--- Tout est généré au démarrage : rien de la maison n'est gardé dans Studio. Tags et attributs : Shared.MapTags.
+-- Construit la carte en blocs à partir de la description partagée (Shared.FarmLayout → Shared.HouseGeometry ; un bloc
+-- sans surface Shared.HouseStyle garde le gris du prototype, teinté selon son type). La ferme v2 est en blocs gris ;
+-- la maison v1 habillée reste constructible (tests/fixtures/HouseLayout.luau).
+-- Tout est généré au démarrage : rien de la carte n'est gardé dans Studio. Tags et attributs : Shared.MapTags.
+-- Le modèle garde le nom « House » (lu par les services et les outils).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local FarmLayout = require(ReplicatedStorage.Shared.FarmLayout)
 local HouseGeometry = require(ReplicatedStorage.Shared.HouseGeometry)
-local HouseLayout = require(ReplicatedStorage.Shared.HouseLayout)
 local HouseStyle = require(ReplicatedStorage.Shared.HouseStyle)
 local NightLighting = require(ReplicatedStorage.Shared.NightLighting)
 
@@ -28,7 +30,22 @@ local COLORS = {
 	Fence = Color3.fromRGB(70, 80, 70),
 	Lawn = Color3.fromRGB(72, 78, 70),
 	Street = Color3.fromRGB(52, 52, 56),
+	-- Ferme (teintes à peine marquées, pour lire le terrain dans le gris) : terre battue, champ, allées, planches
+	Dirt = Color3.fromRGB(88, 82, 74),
+	Field = Color3.fromRGB(80, 76, 66),
+	Path = Color3.fromRGB(96, 90, 80),
+	Planks = Color3.fromRGB(84, 78, 70),
+	Stone = Color3.fromRGB(118, 118, 120),
+	Wood = Color3.fromRGB(86, 80, 74),
+	Forest = Color3.fromRGB(58, 64, 58),
+	Trunk = Color3.fromRGB(70, 66, 62),
+	Canopy = Color3.fromRGB(56, 66, 58),
+	Corn = Color3.fromRGB(104, 104, 86),
+	Water = Color3.fromRGB(46, 54, 66),
 }
+
+-- Teintes lues par les tests (chaque teinte de HouseGeometry.TINTS en a une)
+HouseBuilder.COLORS = COLORS
 
 -- Dossiers des blocs sans pièce : décor hors de la carte (rue, terrains voisins) et limite invisible du terrain
 HouseBuilder.SCENERY_FOLDER = "Scenery"
@@ -43,6 +60,10 @@ local INVISIBLE = {
 	Anchor = { CanCollide = false, CanTouch = true, CanQuery = true },
 	-- Limite du terrain : arrête les joueurs, jamais un rayon (vue, lampe torche)
 	Boundary = { CanCollide = true, CanTouch = false, CanQuery = false },
+	-- Barrière posée sur l'eau : comme la limite du terrain
+	Barrier = { CanCollide = true, CanTouch = false, CanQuery = false },
+	-- Volume d'émission de la brume au sol
+	Mist = { CanCollide = false, CanTouch = false, CanQuery = false },
 	-- Volume d'un meuble habillé : porte ses tags (pièges, disjoncteur) et sert de zone de contact ; ses blocs visibles
 	-- (frères dans le modèle du meuble) arrêtent joueurs et rayons
 	Hitbox = { CanCollide = false, CanTouch = true, CanQuery = false },
@@ -52,6 +73,42 @@ local INVISIBLE = {
 -- ampoule, fenêtre factice dans un mur, tapis, petits objets des garnitures #38). Les petits objets d'un meuble (livres,
 -- bouteilles) sont traités de même.
 local DECORATIVE = { Fixture = true, Window = true, Decor = true, Clutter = true }
+-- Blocs visibles qu'on traverse : maïs, houppier des arbres, surface de l'eau (la barrière invisible arrête le joueur).
+-- Le maïs cache la vue aussi pour le jeu : il arrête les rayons de vue (lampe torche, vue des bots, invites) ; les
+-- autres les laissent passer
+local VEIL = { Corn = true, Canopy = true, Water = true }
+local BLOCKS_SIGHT = { Corn = true }
+
+-- Brume au sol : particules de fumée lentes, larges et très transparentes, au ras du sol
+local MIST = {
+	texture = "rbxasset://textures/particles/smoke_main.dds",
+	rate = 3,
+	lifetime = { 14, 20 },
+	speed = { 0.2, 0.6 },
+	size = 26,
+	transparency = 0.9,
+	color = Color3.fromRGB(150, 156, 168),
+}
+
+-- Cette méthode permet d'ajouter l'émetteur de brume au sol à son volume lorsque la carte est construite.
+local function addMist(part: BasePart)
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Name = "Mist"
+	emitter.Texture = MIST.texture
+	emitter.Rate = MIST.rate
+	emitter.Lifetime = NumberRange.new(MIST.lifetime[1], MIST.lifetime[2])
+	emitter.Speed = NumberRange.new(MIST.speed[1], MIST.speed[2])
+	emitter.Size = NumberSequence.new(MIST.size)
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, MIST.transparency),
+		NumberSequenceKeypoint.new(0.7, MIST.transparency),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Color = ColorSequence.new(MIST.color)
+	emitter.LightInfluence = 1
+	emitter.Parent = part
+end
 
 -- Cette méthode permet d'appliquer une surface de HouseStyle (matériau, couleur, transparence) lorsqu'un bloc est habillé.
 local function applySurface(part: BasePart, name: string)
@@ -90,9 +147,15 @@ local function makePart(p): BasePart
 	part.Material = Enum.Material.SmoothPlastic
 	part.TopSurface = Enum.SurfaceType.Smooth
 	part.BottomSurface = Enum.SurfaceType.Smooth
-	part.Color = COLORS[p.kind] or COLORS.Prop
+	part.Color = COLORS[p.tint] or COLORS[p.kind] or COLORS.Prop
 	if p.surface then
 		applySurface(part, p.surface)
+	end
+	if VEIL[p.kind] then
+		part.CanCollide = false
+		part.CanQuery = BLOCKS_SIGHT[p.kind] == true
+		part.CanTouch = false
+		part.CastShadow = false
 	end
 	if DECORATIVE[p.kind] or p.small then
 		part.CanCollide = false
@@ -107,6 +170,9 @@ local function makePart(p): BasePart
 		part.CanCollide = invisible.CanCollide
 		part.CanTouch = invisible.CanTouch
 		part.CanQuery = invisible.CanQuery
+	end
+	if p.kind == "Mist" then
+		addMist(part)
 	end
 	if p.kind == "Lamp" then
 		part.Material = Enum.Material.Neon
@@ -142,13 +208,14 @@ local function removeTemplateParts(parent: Instance)
 	end
 end
 
--- Cette méthode permet de construire la maison sous parent (Workspace en jeu) lorsque le serveur démarre ; une maison
--- déjà présente est remplacée. Renvoie le modèle « House » : un dossier par pièce, la voiture en Model.
+-- Cette méthode permet de construire la carte sous parent (Workspace en jeu) lorsque le serveur démarre ; une carte
+-- déjà présente est remplacée. Renvoie le modèle « House » : un dossier par pièce, le véhicule en Model. Sans layout :
+-- la ferme (Shared.FarmLayout).
 function HouseBuilder.build(parent: Instance, layout: any?): Model
-	local description = layout or HouseLayout
+	local description = layout or FarmLayout
 	local errors, plan = HouseGeometry.validate(description)
 	if #errors > 0 then
-		error("Description de la maison invalide :\n" .. table.concat(errors, "\n"))
+		error("Description de la carte invalide :\n" .. table.concat(errors, "\n"))
 	end
 	local old = parent:FindFirstChild(HouseBuilder.MODEL_NAME)
 	if old then

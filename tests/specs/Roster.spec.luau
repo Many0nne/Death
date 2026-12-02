@@ -12,6 +12,7 @@ return function(T, Loader)
 	local A = loader:require("src/shared/MatchAttributes")
 	local LA = loader:require("src/shared/LightAttributes")
 	local HouseBuilder = loader:require("src/server/HouseBuilder")
+	local HouseLayout = loader:require("tests/fixtures/HouseLayout")
 	local MatchService = loader:require("src/server/MatchService")
 	local DeathController = loader:require("src/server/DeathController")
 	local TrapService = loader:require("src/server/TrapService")
@@ -21,7 +22,7 @@ return function(T, Loader)
 	local PrivateState = loader:require("src/server/PrivateState")
 	local S = Match.MortalState
 
-	local house = HouseBuilder.build(Instance.new("Folder"))
+	local house = HouseBuilder.build(Instance.new("Folder"), HouseLayout)
 
 	-- Cette méthode permet de créer un objet à attributs (faux joueur, mannequin) lorsqu'un test observe la réplication ;
 	-- AttributeChanged est déclenché comme en jeu.
@@ -143,6 +144,7 @@ return function(T, Loader)
 		})
 		env.traps = TrapService.new({
 			house = house,
+			layout = HouseLayout,
 			match = env.match,
 			lights = {
 				canPrepareAt = function()

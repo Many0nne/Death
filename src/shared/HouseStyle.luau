@@ -2247,6 +2247,9 @@ function HouseStyle.fixture(kind: string, size: { number }, ceiling: number?, gr
 				cz + 0.25
 			)
 		end
+	elseif kind == "Hanging" then
+		-- Lampe suspendue : une tige jusqu'au plafond
+		add(parts, "Rod", "Metal", -0.1, sy / 2, -0.1, 0.1, ceiling or 1, 0.1)
 	elseif kind == "Wall" then
 		-- Platine contre le mur, à l'arrière (z local négatif : HouseGeometry tourne l'applique dos au mur)
 		add(

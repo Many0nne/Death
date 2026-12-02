@@ -1,7 +1,7 @@
 -- Maison du prototype v0 : description (pièces, étages, ailes), praticabilité (portes, escaliers) et ancrages taggés.
 return function(T, Loader)
 	local loader = Loader.new()
-	local HouseLayout = loader:require("src/shared/HouseLayout")
+	local HouseLayout = loader:require("tests/fixtures/HouseLayout")
 	local HouseGeometry = loader:require("src/shared/HouseGeometry")
 	local MapTags = loader:require("src/shared/MapTags")
 	local GameConfig = loader:require("src/shared/GameConfig")

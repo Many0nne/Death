@@ -3,8 +3,8 @@
 ## Overview
 Jeu Roblox (projet Rojo) d'horreur asymétrique, 1 Mort contre 4 mortels (concept v2, #140) : la Mort, voilée et presque
 invisible, traque les mortels au bruit de leur cœur et se révèle pour les frapper de sa faux (deux coups, puis
-fauchage) ; les mortels doivent réunir de quoi fuir une ferme isolée avant la fin de la nuit. Le code des pièges et de
-la maison date de la v1 et sera remplacé au fil du prototype v2. Titre de travail : Faucheuse.
+fauchage) ; les mortels doivent réunir de quoi fuir une ferme isolée avant la fin de la nuit. La carte est la ferme
+(#147) ; le code des pièges date de la v1 et sera remplacé au fil du prototype v2. Titre de travail : Faucheuse.
 Dépôt : `Many0nne/Death`. Étude de marché commune aux jeux Roblox : vault Obsidian
 `C:\Users\tbarillon\Documents\Obsidian Vault\Jeu Roblox\` (le collecteur vit dans le dépôt FlingADummy, `market/`).
 
@@ -37,7 +37,8 @@ toujours avec lui.
 | Règles du jeu (v2 : voile, faux, cœurs, ferme), lumière, âmes, prototype v2 | `docs/design.md` |
 | Hall, salle d'attente, groupes, HUD, bilan, monétisation, architecture des places | `docs/parcours-joueur.md` |
 | Maquettes de principe (disposition, pas le rendu) | `docs/maquettes.html` |
-| Plan de la carte sans Studio (généré : `lune run tools/house-map`) | `docs/plan/plan.svg`, `docs/plan/maison-3d.html` |
+| Carte v2 (ferme en blocs gris) : description, mesures (`lune run tools/house-report`) | `src/shared/FarmLayout.luau`, `docs/design.md` (« Première carte v2 ») |
+| Plan de la carte sans Studio (généré : `lune run tools/house-map`) | `docs/plan/plan.svg`, `docs/plan/ferme-3d.html` |
 | Captures de la carte dans Studio, versionnées (procédure de reprise) | `docs/captures/README.md` |
 | Modèles 3D (`assets/rbx`), production par l'IA de Studio, export `.rbxm` | `docs/assets.md` |
 | Panneau de debug (manche seul face à des bots, Studio) : utilisation, captures | `docs/debug/README.md` |

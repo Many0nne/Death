@@ -1,4 +1,5 @@
--- Contrat de la carte : tags CollectionService et attributs posés par le générateur de maison (Server.HouseBuilder).
+-- Contrat de la carte : tags CollectionService et attributs posés par le générateur de la carte (Server.HouseBuilder,
+-- ferme décrite par Shared.FarmLayout).
 -- La lumière et la Mort (#4), les pièges (#5) et la fuite (#7) ne lisent la carte que par ces noms.
 -- Collisions : les ancrages (apparitions, carrelage mouillé, clés, sortie) sont invisibles, traversables, mais
 -- détectables (CanTouch, CanQuery) ; les volumes de pièce (Room) ne répondent ni au contact ni aux rayons : pour
@@ -16,19 +17,28 @@ local MapTags = {
 	DeathSpawn = "DeathSpawn",
 	-- Emplacement candidat d'un piège : attribut TrapKind (voir TrapKinds) ; voir aussi trapKind
 	TrapCandidate = "TrapCandidate",
-	-- Emplacement candidat des clés (#7) : Part invisible posée sur un meuble
+	-- Emplacement candidat des clés (#7), plus tard des pièces d'objectif : Part invisible posée sur un meuble
 	KeySpot = "KeySpot",
-	-- Sortie des mortels (au bout de l'allée, devant le portail de la rue)
+	-- Sortie des mortels (devant le portail du domaine)
 	Exit = "Exit",
-	-- Disjoncteur en bloc (cave)
+	-- Disjoncteur en bloc (corps de ferme)
 	Breaker = "Breaker",
-	-- Voiture de fuite : Model en blocs (PrimaryPart « Body »)
+	-- Véhicule de fuite (camionnette de la cour) : Model en blocs (PrimaryPart « Body »)
 	EscapeCar = "EscapeCar",
-	-- Battants fermés des portes extérieures : porte du garage (ouverte par la fuite), porte d'entrée (fermée à clé)
+	-- Battants fermés des portes extérieures (carte v1 : porte du garage ouverte par la fuite, porte d'entrée à clé ;
+	-- absents de la ferme)
 	GarageDoor = "GarageDoor",
 	FrontDoor = "FrontDoor",
-	-- Portail de la rue, dans la clôture au bout de l'allée (toujours fermé : limite de la carte)
+	-- Portail du domaine, dans la clôture (toujours fermé : limite de la carte)
 	Gate = "Gate",
+	-- Point de bascule (#146, docs/design.md « Pièges : couper la route ») : Part invisible posée au sol sur un passage ;
+	-- attributs TippingKind (voir TippingKinds) et, pour une porte, DoorId. Posés par la carte, pas encore codés.
+	TippingPoint = "TippingPoint",
+	-- Eau (étang) : bloc visible sans collision ; une barrière invisible (bloc « <id>Barrier », dans le même dossier)
+	-- empêche d'y entrer
+	Water = "Water",
+	-- Maïs haut : bloc visible qui cache la vue et arrête les rayons de vue (CanQuery), sans collision (on le traverse)
+	Corn = "Corn",
 }
 
 MapTags.Attributes = {
@@ -42,6 +52,14 @@ MapTags.Attributes = {
 	TrapKind = "TrapKind",
 	AnchorId = "AnchorId",
 	DoorId = "DoorId",
+	TippingKind = "TippingKind",
+}
+
+-- Types de points de bascule (docs/design.md « Points de bascule »)
+MapTags.TippingKinds = {
+	Door = "Door", -- porte qui claque et se bloque
+	Fall = "Fall", -- étagère, palette, échelle ou branche qui tombe en travers du passage
+	Tool = "Tool", -- outil du hangar ou de l'atelier qui fait tomber (ralentit)
 }
 
 MapTags.TrapKinds = {

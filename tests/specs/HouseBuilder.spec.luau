@@ -5,6 +5,8 @@ return function(T, Loader)
 	local HouseBuilder = loader:require("src/server/HouseBuilder")
 	local NightAmbience = loader:require("src/server/NightAmbience")
 	local MapTags = loader:require("src/shared/MapTags")
+	-- Maison v1 habillée : banc d'essai de l'habillage (meubles, garnitures, fenêtres, matériaux)
+	local HouseLayout = loader:require("tests/fixtures/HouseLayout")
 
 	-- Cette méthode permet de compter les descendants portant un tag lorsque l'on vérifie la maison construite.
 	local function countTagged(root, tag)
@@ -17,14 +19,14 @@ return function(T, Loader)
 		return n
 	end
 
-	T.describe("HouseBuilder.build", function()
+	T.describe("HouseBuilder.build : maison v1 habillée", function()
 		local world = Instance.new("Folder")
 		local baseplate = Instance.new("Part")
 		baseplate.Name = "Baseplate"
 		baseplate.Parent = world
 		local templateSpawn = Instance.new("SpawnLocation")
 		templateSpawn.Parent = world
-		local house = HouseBuilder.build(world)
+		local house = HouseBuilder.build(world, HouseLayout)
 
 		T.it("construit un modèle House avec un dossier par pièce", function()
 			T.expectEqual(house.Parent, world)
@@ -205,7 +207,7 @@ return function(T, Loader)
 		end)
 
 		T.it("remplace une maison déjà construite", function()
-			HouseBuilder.build(world)
+			HouseBuilder.build(world, HouseLayout)
 			local houses = 0
 			for _, child in world:GetChildren() do
 				if child.Name == HouseBuilder.MODEL_NAME then

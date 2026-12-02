@@ -72,13 +72,76 @@ local function placeRoot(character: Model, root: BasePart, cframe: CFrame)
 	character:PivotTo(cframe * root.PivotOffset)
 end
 
--- Cette méthode permet de lister les points d'errance (centre au sol de chaque pièce intérieure) lorsque le pilote
--- démarre.
+-- Écart (studs) entre un emplacement d'objectif et le point d'errance posé au sol à côté : hors du meuble qui porte
+-- l'emplacement (5 studs de côté au plus), avec la place d'un personnage autour
+local KEY_WANDER_OFFSET = 7
+-- Volume qui doit être libre de tout bloc solide autour d'un point d'errance (un personnage y tient debout)
+local WANDER_CLEARANCE = Vector3.new(4, 4, 4)
+
+-- Recherche des blocs qui arrêtent le joueur, visibles ou non (barrière de l'étang, limite du terrain)
+local SOLID_OVERLAP = OverlapParams.new()
+SOLID_OVERLAP.RespectCanCollide = true
+
+-- Cette méthode permet de savoir si un personnage tient debout à un point du sol lorsque l'on pose un point d'errance :
+-- aucun bloc qui arrête le joueur dans le volume au-dessus du sol (ancrages et volumes de pièce ne comptent pas).
+local function clearAt(floorPoint: Vector3): boolean
+	local center = floorPoint + Vector3.new(0, WANDER_CLEARANCE.Y / 2 + 0.2, 0)
+	return #workspace:GetPartBoundsInBox(CFrame.new(center), WANDER_CLEARANCE, SOLID_OVERLAP) == 0
+end
+
+-- Directions essayées autour d'un point d'errance encombré : sud, nord, est, ouest
+local AROUND = { Vector3.new(0, 0, -1), Vector3.new(0, 0, 1), Vector3.new(1, 0, 0), Vector3.new(-1, 0, 0) }
+
+-- Cette méthode permet de poser un point d'errance dégagé dans une zone lorsque le pilote démarre : le point voulu
+-- (offset 0), sinon décalé de `offset` dans les directions données ; nil si tout est encombré.
+local function clearSpot(zone: BasePart, x: number, z: number, offset: number, directions: { Vector3 }): Vector3?
+	local floorY = zone.Position.Y - zone.Size.Y / 2
+	local half = zone.Size / 2
+	for _, direction in directions do
+		local p = Vector3.new(x, floorY, z) + direction * offset
+		local rel = p - zone.Position
+		local inside = math.abs(rel.X) < half.X - 2 and math.abs(rel.Z) < half.Z - 2
+		if inside and clearAt(p) then
+			return p
+		end
+	end
+	return nil
+end
+
+-- Cette méthode permet de lister les points d'errance lorsque le pilote démarre : centre dégagé de chaque pièce
+-- intérieure et point dégagé près de chaque emplacement d'objectif (la moitié sont dehors, loin des bâtiments).
 local function wanderSpots(house: Instance): { Vector3 }
 	local spots = {}
+	local zones: { [string]: BasePart } = {}
+	local keySpots: { BasePart } = {}
 	for _, d in house:GetDescendants() do
-		if d:IsA("BasePart") and d:HasTag(MapTags.Room) and d:GetAttribute(MapTags.Attributes.Outdoor) ~= true then
-			table.insert(spots, d.Position - Vector3.new(0, d.Size.Y / 2, 0))
+		if d:IsA("BasePart") and d:HasTag(MapTags.Room) then
+			zones[d:GetAttribute(MapTags.Attributes.RoomId)] = d
+			if d:GetAttribute(MapTags.Attributes.Outdoor) ~= true then
+				local p = clearSpot(d, d.Position.X, d.Position.Z, 0, { Vector3.zero })
+					or clearSpot(d, d.Position.X, d.Position.Z, KEY_WANDER_OFFSET, AROUND)
+				if p then
+					table.insert(spots, p)
+				end
+			end
+		elseif d:IsA("BasePart") and d:HasTag(MapTags.KeySpot) then
+			table.insert(keySpots, d)
+		end
+	end
+	for _, spot in keySpots do
+		local zone = zones[spot:GetAttribute(MapTags.Attributes.RoomId)]
+		if not zone then
+			continue
+		end
+		-- Vers le centre de la zone d'abord, puis autour : un point coincé contre un meuble bloquerait le bot
+		local toCenter = Vector3.new(zone.Position.X - spot.Position.X, 0, zone.Position.Z - spot.Position.Z)
+		local directions = table.clone(AROUND)
+		if toCenter.Magnitude > KEY_WANDER_OFFSET then
+			table.insert(directions, 1, toCenter.Unit)
+		end
+		local p = clearSpot(zone, spot.Position.X, spot.Position.Z, KEY_WANDER_OFFSET, directions)
+		if p then
+			table.insert(spots, p)
 		end
 	end
 	return spots
@@ -268,6 +331,18 @@ function BotDriver.start(services)
 	local function perform(bot, st, goal)
 		local ok, err = true, nil
 		if goal.kind == Goal.Key then
+			-- Jamais de clé ramassée à travers un mur : sans vue dégagée au moment d'agir, la clé est laissée un moment
+			local root = bodyOf(bot)
+			for _, key in services.escape.keys() do
+				if key.id == goal.id and root then
+					local eye = root.Position + Vector3.new(0, EYE_HEIGHT, 0)
+					if not LineOfSight.clear(eye, key.position, key.part) then
+						st.memory.since = nil
+						st.refused[goal.id] = os.clock() + REFUSED_TRAP_DELAY -- vue bouchée : un autre angle plus tard
+						return
+					end
+				end
+			end
 			ok, err = services.escape.collect(bot, goal.id)
 		elseif goal.kind == Goal.Car then
 			ok, err = services.escape.startCar(bot)
@@ -352,13 +427,16 @@ function BotDriver.start(services)
 				end
 			end
 			local escape = services.escape
-			-- Une clé ne s'aperçoit pas à travers un mur (la portée, elle, est dans Shared.BotBrain)
+			-- Une clé ne s'aperçoit pas à travers un mur (la portée, elle, est dans Shared.BotBrain). Une clé déjà visée
+			-- le reste tant qu'elle est à portée : sur un seuil de porte, l'angle du mur la cache et la montre d'un pas à
+			-- l'autre, et le bot piétinait entre la clé et son errance
 			local eye = position + Vector3.new(0, EYE_HEIGHT, 0)
 			local keys = {}
 			for _, key in escape.keys() do
 				local near = (key.position - eye).Magnitude <= BotBrain.KEY_SIGHT
 				local skipped = (st.refused[key.id] or 0) > now -- injoignable d'ici (aucun chemin)
-				if near and not skipped and LineOfSight.clear(eye, key.position, key.part) then
+				local aimed = st.memory.key == BotBrain.goalKey({ kind = Goal.Key, id = key.id } :: any)
+				if near and not skipped and (aimed or LineOfSight.clear(eye, key.position, key.part)) then
 					table.insert(keys, key)
 				end
 			end

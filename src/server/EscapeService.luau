@@ -75,7 +75,7 @@ function EscapeService.start(matchService, house: Instance)
 	local exit = findTagged(house, MapTags.Exit) :: BasePart
 	local car = findTagged(house, MapTags.EscapeCar) :: Model
 	local garageDoor = findTagged(house, MapTags.GarageDoor) :: BasePart?
-	assert(exit and car and car.PrimaryPart, "maison sans sortie ou sans voiture taguée")
+	assert(exit and car and car.PrimaryPart, "carte sans sortie ou sans véhicule tagué")
 	local exitRoom = exit:GetAttribute(MapTags.Attributes.RoomId)
 	local spots: { [string]: BasePart } = {}
 	local spotList: { Escape.Spot } = {}
@@ -91,8 +91,10 @@ function EscapeService.start(matchService, house: Instance)
 	local rng = Random.new()
 	local objective = nil -- Escape de la manche en cours
 	local keyParts: { [string]: BasePart } = {}
-	-- La voiture est large (12 studs) : son action se voit de tout le tour, sans ligne de vue vers le centre
-	local carPrompt = makePrompt(car.PrimaryPart, "Voiture", "Démarrer", GameConfig.CAR_START_DURATION, false)
+	-- Le véhicule est large (12 à 14 studs) : son action se voit de tout le tour, sans ligne de vue vers le centre
+	-- Camionnette de la ferme (caisse « Cargo »), voiture de la maison v1
+	local carName = if car:FindFirstChild("Cargo") then "Camionnette" else "Voiture"
+	local carPrompt = makePrompt(car.PrimaryPart, carName, "Démarrer", GameConfig.CAR_START_DURATION, false)
 	carPrompt:SetAttribute(LA.PromptAvailable, false)
 	local beacon: BasePart? = nil
 	local exitClock = 0
@@ -176,7 +178,7 @@ function EscapeService.start(matchService, house: Instance)
 			return false, "aucune manche en cours"
 		end
 		if not canAct(player) then
-			return false, "seul un mortel vivant peut démarrer la voiture"
+			return false, "seul un mortel vivant peut démarrer : " .. string.lower(carName)
 		end
 		local ok, err = objective:startCar()
 		if not ok then
@@ -185,7 +187,7 @@ function EscapeService.start(matchService, house: Instance)
 		carPrompt:SetAttribute(LA.PromptAvailable, false)
 		openExit()
 		publish()
-		print(string.format("[Fuite] %s a démarré la voiture : sortie ouverte", player.Name))
+		print(string.format("[Fuite] %s a démarré : %s, sortie ouverte", player.Name, string.lower(carName)))
 		return true
 	end
 

@@ -1,5 +1,6 @@
 -- Captures versionnées de la carte (docs/captures/), prises dans Studio via le MCP depuis des points de vue fixes :
--- vues d'ensemble et coupes par niveau (VIEWS), plus une vue par pièce intérieure calculée depuis Shared.HouseLayout.
+-- vues d'ensemble, coupes des bâtiments et vues de nuit (VIEWS), plus une vue par pièce intérieure calculée depuis
+-- Shared.FarmLayout.
 -- Procédure complète : docs/captures/README.md. Sous-commandes (lune run tools/captures -- <commande>) :
 --   install                       code Luau qui installe _G.DeathCapture (une fois par Play, execute_luau Server)
 --   list                          par vue : appel de mise en scène, camera_position, look_at_position
@@ -12,7 +13,7 @@ local process = require("@lune/process")
 local serde = require("@lune/serde")
 local Loader = require("../tests/lib/Loader")
 
-local HouseLayout = Loader.new():require("src/shared/HouseLayout")
+local FarmLayout = Loader.new():require("src/shared/FarmLayout")
 
 local OUT_DIR = "docs/captures"
 local STAMP_PATH = OUT_DIR .. "/sources.sha256"
@@ -24,7 +25,7 @@ local ROOMS_END = "<!-- pieces:fin -->"
 -- Sources dont dépend le rendu de la carte : en changer une demande de reprendre les captures.
 -- Les .luau sont extraits en CRLF partout (.gitattributes) : l'empreinte est la même sous Windows et en CI.
 local SOURCES = {
-	"src/shared/HouseLayout.luau",
+	"src/shared/FarmLayout.luau",
 	"src/shared/HouseGeometry.luau",
 	"src/shared/HouseStyle.luau",
 	"src/shared/NightLighting.luau",
@@ -42,55 +43,70 @@ type View = {
 	lookAt: { number },
 }
 
--- Points de vue fixes. Terrain : x -12..104, z -16..90 (HouseLayout.bounds), rue côté z bas. Sols des niveaux en
--- y = -12, 0, 12 (LEVEL_HEIGHT 12) : une coupe à sol + 10 garde les murs et retire plafond et niveaux supérieurs.
--- Vue de dessus : le décalage de 1 en z évite une caméra exactement verticale (haut de l'image = côté rue).
+-- Points de vue fixes. Terrain : x 0..340, z 0..340 (FarmLayout.bounds), portail au sud (z bas), lisière au nord.
+-- Sols des niveaux en y = 0 et 12 (LEVEL_HEIGHT 12) : une coupe à sol + 10 garde les murs et retire plafond et étage.
+-- Vue de dessus : le décalage de 1 en z évite une caméra exactement verticale (haut de l'image = côté portail).
 local VIEWS: { View } = {
 	{
-		name = "ensemble-rue",
-		label = "Ensemble côté rue (jour)",
+		name = "ensemble-portail",
+		label = "Ensemble côté portail (jour)",
 		light = "jour",
-		camera = { -25, 72, -35 },
-		lookAt = { 46, 0, 37 },
+		camera = { 170, 200, -110 },
+		lookAt = { 170, 0, 150 },
 	},
 	{
-		name = "ensemble-jardin",
-		label = "Ensemble côté jardin (jour)",
+		name = "ensemble-lisiere",
+		label = "Ensemble côté lisière (jour)",
 		light = "jour",
-		camera = { 117, 72, 109 },
-		lookAt = { 46, 0, 37 },
+		camera = { 170, 200, 450 },
+		lookAt = { 170, 0, 190 },
 	},
 	{
-		-- Cadrée sur l'emprise de la cave (x 38..92), plus petite que la maison
-		name = "niveau-cave",
-		label = "Cave en coupe (jour)",
-		light = "jour",
-		cut = -2,
-		camera = { 65, 52, 26 },
-		lookAt = { 65, -12, 25 },
-	},
-	{
-		name = "niveau-rdc",
-		label = "Rez-de-chaussée en coupe (jour)",
+		name = "dessus",
+		label = "Ferme vue de dessus, toits retirés (jour)",
 		light = "jour",
 		cut = 10,
-		camera = { 46, 95, 38 },
-		lookAt = { 46, 0, 37 },
+		camera = { 170, 300, 171 },
+		lookAt = { 170, 0, 170 },
 	},
 	{
-		name = "niveau-etage",
-		label = "Étage en coupe (jour)",
+		name = "corps-de-ferme-rdc",
+		label = "Corps de ferme, rez-de-chaussée en coupe (jour)",
+		light = "jour",
+		cut = 10,
+		camera = { 138, 72, 79 },
+		lookAt = { 138, 0, 78 },
+	},
+	{
+		name = "corps-de-ferme-etage",
+		label = "Corps de ferme, étage en coupe (jour)",
 		light = "jour",
 		cut = 22,
-		camera = { 46, 107, 38 },
-		lookAt = { 46, 12, 37 },
+		camera = { 138, 84, 79 },
+		lookAt = { 138, 12, 78 },
 	},
 	{
-		name = "nuit-rue",
-		label = "Façade depuis la rue, éclairage du jeu (nuit)",
+		-- Coupe sous le toit de la grange : la mezzanine reste visible au-dessus de la remise
+		name = "grange",
+		label = "Grange et mezzanine en coupe (jour)",
+		light = "jour",
+		cut = 22,
+		camera = { 215, 90, 176 },
+		lookAt = { 215, 0, 175 },
+	},
+	{
+		name = "nuit-cour",
+		label = "Cour, porche et grange, éclairage du jeu (nuit)",
 		light = "nuit",
-		camera = { 10, 14, -50 },
-		lookAt = { 50, 6, 10 },
+		camera = { 150, 14, 20 },
+		lookAt = { 205, 5, 120 },
+	},
+	{
+		name = "nuit-etang",
+		label = "Ponton et lanterne de l'étang, éclairage du jeu (nuit)",
+		light = "nuit",
+		camera = { 250, 9, 200 },
+		lookAt = { 250, 3, 255 },
 	},
 } :: any
 for _, v in VIEWS do
@@ -106,7 +122,9 @@ local EYE = 1 -- point visé un peu au-dessus du sol
 
 -- Cette méthode permet de calculer la vue d'une pièce intérieure lorsque l'on construit la liste des vues.
 local function roomView(room): View
-	local floorY = (room.level + (room.levels or 1) - 1) * HouseLayout.LEVEL_HEIGHT
+	-- Cage d'escalier : vue de son palier haut ; pièce haute (nef de la grange) : vue de son sol
+	local top = if room.stairs then room.level + (room.levels or 1) - 1 else room.level
+	local floorY = top * FarmLayout.LEVEL_HEIGHT
 	local cx, cz = (room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2
 	local w, d = room.x1 - room.x0, room.z1 - room.z0
 	local dist = math.max(d, w * 0.55) + 6
@@ -127,10 +145,10 @@ local function roomView(room): View
 	}
 end
 
--- Vues des pièces groupées par coupe (une seule mise en scène par groupe), dans l'ordre de HouseLayout.rooms
+-- Vues des pièces groupées par coupe (une seule mise en scène par groupe), dans l'ordre de FarmLayout.rooms
 local ROOM_VIEWS: { View } = {}
 local order: { [View]: number } = {}
-for _, room in HouseLayout.rooms do
+for _, room in FarmLayout.rooms do
 	if not room.outdoor then
 		local v = roomView(room)
 		table.insert(ROOM_VIEWS, v)
@@ -175,12 +193,12 @@ end
 -- pièce, par niveau).
 local function roomsGallery(): string
 	local lines = { ROOMS_BEGIN, "", "| Pièce | Niveau | Capture |", "|---|---|---|" }
-	for _, room in HouseLayout.rooms do
+	for _, room in FarmLayout.rooms do
 		if not room.outdoor then
 			local id = string.lower(room.id)
 			table.insert(
 				lines,
-				string.format("| %s | %s | ![](pieces/%s.jpg) |", room.name, HouseLayout.levels[room.level], id)
+				string.format("| %s | %s | ![](pieces/%s.jpg) |", room.name, FarmLayout.levels[room.level], id)
 			)
 		end
 	end

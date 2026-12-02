@@ -1,11 +1,11 @@
 <!doctype html>
-<!-- Gabarit de la vue 3D de la maison : tools/house-map.luau remplace le marqueur de données et écrit
-     docs/plan/maison-3d.html. Ouvrir ce fichier généré dans un navigateur (Three.js chargé depuis jsDelivr). -->
+<!-- Gabarit de la vue 3D de la carte : tools/house-map.luau remplace le marqueur de données et écrit
+     docs/plan/ferme-3d.html. Ouvrir ce fichier généré dans un navigateur (Three.js chargé depuis jsDelivr). -->
 <html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maison en 3D</title>
+<title>Ferme en 3D</title>
 <style>
   html, body { margin: 0; height: 100%; background: #1b1d22; color: #eee; font: 14px "Segoe UI", Helvetica, Arial, sans-serif; overflow: hidden; }
   #ui { position: absolute; top: 12px; left: 12px; background: rgba(20,22,28,.88); padding: 10px 12px; border-radius: 8px; max-width: 320px; }
@@ -22,7 +22,7 @@
 </head>
 <body>
 <div id="ui">
-  <h1>Maison : vue 3D</h1>
+  <h1>Ferme : vue 3D</h1>
   <div id="levels"></div>
   <label>Hauteur de coupe : <input id="cut" type="range" min="1" max="12" step="0.5" value="7"> <b id="cutv">7</b> studs</label>
   <label><input id="render" type="checkbox"> Rendu (matériaux et meubles habillés, au lieu des codes du plan)</label>
@@ -52,14 +52,16 @@ const COLORS = {
   DoorLeaf: 0xd23b2f, Step: 0xc7c9d1, Landing: 0xb0b3bc, Partition: 0x5a5d66, Prop: 0x8b8f99, Trap: 0xe8892b,
   Breaker: 0xffef5a, Lamp: 0xffd54a, Chandelier: 0xffb020, Car: 0x3b4a63, Street: 0x44454a, Lawn: 0x55654f,
   KeySpot: 0x2f7de1, MortalSpawn: 0x2bb673, DeathSpawn: 0x8e2bd2, WetFloor: 0x3fc4e0, Exit: 0xff2e63,
+  Forest: 0x3f5a3a, Trunk: 0x4a3b2c, Canopy: 0x2f4a2b, Corn: 0xc9b458, Water: 0x3d6f9e, TippingPoint: 0xd23b2f,
 };
 const LEGEND = [
   ["FloorLit", "Sol éclairé"], ["FloorDark", "Sol sombre"], ["Ground", "Terrain"], ["Wall", "Mur"],
   ["Fence", "Clôture"], ["DoorLeaf", "Battant fermé"], ["Trap", "Meuble piège"], ["Prop", "Meuble"],
   ["KeySpot", "Clés"], ["Lamp", "Lampe"], ["Chandelier", "Lustre piège"], ["WetFloor", "Sol mouillé"],
   ["MortalSpawn", "Apparition mortel"], ["DeathSpawn", "Apparition Mort"], ["Breaker", "Disjoncteur"], ["Exit", "Sortie"],
+  ["Corn", "Maïs"], ["Water", "Eau"], ["Canopy", "Arbre"], ["TippingPoint", "Point de bascule"],
 ];
-const MARKERS = new Set(["KeySpot", "MortalSpawn", "DeathSpawn", "Exit"]);
+const MARKERS = new Set(["KeySpot", "MortalSpawn", "DeathSpawn", "Exit", "TippingPoint"]);
 // Blocs d'habillage : visibles seulement en mode « Rendu » (le plan garde le volume du meuble et ses codes couleur)
 const DRESSING = new Set(["Detail", "Clutter", "Fixture", "Window", "Decor"]);
 
@@ -77,8 +79,9 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1b1d22);
 const [bx0, bz0, bx1, bz1] = DATA.bounds;
 const cx = (bx0 + bx1) / 2, cz = -(bz0 + bz1) / 2;
-const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 2000);
-camera.position.set(cx - 40, 130, cz + 140);
+const span = Math.max(bx1 - bx0, bz1 - bz0);
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.5, 4000);
+camera.position.set(cx - span * 0.3, span * 0.9, cz + span);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(cx, 0, cz);
 controls.update();
@@ -124,7 +127,8 @@ for (const b of DATA.boxes) {
   const sx = Math.max(x1 - x0, 0.05), sy = Math.max(y1 - y0, 0.05), sz = Math.max(z1 - z0, 0.05);
   let mesh;
   if (MARKERS.has(key)) {
-    mesh = new THREE.Mesh(new THREE.CylinderGeometry(key === "Exit" ? 2 : 1.1, key === "Exit" ? 2 : 1.1, 0.6, 20),
+    const r = key === "Exit" ? 2 : key === "TippingPoint" ? 0.7 : 1.1;
+    mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.6, 20),
       new THREE.MeshBasicMaterial({ color }));
     mesh.position.set((x0 + x1) / 2, y0 + 0.3, -(z0 + z1) / 2);
   } else {
@@ -173,7 +177,8 @@ for (const l of DATA.labels) {
 }
 
 // Choix du niveau de coupe
-const LEVELS = [[-1, "Cave"], [0, "Rez"], [1, "Étage"], [null, "Tout"]];
+const LEVEL_NAMES = { "-1": "Cave", 0: "Rez", 1: "Étage" };
+const LEVELS = [...DATA.levels.map((l) => [l, LEVEL_NAMES[l] ?? `Niveau ${l}`]), [null, "Tout"]];
 let level = 0;
 const levelsDiv = document.getElementById("levels");
 const buttons = LEVELS.map(([lvl, name]) => {
