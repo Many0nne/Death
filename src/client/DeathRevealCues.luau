@@ -58,6 +58,8 @@ local function makeBreath(): (Attachment, ParticleEmitter)
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = "Breath"
 	emitter.Enabled = false
+	-- fumée claire : sans texture, Roblox dessine des étincelles en étoile (constaté dans Studio)
+	emitter.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	emitter.Color = ColorSequence.new(Color3.fromRGB(235, 240, 245))
 	emitter.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
 	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 0.8) })
