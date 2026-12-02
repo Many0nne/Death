@@ -20,6 +20,10 @@
     },
 
     "StarterPlayer": {
+      "$properties": {
+        "CharacterJumpHeight": 0,
+        "CharacterJumpPower": 0
+      },
       "StarterPlayerScripts": {
         "Client": {
           "$path": "src/client"

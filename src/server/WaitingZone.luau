@@ -9,7 +9,7 @@ WaitingZone.MODEL_NAME = "WaitingZone"
 -- forêt s'arrête à z = -40, la plateforme commence à z = -94
 WaitingZone.CENTER = Vector3.new(46, 0, -110)
 WaitingZone.SIZE = 32 -- côté de la plateforme carrée
-local WALL_HEIGHT = 10 -- plus haut qu'un saut (JumpHeight 7,2 studs par défaut)
+local WALL_HEIGHT = 10 -- muret plein (on ne saute plus depuis #170, Server.JumpLock)
 local THICKNESS = 1
 local COLOR = Color3.fromRGB(110, 110, 114)
 
