@@ -50,11 +50,28 @@ HouseGeometry.LAMP_STYLES = {
 	Hanging = { size = Vector3.new(1.4, 1.4, 1.4), height = 9, range = 26, brightness = 1.6 },
 }
 
--- Arbre en blocs (lisière, verger, forêt hors carte) : tronc plein, houppier sans collision au-dessus
+-- Arbre en blocs (bois, verger, forêt hors carte) : tronc plein, houppier sans collision au-dessus ; un arbre de la
+-- carte peut porter une échelle (scale) qui grandit tout l'arbre
 HouseGeometry.TREE = { trunk = 2, height = 16, crown = 9, crownHeight = 8 }
+-- Arbre mort géant (repère local) : tronc épais, deux branches nues
+HouseGeometry.DEAD_TREE = { trunk = 4, height = 30, branch = 14, branchWidth = 1.6 }
 -- Maïs : rangs hauts (plus haut que les yeux d'un personnage, ~5 studs), sans collision ; tronçons séparés par un
--- jour pour qu'un rang ne fasse pas un mur continu
-HouseGeometry.CORN = { height = 8, row = 1.2, spacing = 3.5, segment = 9, gap = 1.5 }
+-- jour pour qu'un rang ne fasse pas un mur continu, décalés d'un rang à l'autre (aucun couloir de vue à travers les
+-- rangs)
+HouseGeometry.CORN = { height = 8, row = 1.2, spacing = 3.5, segment = 9, gap = 1.5, stagger = 4.1 }
+-- Enfoncement des rochers et des buissons dans le sol (pas de bord en l'air sur une pente)
+HouseGeometry.SINK = 0.5
+-- Part du diamètre d'un buisson enfoncée dans le sol (une boule de 8 studs dépasse de 6,4 : plus haut que les yeux)
+HouseGeometry.BUSH_SINK = 0.2
+-- Feu posé au sommet du silo (repère de nuit) : côté du bloc lumineux, portée et intensité de sa lumière
+HouseGeometry.BEACON = { size = 1.6, range = 30, brightness = 2 }
+-- Silo (repère haut) : cylindre plein coiffé d'un dôme ; moulin à vent : tour en trois tronçons, toit, quatre ailes
+HouseGeometry.WINDMILL = { tower = { { 6, 14 }, { 5, 12 }, { 4, 10 } }, cap = { 9, 5, 9 }, blade = { 30, 2.5, 0.6 } }
+-- Grand élément extérieur (meuble, rocher) plus haut que FENCE_HEIGHT - JUMP_REACH : assez loin d'une clôture et d'un
+-- bâtiment pour qu'aucun saut depuis son sommet n'y arrive (saut en course ≈ 13 studs à l'horizontale)
+HouseGeometry.TALL_CLEARANCE = 16
+-- Sommet du véhicule de fuite (caisse de la camionnette), marche possible vers un grand meuble voisin
+HouseGeometry.CAR_TOP = 7.5
 -- Barrière invisible posée sur l'eau : plus haute que tout ce qu'on peut escalader
 HouseGeometry.BARRIER_HEIGHT = 60
 -- Forêt hors de la carte : espacement des arbres et décalage d'un rang sur l'autre
@@ -70,6 +87,26 @@ HouseGeometry.JUMP_REACH = 7.5
 -- Cette méthode permet de donner la hauteur du sol d'un niveau lorsque l'on place une pièce, une porte ou un meuble.
 function HouseGeometry.floorY(layout, level: number): number
 	return level * layout.LEVEL_HEIGHT
+end
+
+-- Cette méthode permet de donner la hauteur du relief (buttes, layout.hills) en un point du terrain lorsque l'on pose
+-- un élément naturel, construit le Terrain ou mesure une ligne de vue : profil en cloche (cosinus), pente nulle au
+-- sommet et au pied, la plus haute des buttes qui se recouvrent ; 0 hors des buttes.
+function HouseGeometry.groundHeight(layout, x: number, z: number): number
+	local h = 0
+	for _, hill in layout.hills or {} do
+		local dx, dz = x - hill.x, z - hill.z
+		local d = math.sqrt(dx * dx + dz * dz)
+		if d < hill.radius then
+			h = math.max(h, hill.height * (0.5 + 0.5 * math.cos(math.pi * d / hill.radius)))
+		end
+	end
+	return h
+end
+
+-- Cette méthode permet de donner la plus forte pente d'une butte (degrés) lorsque l'on vérifie qu'elle se gravit à pied.
+function HouseGeometry.hillSlope(hill): number
+	return math.deg(math.atan(hill.height * math.pi / (2 * hill.radius)))
 end
 
 -- Cette méthode permet de donner la hauteur du plafond (dessous de la dalle) d'une pièce lorsqu'elle couvre un ou
@@ -914,22 +951,26 @@ local function carPieces(layout, room, car, out: { Piece })
 	add("HeadlightRight", 6.05, 2.8, 2, 0.1, 0.6, 1.2)
 end
 
--- Cette méthode permet de produire un arbre en blocs (tronc plein, houppier sans collision) lorsque l'on pose la
--- lisière, le verger ou la forêt hors carte ; room = nil pour un arbre du décor.
-local function treePieces(layout, room, id: string, x: number, z: number, out: { Piece })
+-- Cette méthode permet de produire un arbre en blocs (tronc plein, houppier sans collision) lorsque l'on pose les bois,
+-- le verger ou la forêt hors carte ; room = nil pour un arbre du décor. scale grandit tout l'arbre, y relève sa base
+-- (arbre sur une butte).
+local function treePieces(layout, room, id: string, x: number, z: number, out: { Piece }, scale: number?, y: number?)
 	local t = HouseGeometry.TREE
-	local base = HouseGeometry.floorY(layout, if room then room.level else 0)
-	local half = t.trunk / 2
+	local s = scale or 1
+	local base = HouseGeometry.floorY(layout, if room then room.level else 0) + (y or 0)
+	local half = t.trunk * math.sqrt(s) / 2
+	local height = t.height * s
 	local trunk = piece(
 		"Trunk",
 		id .. "Trunk",
 		room,
 		Vector3.new(x - half, base, z - half),
-		Vector3.new(x + half, base + t.height, z + half)
+		Vector3.new(x + half, base + height, z + half)
 	)
 	table.insert(out, trunk)
-	local c = t.crown / 2
-	local crownBottom = base + t.height - t.crownHeight / 2
+	local c = t.crown * s / 2
+	local crownHeight = t.crownHeight * s
+	local crownBottom = base + height - crownHeight / 2
 	table.insert(
 		out,
 		piece(
@@ -937,44 +978,264 @@ local function treePieces(layout, room, id: string, x: number, z: number, out: {
 			id .. "Crown",
 			room,
 			Vector3.new(x - c, crownBottom, z - c),
-			Vector3.new(x + c, crownBottom + t.crownHeight, z + c)
+			Vector3.new(x + c, crownBottom + crownHeight, z + c)
 		)
 	)
 end
 
+-- Cette méthode permet de donner les axes d'un bloc tourné de `yaw` degrés autour de la verticale lorsque l'on pose un
+-- rocher ou une aile de moulin (repère de CFrame.fromMatrix).
+local function yawBasis(yaw: number): { Vector3 }
+	local m = rotation("Y", yaw)
+	return {
+		Vector3.new(m[1][1], m[2][1], m[3][1]),
+		Vector3.new(m[1][2], m[2][2], m[3][2]),
+		Vector3.new(m[1][3], m[2][3], m[3][3]),
+	}
+end
+
+-- Cette méthode permet de produire un bloc tourné ou rond centré en `center` lorsque l'on pose un élément naturel ou
+-- un repère ; basis = axes du bloc, shape = forme Roblox (« Ball », « Cylinder ») ; size dans les axes du bloc.
+local function orientedPiece(
+	kind: string,
+	name: string,
+	room,
+	center: Vector3,
+	size: Vector3,
+	basis: { Vector3 }?,
+	shape: string?
+): Piece
+	local p = piece(kind, name, room, center - size / 2, center + size / 2)
+	p.basis = basis
+	p.shape = shape
+	return p
+end
+
+-- Axes d'un cylindre debout (l'axe du cylindre Roblox est son X : quart de tour autour de z)
+local UPRIGHT = { Vector3.new(0, 1, 0), Vector3.new(-1, 0, 0), Vector3.new(0, 0, 1) }
+
+-- Cette méthode permet de produire un arbre mort géant (repère local : tronc épais, deux branches nues en biais)
+-- lorsque l'on pose les éléments du terrain.
+local function deadTreePieces(room, f, base: number, out: { Piece })
+	local t = HouseGeometry.DEAD_TREE
+	local half = t.trunk / 2
+	table.insert(
+		out,
+		piece(
+			"Trunk",
+			f.id .. "Trunk",
+			room,
+			Vector3.new(f.x - half, base, f.z - half),
+			Vector3.new(f.x + half, base + t.height, f.z + half)
+		)
+	)
+	for i, branch in { { 40, 0.62, 35 }, { -150, 0.8, 30 } } do
+		local yaw, at, tilt = branch[1], branch[2], branch[3]
+		local m = matMul(rotation("Y", yaw), rotation("Z", tilt))
+		local basis = {
+			Vector3.new(m[1][1], m[2][1], m[3][1]),
+			Vector3.new(m[1][2], m[2][2], m[3][2]),
+			Vector3.new(m[1][3], m[2][3], m[3][3]),
+		}
+		local reach = t.branch / 2
+		local center = Vector3.new(f.x, base + t.height * at, f.z) + basis[1] * reach
+		table.insert(
+			out,
+			orientedPiece(
+				"Branch",
+				f.id .. "Branch" .. i,
+				room,
+				center,
+				Vector3.new(t.branch, t.branchWidth, t.branchWidth),
+				basis
+			)
+		)
+	end
+end
+
+-- Cette méthode permet de produire un repère haut (silo, moulin à vent) en blocs pleins regroupés dans un modèle
+-- lorsque l'on pose les éléments du terrain ; le moulin tourne ses ailes vers `facing` (sud par défaut).
+local function landmarkPieces(room, f, base: number, out: { Piece }, groups)
+	groups[f.id] = { room = room.id, primary = f.id .. "Body", tags = {}, attributes = { [Attr.RoomId] = room.id } }
+	local start = #out + 1
+	if f.kind == "Silo" then
+		local r, h = f.radius, f.height
+		table.insert(
+			out,
+			orientedPiece(
+				"Landmark",
+				f.id .. "Body",
+				room,
+				Vector3.new(f.x, base + h / 2, f.z),
+				Vector3.new(h, 2 * r, 2 * r),
+				UPRIGHT,
+				"Cylinder"
+			)
+		)
+		table.insert(
+			out,
+			orientedPiece(
+				"Landmark",
+				f.id .. "Dome",
+				room,
+				Vector3.new(f.x, base + h, f.z),
+				Vector3.new(2 * r, 2 * r, 2 * r),
+				nil,
+				"Ball"
+			)
+		)
+		if f.beacon then
+			-- Feu au sommet du dôme (repère de nuit) : une lumière sans tag Lamp (ni disjoncteur, ni ampoule à griller),
+			-- trop haute pour éclairer le sol
+			local bc = HouseGeometry.BEACON
+			local center = Vector3.new(f.x, base + h + r + bc.size / 2, f.z)
+			local half = Vector3.new(bc.size, bc.size, bc.size) / 2
+			local beacon = piece("Beacon", f.id .. "Beacon", room, center - half, center + half)
+			beacon.light = { range = bc.range, brightness = bc.brightness }
+			table.insert(out, beacon)
+		end
+	else
+		local w = HouseGeometry.WINDMILL
+		local y = base
+		for i, section in w.tower do
+			local r, h = section[1], section[2]
+			table.insert(
+				out,
+				orientedPiece(
+					"Landmark",
+					if i == 1 then f.id .. "Body" else f.id .. "Tower" .. i,
+					room,
+					Vector3.new(f.x, y + h / 2, f.z),
+					Vector3.new(h, 2 * r, 2 * r),
+					UPRIGHT,
+					"Cylinder"
+				)
+			)
+			y += h
+		end
+		local cap = w.cap
+		table.insert(
+			out,
+			piece(
+				"Landmark",
+				f.id .. "Cap",
+				room,
+				Vector3.new(f.x - cap[1] / 2, y, f.z - cap[3] / 2),
+				Vector3.new(f.x + cap[1] / 2, y + cap[2], f.z + cap[3] / 2)
+			)
+		)
+		-- Ailes en croix devant le toit, dans le plan du mur tourné vers `facing`
+		local yaw = ({ South = 0, North = 180, East = -90, West = 90 })[f.facing or "South"]
+		local front = yawBasis(yaw)[3] * -(cap[3] / 2 + 0.6)
+		local hub = Vector3.new(f.x, y + cap[2] / 2, f.z) + front
+		for i, roll in { 45, -45 } do
+			local m = matMul(rotation("Y", yaw), rotation("Z", roll))
+			local basis = {
+				Vector3.new(m[1][1], m[2][1], m[3][1]),
+				Vector3.new(m[1][2], m[2][2], m[3][2]),
+				Vector3.new(m[1][3], m[2][3], m[3][3]),
+			}
+			table.insert(
+				out,
+				orientedPiece(
+					"Landmark",
+					f.id .. "Blade" .. i,
+					room,
+					hub,
+					Vector3.new(w.blade[1], w.blade[2], w.blade[3]),
+					basis
+				)
+			)
+		end
+	end
+	for i = start, #out do
+		out[i].group = f.id
+	end
+end
+
 -- Cette méthode permet de produire les rangs de maïs d'un champ (rect x0..x1, z0..z1) lorsque le champ est construit :
--- rangs orientés nord-sud, tronçons séparés par un jour, tous sans collision (on traverse le maïs, il cache la vue).
+-- rangs orientés nord-sud, tronçons séparés par un jour décalé d'un rang à l'autre, tous sans collision (on traverse
+-- le maïs, il cache la vue).
 local function cornPieces(layout, room, f, out: { Piece })
 	local c = HouseGeometry.CORN
 	local base = HouseGeometry.floorY(layout, room.level)
 	local k = 0
+	local row = 0
 	local x = f.x0 + c.row / 2
 	while x + c.row / 2 <= f.x1 + EPS do
-		local z = f.z0
+		local period = c.segment + c.gap
+		local z = f.z0 - (row * c.stagger) % period
+		row += 1
 		while z < f.z1 - EPS do
-			local z1 = math.min(z + c.segment, f.z1)
-			k += 1
-			local p = piece(
-				"Corn",
-				string.format("%sRow%d", f.id, k),
-				room,
-				Vector3.new(x - c.row / 2, base, z),
-				Vector3.new(x + c.row / 2, base + c.height, z1)
-			)
-			p.tags = { MapTags.Corn }
-			table.insert(out, p)
-			z = z1 + c.gap
+			local z0, z1 = math.max(z, f.z0), math.min(z + c.segment, f.z1)
+			if z1 - z0 >= 1 then
+				k += 1
+				local p = piece(
+					"Corn",
+					string.format("%sRow%d", f.id, k),
+					room,
+					Vector3.new(x - c.row / 2, base, z0),
+					Vector3.new(x + c.row / 2, base + c.height, z1)
+				)
+				p.tags = { MapTags.Corn }
+				table.insert(out, p)
+			end
+			z += period
 		end
 		x += c.spacing
 	end
 end
 
--- Cette méthode permet de produire un élément du terrain (arbre, maïs, eau, brume) lorsque l'on construit sa zone ;
--- l'eau reçoit une barrière invisible qui empêche d'y entrer.
-local function featurePieces(layout, room, f, out: { Piece })
-	local base = HouseGeometry.floorY(layout, room.level)
+-- Cette méthode permet de produire un élément du terrain (arbre, rocher, buisson, souche, repère, maïs, eau, brume)
+-- lorsque l'on construit sa zone ; l'eau reçoit une barrière invisible qui empêche d'y entrer. y relève la base d'un
+-- élément posé sur une butte.
+local function featurePieces(layout, room, f, out: { Piece }, groups)
+	local base = HouseGeometry.floorY(layout, room.level) + (f.y or 0)
 	if f.kind == "Tree" then
-		treePieces(layout, room, f.id, f.x, f.z, out)
+		treePieces(layout, room, f.id, f.x, f.z, out, f.scale, f.y)
+	elseif f.kind == "DeadTree" then
+		deadTreePieces(room, f, base, out)
+	elseif f.kind == "Rock" then
+		local s = f.size
+		table.insert(
+			out,
+			orientedPiece(
+				"Rock",
+				f.id,
+				room,
+				Vector3.new(f.x, base - HouseGeometry.SINK + s[2] / 2, f.z),
+				Vector3.new(s[1], s[2], s[3]),
+				yawBasis(f.yaw or 0)
+			)
+		)
+	elseif f.kind == "Bush" then
+		local p = orientedPiece(
+			"Bush",
+			f.id,
+			room,
+			Vector3.new(f.x, base + f.size * (0.5 - HouseGeometry.BUSH_SINK), f.z),
+			Vector3.new(f.size, f.size, f.size),
+			nil,
+			"Ball"
+		)
+		p.tags = { MapTags.Bush }
+		table.insert(out, p)
+	elseif f.kind == "Stump" then
+		local d, h = f.size[1], f.size[2]
+		table.insert(
+			out,
+			orientedPiece(
+				"Stump",
+				f.id,
+				room,
+				Vector3.new(f.x, base - HouseGeometry.SINK + h / 2, f.z),
+				Vector3.new(h, d, d),
+				UPRIGHT,
+				"Cylinder"
+			)
+		)
+	elseif f.kind == "Silo" or f.kind == "Windmill" then
+		landmarkPieces(room, f, base, out, groups)
 	elseif f.kind == "Corn" then
 		cornPieces(layout, room, f, out)
 	elseif f.kind == "Water" then
@@ -1168,7 +1429,7 @@ function HouseGeometry.build(layout)
 		end
 	end
 	for _, f in layout.features or {} do
-		featurePieces(layout, byId[f.room], f, pieces)
+		featurePieces(layout, byId[f.room], f, pieces, groups)
 	end
 	for _, d in layout.decor or {} do
 		-- Tapis et autres décors posés au sol : visibles, sans collision
@@ -1536,8 +1797,8 @@ end
 -- Cette méthode permet de savoir si deux blocs du plan se recouvrent lorsque l'on cherche un meuble ou un ancrage mal
 -- placé.
 local function piecesOverlap(a: Piece, b: Piece): boolean
-	local aMin, aMax = a.center - a.size / 2, a.center + a.size / 2
-	local bMin, bMax = b.center - b.size / 2, b.center + b.size / 2
+	local aMin, aMax = HouseGeometry.extent(a)
+	local bMin, bMax = HouseGeometry.extent(b)
 	return overlaps(aMin.X, aMax.X, bMin.X, bMax.X)
 		and overlaps(aMin.Y, aMax.Y, bMin.Y, bMax.Y)
 		and overlaps(aMin.Z, aMax.Z, bMin.Z, bMax.Z)
@@ -1545,12 +1806,13 @@ end
 
 -- Cette méthode permet de trouver la porte qu'une boîte (coins minV, maxV) d'une pièce encombre lorsque l'on vérifie
 -- un meuble ou une garniture : toute la largeur de la porte plus 0,5 stud, sur 3 studs de chaque côté du mur, sur la
--- hauteur de l'ouverture ; rend les identifiants des portes encombrées.
-local function blockedDoors(layout, room, minV: Vector3, maxV: Vector3): { string }
+-- hauteur de l'ouverture ; rend les identifiants des portes encombrées. anyRoom : toutes les portes du niveau (élément
+-- naturel, qui peut déborder de sa zone).
+local function blockedDoors(layout, room, minV: Vector3, maxV: Vector3, anyRoom: boolean?): { string }
 	local blocked = {}
 	for _, door in layout.doors do
 		-- Une porte extérieure (un seul côté décrit) se dégage aussi du côté dehors, quelle que soit la zone
-		local concerned = table.find(door.rooms, room.id) ~= nil or #door.rooms == 1
+		local concerned = anyRoom == true or table.find(door.rooms, room.id) ~= nil or #door.rooms == 1
 		if concerned and HouseGeometry.spansLevel(room, door.level) then
 			local o = HouseGeometry.doorOpening(layout, door)
 			local line = if door.along == "X" then door.z else door.x
@@ -1615,13 +1877,81 @@ local PLACED_KINDS = {
 	Corn = true,
 	Mist = true,
 }
-local SOLID_KINDS = { Prop = true, Car = true, Trunk = true, Barrier = true }
+PLACED_KINDS.Rock = true
+PLACED_KINDS.Bush = true
+PLACED_KINDS.Stump = true
+PLACED_KINDS.Landmark = true
+local SOLID_KINDS =
+	{ Prop = true, Car = true, Trunk = true, Barrier = true, Rock = true, Stump = true, Landmark = true }
 local TALL_KINDS = { Trunk = true, Barrier = true }
+-- Éléments naturels et repères : posés n'importe où dehors (Shared.Scatter), à cheval sur deux zones au besoin
+local NATURAL_KINDS = { Trunk = true, Rock = true, Bush = true, Stump = true, Landmark = true }
+
+-- Cette méthode permet de créer un index spatial de blocs (cases de `cell` studs au sol) lorsque l'on cherche les
+-- chevauchements parmi des centaines d'éléments sans tout comparer à tout.
+local function spatialIndex(cell: number)
+	local index = { cells = {} :: { [number]: { Piece } }, seen = 0 }
+	-- Cette méthode permet de parcourir les cases couvertes par une boîte lorsque l'on range ou cherche un bloc.
+	local function each(minV: Vector3, maxV: Vector3, fn: (number) -> ())
+		for i = math.floor(minV.X / cell), math.floor(maxV.X / cell) do
+			for j = math.floor(minV.Z / cell), math.floor(maxV.Z / cell) do
+				fn(i * 100003 + j)
+			end
+		end
+	end
+	-- Cette méthode permet de ranger un bloc dans les cases de son emprise lorsqu'il vient d'être vérifié.
+	function index.add(self, p: Piece, minV: Vector3, maxV: Vector3)
+		each(minV, maxV, function(key)
+			local list = self.cells[key]
+			if not list then
+				list = {}
+				self.cells[key] = list
+			end
+			table.insert(list, p)
+		end)
+	end
+	-- Cette méthode permet de lister une fois chacun les blocs rangés près d'une boîte lorsque l'on cherche un chevauchement.
+	function index.near(self, minV: Vector3, maxV: Vector3): { Piece }
+		local found, mark = {}, {}
+		each(minV, maxV, function(key)
+			for _, p in self.cells[key] or {} do
+				if not mark[p] then
+					mark[p] = true
+					table.insert(found, p)
+				end
+			end
+		end)
+		return found
+	end
+	return index
+end
+
+-- Cette méthode permet de vérifier l'emprise d'un élément naturel (coins minV, maxV) lorsque l'on valide le terrain :
+-- dans la limite du terrain, hors de tout bâtiment ; renvoie le problème ou nil.
+local function naturalPlacement(layout, minV: Vector3, maxV: Vector3, touching: boolean?): string?
+	local b = layout.bounds
+	-- Un bloc solide garde l'épaisseur du mur ; une allée ou un ancrage peut venir jusqu'au mur
+	local m = if touching then 0 else layout.WALL
+	if b and (minV.X < b.x0 - EPS or maxV.X > b.x1 + EPS or minV.Z < b.z0 - EPS or maxV.Z > b.z1 + EPS) then
+		return "hors de la limite du terrain"
+	end
+	for _, room in layout.rooms do
+		if
+			not room.outdoor
+			and room.level <= 0
+			and overlaps(minV.X, maxV.X, room.x0 - m, room.x1 + m)
+			and overlaps(minV.Z, maxV.Z, room.z0 - m, room.z1 + m)
+		then
+			return "dans le bâtiment " .. room.id
+		end
+	end
+	return nil
+end
 
 -- Cette méthode permet de vérifier les blocs posés dans les pièces (dedans, sans boucher une porte ni se chevaucher,
 -- ancrages au sol hors des meubles) lorsque l'on valide la description.
 local function checkFurniture(layout, byId, plan, errors: { string })
-	local solids = {}
+	local solids = spatialIndex(16)
 	local floorAnchors = {}
 	local hitboxes = {}
 	for _, p in plan.pieces do
@@ -1651,28 +1981,40 @@ local function checkFurniture(layout, byId, plan, errors: { string })
 			continue
 		end
 		local room = byId[p.room]
-		local minV, maxV = p.center - p.size / 2, p.center + p.size / 2
-		-- Un tronc ou une barrière dépasse la hauteur d'une zone extérieure : seule son emprise au sol est vérifiée
-		local top = if TALL_KINDS[p.kind] then math.min(maxV.Y, HouseGeometry.topY(layout, room)) else maxV.Y
-		if not insideRoom(layout, room, minV, Vector3.new(maxV.X, top, maxV.Z)) then
-			table.insert(errors, p.name .. " : sort de " .. room.id)
+		local minV, maxV = HouseGeometry.extent(p)
+		-- Élément naturel, meuble ou allée dehors : n'importe où dehors (il peut déborder sur la zone voisine), jamais sur
+		-- un bâtiment
+		local free = NATURAL_KINDS[p.kind] == true
+			or (room.outdoor == true and (p.kind == "Prop" or p.kind == "Decor" or p.kind == "Anchor"))
+		if free then
+			local problem = naturalPlacement(layout, minV, maxV, p.kind == "Decor" or p.kind == "Anchor")
+			if problem then
+				table.insert(errors, p.name .. " : " .. problem)
+			end
+		else
+			-- Un tronc ou une barrière dépasse la hauteur d'une zone extérieure : seule son emprise au sol est vérifiée
+			local top = if TALL_KINDS[p.kind] then math.min(maxV.Y, HouseGeometry.topY(layout, room)) else maxV.Y
+			if not insideRoom(layout, room, minV, Vector3.new(maxV.X, top, maxV.Z)) then
+				table.insert(errors, p.name .. " : sort de " .. room.id)
+			end
 		end
 		if not SOLID_KINDS[p.kind] then
 			continue
 		end
-		for _, door in blockedDoors(layout, room, minV, maxV) do
+		for _, door in blockedDoors(layout, room, minV, maxV, free) do
 			table.insert(errors, p.name .. " : bouche la porte " .. door)
 		end
-		for _, other in solids do
+		for _, other in solids:near(minV, maxV) do
 			if not (other.group ~= nil and other.group == p.group) and piecesOverlap(p, other) then
 				table.insert(errors, p.name .. " chevauche " .. other.name)
 			end
 		end
-		table.insert(solids, p)
+		solids:add(p, minV, maxV)
 	end
 	-- Apparitions, carrelage mouillé et sortie : au sol, hors des meubles (on doit pouvoir s'y tenir)
 	for _, anchor in floorAnchors do
-		for _, solid in solids do
+		local minV, maxV = HouseGeometry.extent(anchor)
+		for _, solid in solids:near(minV, maxV) do
 			if piecesOverlap(anchor, solid) then
 				table.insert(errors, anchor.name .. " est dans " .. solid.name)
 			end
@@ -1777,10 +2119,11 @@ local function checkOutdoorPassages(layout, byId, plan, errors: { string })
 		-- Intervalles bouchés le long du bord, sur 3 studs de part et d'autre
 		local blocked = {}
 		for _, p in solids do
-			if p.room ~= link.a and p.room ~= link.b then
+			-- Un élément naturel peut déborder de sa zone : tout bloc dehors qui touche la bande du passage compte
+			if p.room ~= link.a and p.room ~= link.b and not NATURAL_KINDS[p.kind] and p.kind ~= "Prop" then
 				continue
 			end
-			local minV, maxV = p.center - p.size / 2, p.center + p.size / 2
+			local minV, maxV = HouseGeometry.extent(p)
 			local across0, across1 =
 				if link.along == "X" then minV.Z else minV.X, if link.along == "X" then maxV.Z else maxV.X
 			if overlaps(across0, across1, link.line - 3, link.line + 3) then
@@ -1844,8 +2187,104 @@ local function checkLamps(layout, byId, errors: { string })
 	end
 end
 
--- Éléments du terrain : arbre posé en un point (x, z), les autres sur un rectangle (x0..x1, z0..z1)
-local FEATURE_KINDS = { Tree = "point", Corn = "rect", Water = "rect", Mist = "rect" }
+-- Éléments du terrain : arbre, rocher, buisson, souche et repère posés en un point (x, z), les autres sur un rectangle
+-- (x0..x1, z0..z1)
+local FEATURE_KINDS = {
+	Tree = "point",
+	DeadTree = "point",
+	Rock = "point",
+	Bush = "point",
+	Stump = "point",
+	Silo = "point",
+	Windmill = "point",
+	Corn = "rect",
+	Water = "rect",
+	Mist = "rect",
+}
+
+-- Cette méthode permet de savoir si une valeur est un nombre strictement positif lorsque l'on valide une taille.
+local function positive(v: any): boolean
+	return type(v) == "number" and v > 0
+end
+
+-- Tailles attendues par type d'élément : rocher { x, hauteur, z }, souche { diamètre, hauteur }, buisson et silo
+local FEATURE_SIZES: { [string]: (any) -> boolean } = {
+	Rock = function(f)
+		return type(f.size) == "table" and positive(f.size[1]) and positive(f.size[2]) and positive(f.size[3])
+	end,
+	Stump = function(f)
+		return type(f.size) == "table" and positive(f.size[1]) and positive(f.size[2])
+	end,
+	Bush = function(f)
+		return positive(f.size)
+	end,
+	Silo = function(f)
+		return positive(f.radius) and positive(f.height)
+	end,
+}
+
+-- Pente la plus forte permise pour une butte (Humanoid.MaxSlopeAngle vaut 89° ; marge pour le pathfinding et le confort)
+HouseGeometry.MAX_HILL_SLOPE = 30
+
+-- Cette méthode permet de savoir si l'on peut monter sur un meuble extérieur lorsque l'on vérifie qu'il ne sert pas de
+-- marchepied : on y saute depuis le sol (sommet à portée de saut), ou depuis un meuble, un rocher ou une souche plus bas
+-- posé contre lui (à moins de 3 studs).
+local function climbable(layout, prop): boolean
+	local top = (prop.y or 0) + prop.size[2]
+	if top <= HouseGeometry.JUMP_REACH then
+		return true
+	end
+	-- Cette méthode permet de savoir si un élément d'emprise (x, z, demi-côtés hx, hz) et de sommet h sert de marche.
+	local function step(x: number, z: number, hx: number, hz: number, h: number): boolean
+		local dx = math.max(math.abs(x - prop.x) - hx - prop.size[1] / 2, 0)
+		local dz = math.max(math.abs(z - prop.z) - hz - prop.size[3] / 2, 0)
+		return h < top and h + HouseGeometry.JUMP_REACH >= top and dx * dx + dz * dz < 9
+	end
+	for _, other in layout.props do
+		if
+			other ~= prop
+			and step(other.x, other.z, other.size[1] / 2, other.size[3] / 2, (other.y or 0) + other.size[2])
+		then
+			return true
+		end
+	end
+	for _, f in layout.features or {} do
+		if (f.kind == "Rock" or f.kind == "Stump") and type(f.size) == "table" then
+			local reach = if f.kind == "Rock" then math.sqrt(f.size[1] ^ 2 + f.size[3] ^ 2) / 2 else f.size[1] / 2
+			local h = (f.y or 0) + f.size[2] - HouseGeometry.SINK
+			if step(f.x, f.z, reach, reach, h) then
+				return true
+			end
+		end
+	end
+	-- Véhicule de fuite : toit de la cabine à 7,5 studs environ
+	local car = layout.car
+	if car and step(car.x, car.z, 7.5, 3.5, HouseGeometry.CAR_TOP) then
+		return true
+	end
+	return false
+end
+
+-- Cette méthode permet de savoir si un grand élément extérieur (centre x, z, demi-emprises hx, hz) est trop près d'une
+-- clôture (bord du terrain) ou d'un bâtiment lorsque l'on vérifie qu'on ne peut pas sauter de son sommet par-dessus
+-- la clôture ou sur un toit.
+local function tallTooClose(layout, x: number, z: number, hx: number, hz: number): boolean
+	local gap = HouseGeometry.TALL_CLEARANCE
+	local b = layout.bounds
+	if b and (x - hx - b.x0 < gap or b.x1 - (x + hx) < gap or z - hz - b.z0 < gap or b.z1 - (z + hz) < gap) then
+		return true
+	end
+	for _, room in layout.rooms do
+		if not room.outdoor and room.level <= 0 then
+			local dx = math.max(room.x0 - (x + hx), (x - hx) - room.x1, 0)
+			local dz = math.max(room.z0 - (z + hz), (z - hz) - room.z1, 0)
+			if dx * dx + dz * dz < gap * gap then
+				return true
+			end
+		end
+	end
+	return false
+end
 
 -- Cette méthode permet de savoir si un élément décrit un rectangle non vide lorsque l'on valide le terrain.
 local function validRect(f): boolean
@@ -1881,6 +2320,31 @@ local function checkKinds(layout, errors: { string })
 			table.insert(errors, tostring(f.id) .. " : position x, z absente")
 		elseif FEATURE_KINDS[f.kind] == "rect" and not validRect(f) then
 			table.insert(errors, tostring(f.id) .. " : rectangle x0..x1, z0..z1 absent ou vide")
+		elseif FEATURE_SIZES[f.kind] and not FEATURE_SIZES[f.kind](f) then
+			table.insert(errors, tostring(f.id) .. " : taille absente ou invalide (" .. f.kind .. ")")
+		end
+	end
+	-- Un rocher ou une souche au cœur d'un buisson (sans collision) serait un obstacle invisible
+	for _, f in layout.features or {} do
+		if (f.kind == "Rock" or f.kind == "Stump") and type(f.x) == "number" then
+			for _, b in layout.features do
+				if b.kind == "Bush" and positive(b.size) and (f.x - b.x) ^ 2 + (f.z - b.z) ^ 2 < (b.size / 2) ^ 2 then
+					table.insert(errors, tostring(f.id) .. " : caché dans le buisson " .. tostring(b.id))
+				end
+			end
+		end
+	end
+	for _, hill in layout.hills or {} do
+		if HouseGeometry.hillSlope(hill) > HouseGeometry.MAX_HILL_SLOPE then
+			table.insert(
+				errors,
+				string.format(
+					"%s : pente de %.0f° (à pied : %d° au plus)",
+					hill.id,
+					HouseGeometry.hillSlope(hill),
+					HouseGeometry.MAX_HILL_SLOPE
+				)
+			)
 		end
 	end
 	-- Cette méthode permet de signaler une teinte inconnue lorsque l'on valide un meuble, un décor ou une zone.
@@ -1903,8 +2367,7 @@ local function checkKinds(layout, errors: { string })
 	end
 	for _, s in layout.scenery or {} do
 		if
-			s.kind == "Forest"
-			and (s.x1 - s.x0 < HouseGeometry.TREE.crown or s.z1 - s.z0 < HouseGeometry.TREE.crown)
+			s.kind == "Forest" and (s.x1 - s.x0 < HouseGeometry.TREE.crown or s.z1 - s.z0 < HouseGeometry.TREE.crown)
 		then
 			table.insert(errors, tostring(s.id) .. " : forêt plus étroite qu'un houppier")
 		end
@@ -1946,8 +2409,26 @@ local function checkKinds(layout, errors: { string })
 			room
 			and room.outdoor
 			and (prop.y or 0) + prop.size[2] + HouseGeometry.JUMP_REACH > layout.FENCE_HEIGHT - EPS
+			and climbable(layout, prop)
+			and tallTooClose(layout, prop.x, prop.z, prop.size[1] / 2, prop.size[3] / 2)
 		then
-			table.insert(errors, prop.id .. " : meuble extérieur assez haut pour franchir la clôture")
+			table.insert(
+				errors,
+				prop.id .. " : meuble extérieur assez haut pour franchir la clôture ou monter sur un toit"
+			)
+		end
+	end
+	for _, f in layout.features or {} do
+		if
+			f.kind == "Rock"
+			and type(f.size) == "table"
+			and (f.y or 0) + f.size[2] - HouseGeometry.SINK + HouseGeometry.JUMP_REACH > layout.FENCE_HEIGHT - EPS
+		then
+			-- Rocher tourné : sa plus grande demi-diagonale sert d'emprise
+			local reach = math.sqrt(f.size[1] ^ 2 + f.size[3] ^ 2) / 2
+			if tallTooClose(layout, f.x, f.z, reach, reach) then
+				table.insert(errors, f.id .. " : rocher assez haut pour franchir la clôture ou monter sur un toit")
+			end
 		end
 	end
 	local props = {}
@@ -1998,6 +2479,53 @@ local function checkBounds(layout, errors: { string })
 	for _, s in layout.scenery or {} do
 		if overlaps(s.x0, s.x1, b.x0, b.x1) and overlaps(s.z0, s.z1, b.z0, b.z1) then
 			table.insert(errors, tostring(s.id) .. " : décor dans la limite du terrain")
+		end
+	end
+end
+
+-- Cette méthode permet de vérifier que bâtiments, meubles, ancrages, lampes, véhicule, décors au sol, maïs et eau sont
+-- posés à plat, hors des buttes, lorsque l'on valide la description (seuls les éléments naturels et les repères
+-- suivent le relief, par leur champ y).
+local function checkGround(layout, errors: { string })
+	if not layout.hills or #layout.hills == 0 then
+		return
+	end
+	-- Cette méthode permet de signaler un rectangle au sol qui touche une butte lorsque l'on vérifie un élément posé à plat.
+	local function flat(id: string, x0: number, x1: number, z0: number, z1: number)
+		for _, hill in layout.hills do
+			local dx = math.max(x0 - hill.x, hill.x - x1, 0)
+			local dz = math.max(z0 - hill.z, hill.z - z1, 0)
+			if dx * dx + dz * dz < hill.radius * hill.radius then
+				table.insert(errors, id .. " : posé sur la butte " .. hill.id .. " (il faut un sol plat)")
+				return
+			end
+		end
+	end
+	for _, room in layout.rooms do
+		if not room.outdoor then
+			flat(room.id, room.x0, room.x1, room.z0, room.z1)
+		end
+	end
+	for _, prop in layout.props do
+		flat(
+			prop.id,
+			prop.x - prop.size[1] / 2,
+			prop.x + prop.size[1] / 2,
+			prop.z - prop.size[3] / 2,
+			prop.z + prop.size[3] / 2
+		)
+	end
+	for _, list in { layout.anchors, layout.lamps, { layout.car } } do
+		for _, a in list do
+			flat(a.id, a.x - 1, a.x + 1, a.z - 1, a.z + 1)
+		end
+	end
+	for _, d in layout.decor or {} do
+		flat(d.id, d.x - d.size[1] / 2, d.x + d.size[1] / 2, d.z - d.size[2] / 2, d.z + d.size[2] / 2)
+	end
+	for _, f in layout.features or {} do
+		if FEATURE_KINDS[f.kind] == "rect" and validRect(f) then
+			flat(f.id, f.x0, f.x1, f.z0, f.z1)
 		end
 	end
 end
@@ -2057,6 +2585,7 @@ function HouseGeometry.validate(layout): ({ string }, any)
 	checkClutter(layout, byId, plan, errors)
 	checkOutdoorPassages(layout, byId, plan, errors)
 	checkBounds(layout, errors)
+	checkGround(layout, errors)
 	local reachable = HouseGeometry.reachableRooms(layout, layout.rooms[1].id)
 	for _, room in layout.rooms do
 		if not reachable[room.id] then

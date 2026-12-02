@@ -129,6 +129,7 @@ function Loader:require(target: any)
 			NumberSequence = roblox.NumberSequence,
 			NumberSequenceKeypoint = roblox.NumberSequenceKeypoint,
 			NumberRange = roblox.NumberRange,
+			Region3 = roblox.Region3,
 		}
 		for name, value in self.globals do
 			env[name] = value

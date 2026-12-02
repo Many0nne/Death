@@ -42,6 +42,14 @@ local COLORS = {
 	Canopy = Color3.fromRGB(56, 66, 58),
 	Corn = Color3.fromRGB(104, 104, 86),
 	Water = Color3.fromRGB(46, 54, 66),
+	-- Éléments naturels et repères (#159) : rochers clairs, buissons plus sombres que les houppiers, silo et moulin
+	-- très clairs (lisibles de loin dans la nuit)
+	Rock = Color3.fromRGB(112, 112, 116),
+	Bush = Color3.fromRGB(50, 62, 52),
+	Stump = Color3.fromRGB(70, 66, 62),
+	Branch = Color3.fromRGB(70, 66, 62),
+	Landmark = Color3.fromRGB(138, 136, 130),
+	Hill = Color3.fromRGB(74, 82, 72),
 }
 
 -- Teintes lues par les tests (chaque teinte de HouseGeometry.TINTS en a une)
@@ -73,11 +81,11 @@ local INVISIBLE = {
 -- ampoule, fenêtre factice dans un mur, tapis, petits objets des garnitures #38). Les petits objets d'un meuble (livres,
 -- bouteilles) sont traités de même.
 local DECORATIVE = { Fixture = true, Window = true, Decor = true, Clutter = true }
--- Blocs visibles qu'on traverse : maïs, houppier des arbres, surface de l'eau (la barrière invisible arrête le joueur).
--- Le maïs cache la vue aussi pour le jeu : il arrête les rayons de vue (lampe torche, vue des bots, invites) ; les
--- autres les laissent passer
-local VEIL = { Corn = true, Canopy = true, Water = true }
-local BLOCKS_SIGHT = { Corn = true }
+-- Blocs visibles qu'on traverse : maïs, buissons, houppier et branches des arbres, surface de l'eau (la barrière
+-- invisible arrête le joueur). Le maïs et les buissons cachent la vue aussi pour le jeu : ils arrêtent les rayons de
+-- vue (lampe torche, vue des bots, invites) ; les autres les laissent passer
+local VEIL = { Corn = true, Canopy = true, Water = true, Bush = true, Branch = true }
+local BLOCKS_SIGHT = { Corn = true, Bush = true }
 
 -- Brume au sol : particules de fumée lentes, larges et très transparentes, au ras du sol
 local MIST = {
@@ -174,7 +182,7 @@ local function makePart(p): BasePart
 	if p.kind == "Mist" then
 		addMist(part)
 	end
-	if p.kind == "Lamp" then
+	if p.kind == "Lamp" or p.kind == "Beacon" then
 		part.Material = Enum.Material.Neon
 		part.Color = NightLighting.lampColor
 		-- Une lampe n'arrête ni le joueur ni un rayon (lampe torche, vue) ; #5 retrouve le lustre par son tag
@@ -208,11 +216,65 @@ local function removeTemplateParts(parent: Instance)
 	end
 end
 
+-- Couche de Terrain enfouie sous le sol (y -4..0) : sans elle, la surface fait une marche au pied d'une butte (le
+-- pathfinding refuse d'y monter) ; son occupation la garde sous le dessus du sol en blocs (pas de scintillement)
+local BURIED_OCCUPANCY = 0.85
+
+-- Cette méthode permet de construire le relief (buttes de la description) en Terrain lorsque la carte est construite
+-- dans le Workspace : voxels de 4 studs dont l'occupation suit HouseGeometry.groundHeight (pentes douces), sur une
+-- couche enfouie sous le sol ; chaque région de butte est réécrite entièrement (HouseBuilder.build efface d'abord le
+-- Terrain).
+function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
+	local res = 4
+	-- Sol nu (Ground) : l'herbe du Terrain pousserait des touffes, un habillage que le prototype en blocs gris n'a pas
+	terrain:SetMaterialColor(Enum.Material.Ground, COLORS.Hill)
+	for _, hill in layout.hills or {} do
+		local top = math.ceil((hill.height + res) / res) * res
+		local x0 = math.floor((hill.x - hill.radius) / res) * res
+		local z0 = math.floor((hill.z - hill.radius) / res) * res
+		local x1 = math.ceil((hill.x + hill.radius) / res) * res
+		local z1 = math.ceil((hill.z + hill.radius) / res) * res
+		local region = Region3.new(Vector3.new(x0, -res, z0), Vector3.new(x1, top, z1))
+		local nx, ny, nz = (x1 - x0) / res, top / res + 1, (z1 - z0) / res
+		local materials, occupancies = {}, {}
+		for i = 1, nx do
+			materials[i], occupancies[i] = {}, {}
+			for j = 1, ny do
+				materials[i][j], occupancies[i][j] = {}, {}
+				for k = 1, nz do
+					local occupancy = BURIED_OCCUPANCY
+					if j > 1 then
+						local h = HouseGeometry.groundHeight(layout, x0 + (i - 0.5) * res, z0 + (k - 0.5) * res)
+						occupancy = math.clamp((h - (j - 2) * res) / res, 0, 1)
+					end
+					materials[i][j][k] = if occupancy > 0 then Enum.Material.Ground else Enum.Material.Air
+					occupancies[i][j][k] = occupancy
+				end
+			end
+		end
+		terrain:WriteVoxels(region, res, materials, occupancies)
+	end
+end
+
 -- Cette méthode permet de construire la carte sous parent (Workspace en jeu) lorsque le serveur démarre ; une carte
 -- déjà présente est remplacée. Renvoie le modèle « House » : un dossier par pièce, le véhicule en Model. Sans layout :
 -- la ferme (Shared.FarmLayout).
 function HouseBuilder.build(parent: Instance, layout: any?): Model
 	local description = layout or FarmLayout
+	-- La végétation est tirée à chaque démarrage (Shared.Scatter) : même tirage attendu que sous Lune, où les tests,
+	-- les mesures et les captures ont été faits
+	if description.fingerprint and description.FEATURES_FINGERPRINT then
+		local actual = description.fingerprint(description)
+		if actual ~= description.FEATURES_FINGERPRINT then
+			warn(
+				string.format(
+					"[Carte] végétation différente de celle mesurée sous Lune : %s au lieu de %s",
+					actual,
+					description.FEATURES_FINGERPRINT
+				)
+			)
+		end
+	end
 	local errors, plan = HouseGeometry.validate(description)
 	if #errors > 0 then
 		error("Description de la carte invalide :\n" .. table.concat(errors, "\n"))
@@ -258,6 +320,12 @@ function HouseBuilder.build(parent: Instance, layout: any?): Model
 		end
 	end
 	house.Parent = parent
+	if parent:IsA("Workspace") then
+		-- Le Terrain ne sert qu'au relief de la carte : une construction précédente (autre description) est effacée
+		local terrain = (parent :: Workspace).Terrain
+		terrain:Clear()
+		HouseBuilder.buildTerrain(terrain, description)
+	end
 	return house
 end
 

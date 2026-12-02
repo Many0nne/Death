@@ -38,6 +38,7 @@ toujours avec lui.
 | Hall, salle d'attente, groupes, HUD, bilan, monétisation, architecture des places | `docs/parcours-joueur.md` |
 | Maquettes de principe (disposition, pas le rendu) | `docs/maquettes.html` |
 | Carte v2 (ferme en blocs gris) : description, mesures (`lune run tools/house-report`) | `src/shared/FarmLayout.luau`, `docs/design.md` (« Première carte v2 ») |
+| Règles de disposition des cartes (cellules, structures, lignes de vue, repères, relief), sources, mesures | `docs/carte-regles.md` |
 | Plan de la carte sans Studio (généré : `lune run tools/house-map`) | `docs/plan/plan.svg`, `docs/plan/ferme-3d.html` |
 | Captures de la carte dans Studio, versionnées (procédure de reprise) | `docs/captures/README.md` |
 | Modèles 3D (`assets/rbx`), production par l'IA de Studio, export `.rbxm` | `docs/assets.md` |

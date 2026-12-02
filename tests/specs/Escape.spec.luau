@@ -24,15 +24,99 @@ return function(T, Loader)
 		end
 	end
 
-	-- Emplacements de clés de la ferme, comme Server.EscapeService les lit sur les ancrages KeySpot
+	-- Emplacements de clés de la ferme, comme Server.EscapeService les lit sur les ancrages KeySpot (position au sol)
 	local houseSpots, exitRoom = {}, nil
 	for _, p in HouseGeometry.build(FarmLayout).pieces do
 		if table.find(p.tags, MapTags.KeySpot) then
-			table.insert(houseSpots, { id = p.attributes.AnchorId, room = p.room })
+			table.insert(houseSpots, { id = p.attributes.AnchorId, room = p.room, x = p.center.X, z = p.center.Z })
 		elseif table.find(p.tags, MapTags.Exit) then
 			exitRoom = p.room
 		end
 	end
+	local RULES = {
+		spacing = GameConfig.OBJECTIVE_SPACING,
+		edge = GameConfig.OBJECTIVE_EDGE,
+		bounds = FarmLayout.bounds,
+		car = FarmLayout.car,
+		carDistance = GameConfig.OBJECTIVE_CAR_DISTANCE,
+	}
+
+	T.describe("Escape.drawObjectiveSpots", function()
+		-- Quatre coins d'un carré de 300 studs, deux emplacements par coin, un au centre
+		local grid = {}
+		for _, c in { { 70, 70 }, { 270, 70 }, { 70, 270 }, { 270, 270 } } do
+			for k = 0, 1 do
+				local id = string.format("S%d_%d_%d", c[1], c[2], k)
+				table.insert(grid, { id = id, room = id, x = c[1] + k * 6, z = c[2] })
+			end
+		end
+		table.insert(grid, { id = "Center", room = "Center", x = 170, z = 170 })
+		local box = { x0 = 0, x1 = 340, z0 = 0, z1 = 340 }
+
+		T.it("respecte le rayon d'exclusion entre les pièces d'une manche", function()
+			for seed = 1, 40 do
+				local chosen = Escape.drawObjectiveSpots(grid, 3, pickSeeded(seed), { spacing = 150 })
+				T.expectEqual(#chosen, 3)
+				local byId = {}
+				for _, s in grid do
+					byId[s.id] = s
+				end
+				for i = 1, #chosen do
+					for j = i + 1, #chosen do
+						local a, b = byId[chosen[i]], byId[chosen[j]]
+						local d = math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2)
+						T.expect(d >= 150, string.format("%s et %s à %.0f studs", a.id, b.id, d))
+					end
+				end
+			end
+		end)
+
+		T.it("écarte les emplacements trop près du bord ou du véhicule", function()
+			local edgeSpot = { id = "Edge", room = "Edge", x = 30, z = 170 }
+			local rules = { spacing = 150, edge = 60, bounds = box, car = { x = 170, z = 170 }, carDistance = 120 }
+			T.expectEqual(Escape.isObjectiveCandidate(edgeSpot, rules), false, "à 30 studs du bord")
+			T.expectEqual(Escape.isObjectiveCandidate(grid[9], rules), false, "sur le véhicule")
+			T.expectEqual(Escape.isObjectiveCandidate(grid[1], rules), true, "coin")
+			for seed = 1, 20 do
+				for _, id in Escape.drawObjectiveSpots(grid, 3, pickSeeded(seed), rules) do
+					T.expect(id ~= "Center", "pièce sur le véhicule")
+				end
+			end
+		end)
+
+		T.it("rend le meilleur tirage s'il n'y a pas assez de place, et ne dépend que du tirage", function()
+			local crowded = { grid[1], grid[2], grid[5] }
+			T.expectEqual(#Escape.drawObjectiveSpots(crowded, 3, pickFixed(1), { spacing = 150 }), 2)
+			local reversed = {}
+			for i = #grid, 1, -1 do
+				table.insert(reversed, grid[i])
+			end
+			local a = Escape.drawObjectiveSpots(grid, 3, pickSeeded(9), { spacing = 150 })
+			local b = Escape.drawObjectiveSpots(reversed, 3, pickSeeded(9), { spacing = 150 })
+			T.expectEqual(table.concat(a, ","), table.concat(b, ","))
+		end)
+
+		T.it("place toujours trois pièces dans la ferme, chacune dans une zone différente", function()
+			local candidates = 0
+			for _, spot in houseSpots do
+				T.expect(Escape.isObjectiveCandidate(spot, RULES), spot.id .. " : trop près du bord ou du véhicule")
+				candidates += 1
+			end
+			T.expect(candidates >= 12, candidates .. " emplacements candidats")
+			local seen = {}
+			for seed = 1, 60 do
+				local chosen =
+					Escape.drawObjectiveSpots(houseSpots, GameConfig.ESCAPE_KEY_COUNT, pickSeeded(seed), RULES)
+				T.expectEqual(#chosen, GameConfig.ESCAPE_KEY_COUNT, "graine " .. seed)
+				seen[table.concat(chosen, ",")] = true
+			end
+			local variants = 0
+			for _ in seen do
+				variants += 1
+			end
+			T.expect(variants >= 10, variants .. " tirages différents sur 60")
+		end)
+	end)
 
 	T.describe("Escape.drawKeySpots", function()
 		local spots = {
@@ -97,14 +181,11 @@ return function(T, Loader)
 				end
 			end
 			-- L'exclusion tient pour une pièce qui a des emplacements (la sortie n'en a pas)
+			local someRoom = houseSpots[1].room
 			for seed = 1, 20 do
-				for _, id in Escape.drawKeySpots(houseSpots, GameConfig.ESCAPE_KEY_COUNT, pickSeeded(seed), "Nave") do
-					T.expect(roomOf[id] ~= "Nave", "clé dans la pièce exclue : " .. id)
+				for _, id in Escape.drawKeySpots(houseSpots, GameConfig.ESCAPE_KEY_COUNT, pickSeeded(seed), someRoom) do
+					T.expect(roomOf[id] ~= someRoom, "clé dans la pièce exclue : " .. id)
 				end
-			end
-			-- Aucun emplacement près du but : ni dans la cour (camionnette), ni à l'entrée du domaine (sortie)
-			for _, spot in houseSpots do
-				T.expect(spot.room ~= "Yard" and spot.room ~= "Entrance", "clé trop près du but : " .. spot.id)
 			end
 		end)
 	end)

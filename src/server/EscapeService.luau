@@ -1,5 +1,6 @@
 -- Objectif de fuite (#7), abonné aux événements de Server.MatchService (son API n'est pas modifiée) :
--- - MatchStarted : clés posées au hasard sur les ancrages KeySpot (Shared.Escape), une ProximityPrompt par clé ;
+-- - MatchStarted : clés posées au hasard sur les ancrages KeySpot (Shared.Escape.drawObjectiveSpots : 150 studs entre
+--   deux clés, loin du bord et du véhicule, #159), une ProximityPrompt par clé ;
 -- - toutes les clés trouvées : la voiture du garage propose « Démarrer » (action maintenue) ;
 -- - voiture démarrée : la porte du garage s'ouvre, une balise marque la sortie, et un mortel vivant qui l'atteint est
 --   sauvé (MatchService:save) ;
@@ -68,6 +69,33 @@ local function makePrompt(
 	return prompt
 end
 
+-- Cette méthode permet de lire la limite du terrain (faces intérieures des murs invisibles du dossier « Bounds » de la
+-- carte construite) lorsque l'on écarte les emplacements trop près du bord ; nil sans limite.
+local function boundsOf(house: Instance): { x0: number, x1: number, z0: number, z1: number }?
+	local folder = house:FindFirstChild("Bounds")
+	if not folder then
+		return nil
+	end
+	local b = { x0 = -math.huge, x1 = math.huge, z0 = -math.huge, z1 = math.huge }
+	for _, name in { "West", "East", "South", "North" } do
+		local part = folder:FindFirstChild("Boundary" .. name) :: BasePart?
+		if not part then
+			return nil
+		end
+		local half = part.Size / 2
+		if name == "West" then
+			b.x0 = part.Position.X + half.X
+		elseif name == "East" then
+			b.x1 = part.Position.X - half.X
+		elseif name == "South" then
+			b.z0 = part.Position.Z + half.Z
+		else
+			b.z1 = part.Position.Z - half.Z
+		end
+	end
+	return b
+end
+
 -- Cette méthode permet de brancher l'objectif de fuite sur le service de manche lorsque le serveur démarre ; `house`
 -- est le modèle construit par Server.HouseBuilder (KeySpot, EscapeCar, Exit, GarageDoor) ; renvoie l'API des bots.
 function EscapeService.start(matchService, house: Instance)
@@ -76,16 +104,25 @@ function EscapeService.start(matchService, house: Instance)
 	local car = findTagged(house, MapTags.EscapeCar) :: Model
 	local garageDoor = findTagged(house, MapTags.GarageDoor) :: BasePart?
 	assert(exit and car and car.PrimaryPart, "carte sans sortie ou sans véhicule tagué")
-	local exitRoom = exit:GetAttribute(MapTags.Attributes.RoomId)
 	local spots: { [string]: BasePart } = {}
-	local spotList: { Escape.Spot } = {}
+	local spotList: { Escape.PlacedSpot } = {}
 	for _, d in house:GetDescendants() do
 		if d:IsA("BasePart") and d:HasTag(MapTags.KeySpot) then
 			local id = d:GetAttribute(MapTags.Attributes.AnchorId)
 			spots[id] = d
-			table.insert(spotList, { id = id, room = d:GetAttribute(MapTags.Attributes.RoomId) })
+			table.insert(
+				spotList,
+				{ id = id, room = d:GetAttribute(MapTags.Attributes.RoomId), x = d.Position.X, z = d.Position.Z }
+			)
 		end
 	end
+	local drawRules: Escape.DrawRules = {
+		spacing = GameConfig.OBJECTIVE_SPACING,
+		edge = GameConfig.OBJECTIVE_EDGE,
+		bounds = boundsOf(house),
+		car = { x = car.PrimaryPart.Position.X, z = car.PrimaryPart.Position.Z },
+		carDistance = GameConfig.OBJECTIVE_CAR_DISTANCE,
+	}
 	local doorState = garageDoor and { transparency = garageDoor.Transparency, canCollide = garageDoor.CanCollide }
 
 	local rng = Random.new()
@@ -261,9 +298,9 @@ function EscapeService.start(matchService, house: Instance)
 		if matchService:getPhase() ~= Match.Phase.Running then
 			return
 		end
-		local chosen = Escape.drawKeySpots(spotList, GameConfig.ESCAPE_KEY_COUNT, function(n)
+		local chosen = Escape.drawObjectiveSpots(spotList, GameConfig.ESCAPE_KEY_COUNT, function(n)
 			return rng:NextInteger(1, n)
-		end, exitRoom)
+		end, drawRules)
 		if #chosen < GameConfig.ESCAPE_KEY_COUNT then
 			warn(
 				string.format("[Fuite] %d emplacement(s) de clés pour %d clés", #chosen, GameConfig.ESCAPE_KEY_COUNT)
