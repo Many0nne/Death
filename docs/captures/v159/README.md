@@ -8,7 +8,7 @@ Comparaison figée : la ferme de #147 (`avant/`) et celle de #159 (`apres/`), m�
 
 | Avant (#147) | Après (#159) |
 |---|---|
-| ![](plan-avant.svg) | ![](../../plan/plan.svg) |
+| ![](plan-avant.svg) | ![](plan-apres.svg) |
 
 ## Vues
 
