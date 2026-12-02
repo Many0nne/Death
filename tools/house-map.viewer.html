@@ -65,7 +65,7 @@ const LEGEND = [
 ];
 const MARKERS = new Set(["KeySpot", "MortalSpawn", "DeathSpawn", "Exit", "TippingPoint"]);
 // Blocs d'habillage : visibles seulement en mode « Rendu » (le plan garde le volume du meuble et ses codes couleur)
-const DRESSING = new Set(["Detail", "Clutter", "Fixture", "Window", "Decor"]);
+const DRESSING = new Set(["Detail", "Clutter", "Fixture", "Window", "Decor", "Dressing", "Trim", "Roof", "Clump"]);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
@@ -102,15 +102,34 @@ const lampLights = [];
 
 // Géométries unitaires partagées par tous les blocs de même forme (mises à l'échelle par bloc)
 const UNIT = {};
-// Cette fonction permet de donner la géométrie unitaire d'une forme (1 boule, 2 cylindre, sinon boîte) lorsque l'on
-// construit un bloc rond ou tourné ; le cylindre a son axe sur X, comme celui de Roblox.
+// Cette fonction permet de donner la géométrie unitaire d'une forme (1 boule, 2 cylindre, 3 coin, sinon boîte)
+// lorsque l'on construit un bloc rond ou tourné ; le cylindre a son axe sur X, comme celui de Roblox.
 function unitGeometry(shape) {
   if (!UNIT[shape ?? 0]) {
     if (shape === 1) UNIT[shape] = new THREE.SphereGeometry(0.5, 20, 14);
     else if (shape === 2) UNIT[shape] = new THREE.CylinderGeometry(0.5, 0.5, 1, 20).rotateZ(Math.PI / 2);
+    else if (shape === 3) UNIT[shape] = wedgeGeometry();
     else UNIT[0] = new THREE.BoxGeometry(1, 1, 1);
   }
   return UNIT[shape ?? 0];
+}
+// Cette fonction permet de construire le coin unitaire de Roblox (face verticale haute vers son +Z, pente vers -Z)
+// lorsqu'un bloc est un pignon ; basisMatrix inverse l'axe Z local, la face haute est donc posée en z = -0.5 ici.
+function wedgeGeometry() {
+  const p = [
+    [-0.5, -0.5, 0.5], [-0.5, -0.5, -0.5], [-0.5, 0.5, -0.5],
+    [0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [0.5, 0.5, -0.5],
+  ];
+  const faces = [[0, 1, 2], [3, 5, 4], [0, 3, 4, 1], [1, 4, 5, 2], [0, 2, 5, 3]];
+  const pos = [];
+  for (const f of faces) {
+    const tris = f.length === 3 ? [f] : [[f[0], f[1], f[2]], [f[0], f[2], f[3]]];
+    for (const t of tris) for (const i of t) pos.push(...p[i]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
 }
 // Cette fonction permet de convertir les axes d'un bloc (repère du jeu, z vers le nord) en rotation Three.js (z = -z)
 // lorsque l'on oriente un bloc ; le miroir inverse le sens de l'axe Z local (sans effet sur boîte, cylindre, boule).
@@ -139,6 +158,7 @@ for (const b of DATA.boxes) {
       color, roughness: 0.9,
       emissive: emissive ? color : 0x000000, emissiveIntensity: emissive ? 1 : 0,
       transparent: key === "WetFloor", opacity: key === "WetFloor" ? 0.8 : 1,
+      side: b.f === 3 ? THREE.DoubleSide : THREE.FrontSide,
     });
     if (b.s) {
       // Bloc rond ou tourné : géométrie unitaire mise à la taille du bloc, puis orientée par ses axes

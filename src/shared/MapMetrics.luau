@@ -152,7 +152,9 @@ function MapMetrics.raster(layout, plan): Raster
 			end)
 		end
 	end
-	-- Bâtiments vus du dehors : volumes opaques jusqu'au toit (un œil sur une butte ne voit pas par-dessus un toit)
+	-- Bâtiments vus du dehors : volumes opaques jusqu'au toit (un œil sur une butte ne voit pas par-dessus un toit) ;
+	-- un toit à pans (#165) les rehausse jusqu'à sa pente
+	local roofs = plan.roofs or {}
 	for _, room in layout.rooms do
 		if not room.outdoor and room.level == 0 then
 			local roof = HouseGeometry.topY(layout, room) + layout.SLAB
@@ -168,8 +170,9 @@ function MapMetrics.raster(layout, plan): Raster
 					roof = math.max(roof, HouseGeometry.topY(layout, other) + layout.SLAB)
 				end
 			end
-			each(room.x0, room.x1, room.z0, room.z1, function(index)
-				r.sight[index] = math.max(r.sight[index], roof)
+			each(room.x0, room.x1, room.z0, room.z1, function(index, x, z)
+				local pitched = if #roofs > 0 then HouseGeometry.roofTop(roofs, x, z) else nil
+				r.sight[index] = math.max(r.sight[index], roof, pitched or 0)
 			end)
 		end
 	end

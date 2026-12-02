@@ -259,7 +259,14 @@ local function drawLevel(index: number, level: number)
 		for _, d in layout.decor or {} do
 			local fill = if d.tint == "Planks" then COLORS.planks else COLORS.path
 			local w, dz = d.size[1], d.size[2]
-			rect(ox, d.x - w / 2, d.x + w / 2, d.z - dz / 2, d.z + dz / 2, string.format('fill="%s" fill-opacity="0.7"', fill))
+			rect(
+				ox,
+				d.x - w / 2,
+				d.x + w / 2,
+				d.z - dz / 2,
+				d.z + dz / 2,
+				string.format('fill="%s" fill-opacity="0.7"', fill)
+			)
 		end
 		for _, f in layout.features or {} do
 			if f.kind == "Corn" then
@@ -273,9 +280,25 @@ local function drawLevel(index: number, level: number)
 			for level = 2, h.height, 2 do
 				-- Rayon où la cloche atteint `level` : h (0,5 + 0,5 cos(π d / r)) = level
 				local d = h.radius * math.acos(2 * level / h.height - 1) / math.pi
-				circle(ox, h.x, h.z, d * SCALE, string.format('fill="%s" fill-opacity="0.12" stroke="%s" stroke-width="1"', COLORS.hill, COLORS.hill))
+				circle(
+					ox,
+					h.x,
+					h.z,
+					d * SCALE,
+					string.format(
+						'fill="%s" fill-opacity="0.12" stroke="%s" stroke-width="1"',
+						COLORS.hill,
+						COLORS.hill
+					)
+				)
 			end
-			circle(ox, h.x, h.z, h.radius * SCALE, string.format('fill="none" stroke="%s" stroke-width="1.5" stroke-dasharray="5 3"', COLORS.hill))
+			circle(
+				ox,
+				h.x,
+				h.z,
+				h.radius * SCALE,
+				string.format('fill="none" stroke="%s" stroke-width="1.5" stroke-dasharray="5 3"', COLORS.hill)
+			)
 		end
 		for _, p in built.pieces do
 			if p.kind == "Canopy" then
@@ -291,7 +314,13 @@ local function drawLevel(index: number, level: number)
 				local x0, x1, z0, z1 = bounds(p)
 				rect(ox, x0, x1, z0, z1, 'fill="#2a2218"')
 			elseif p.kind == "Bush" then
-				circle(ox, p.center.X, p.center.Z, p.size.X / 2 * SCALE, string.format('fill="%s" fill-opacity="0.85"', COLORS.bush))
+				circle(
+					ox,
+					p.center.X,
+					p.center.Z,
+					p.size.X / 2 * SCALE,
+					string.format('fill="%s" fill-opacity="0.85"', COLORS.bush)
+				)
 			elseif p.kind == "Rock" then
 				-- Rocher tourné : polygone de son emprise au sol
 				local b, hx, hz = p.basis, p.size.X / 2, p.size.Z / 2
@@ -304,10 +333,22 @@ local function drawLevel(index: number, level: number)
 					)
 					table.insert(pts, num(px) .. "," .. num(py))
 				end
-				out(string.format('<polygon points="%s" fill="%s" stroke="#444" stroke-width="0.6"/>', table.concat(pts, " "), COLORS.rock))
+				out(
+					string.format(
+						'<polygon points="%s" fill="%s" stroke="#444" stroke-width="0.6"/>',
+						table.concat(pts, " "),
+						COLORS.rock
+					)
+				)
 			elseif p.kind == "Landmark" and (p.shape == "Cylinder" or p.shape == "Ball") then
 				local r = if p.shape == "Ball" then p.size.X / 2 else p.size.Y / 2
-				circle(ox, p.center.X, p.center.Z, r * SCALE, string.format('fill="%s" stroke="#222" stroke-width="1.2"', COLORS.landmark))
+				circle(
+					ox,
+					p.center.X,
+					p.center.Z,
+					r * SCALE,
+					string.format('fill="%s" stroke="#222" stroke-width="1.2"', COLORS.landmark)
+				)
 			end
 		end
 		for _, f in layout.features or {} do
@@ -321,7 +362,14 @@ local function drawLevel(index: number, level: number)
 			if prop.structure then
 				local hx, hz = prop.size[1] / 2 + 1.5, prop.size[3] / 2 + 1.5
 				local dash = if prop.structure == "strong" then "" else ' stroke-dasharray="3 2"'
-				rect(ox, prop.x - hx, prop.x + hx, prop.z - hz, prop.z + hz, string.format('fill="none" stroke="%s" stroke-width="2"%s', COLORS.structure, dash))
+				rect(
+					ox,
+					prop.x - hx,
+					prop.x + hx,
+					prop.z - hz,
+					prop.z + hz,
+					string.format('fill="none" stroke="%s" stroke-width="2"%s', COLORS.structure, dash)
+				)
 			end
 		end
 	end
@@ -440,7 +488,14 @@ local function drawLevel(index: number, level: number)
 				then COLORS.tipDoor
 				elseif a.tipping == "Tool" then COLORS.tipTool
 				else COLORS.tipFall
-			rect(ox, a.x - 1.2, a.x + 1.2, a.z - 1.2, a.z + 1.2, string.format('fill="%s" stroke="white" stroke-width="1"', fill))
+			rect(
+				ox,
+				a.x - 1.2,
+				a.x + 1.2,
+				a.z - 1.2,
+				a.z + 1.2,
+				string.format('fill="%s" stroke="white" stroke-width="1"', fill)
+			)
 		end
 	end
 	-- Noms des pièces ; dehors, un seul nom par région (sur son plus grand morceau)
@@ -476,10 +531,28 @@ local function drawLevel(index: number, level: number)
 			local z = B.z0 + k * (B.z1 - B.z0) / n
 			local ax, ay = point(ox, x, B.z0)
 			local bx, by = point(ox, x, B.z1)
-			out(string.format('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-opacity="0.45" stroke-dasharray="4 6"/>', num(ax), num(ay), num(bx), num(by), COLORS.cell))
+			out(
+				string.format(
+					'<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-opacity="0.45" stroke-dasharray="4 6"/>',
+					num(ax),
+					num(ay),
+					num(bx),
+					num(by),
+					COLORS.cell
+				)
+			)
 			ax, ay = point(ox, B.x0, z)
 			bx, by = point(ox, B.x1, z)
-			out(string.format('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-opacity="0.45" stroke-dasharray="4 6"/>', num(ax), num(ay), num(bx), num(by), COLORS.cell))
+			out(
+				string.format(
+					'<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-opacity="0.45" stroke-dasharray="4 6"/>',
+					num(ax),
+					num(ay),
+					num(bx),
+					num(by),
+					COLORS.cell
+				)
+			)
 		end
 		-- Limite invisible du terrain
 		rect(ox, B.x0, B.x1, B.z0, B.z1, 'fill="none" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="6 4"')
@@ -660,7 +733,7 @@ local function orientedFields(p): string
 		fields ..= string.format(',"m":[%s]', table.concat(m, ","))
 	end
 	if p.shape then
-		local code = ({ Ball = 1, Cylinder = 2 })[p.shape]
+		local code = ({ Ball = 1, Cylinder = 2, Wedge = 3 })[p.shape]
 		assert(code, "forme inconnue pour la vue 3D : " .. p.shape)
 		fields ..= string.format(',"f":%d', code)
 	end
@@ -707,7 +780,7 @@ for _, p in built.pieces do
 	if p.hitbox then
 		extra ..= ',"h":1'
 	end
-	-- Bloc rond ou tourné : taille dans ses axes (s), axes dans le monde (m) et forme (f : 1 boule, 2 cylindre) ;
+	-- Bloc rond ou tourné : taille dans ses axes (s), axes dans le monde (m) et forme (f : 1 boule, 2 cylindre, 3 coin) ;
 	-- b reste sa boîte englobante, dont le centre est celui du bloc
 	if p.basis or p.shape then
 		extra ..= orientedFields(p)

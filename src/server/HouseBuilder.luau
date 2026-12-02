@@ -1,6 +1,6 @@
 -- Construit la carte en blocs à partir de la description partagée (Shared.FarmLayout → Shared.HouseGeometry ; un bloc
--- sans surface Shared.HouseStyle garde le gris du prototype, teinté selon son type). La ferme v2 est en blocs gris ;
--- la maison v1 habillée reste constructible (tests/fixtures/HouseLayout.luau).
+-- sans surface Shared.HouseStyle garde le gris du prototype, teinté selon son type). La ferme v2 est habillée par
+-- Shared.FarmStyle (#165) ; la maison v1 habillée reste constructible (tests/fixtures/HouseLayout.luau).
 -- Tout est généré au démarrage : rien de la carte n'est gardé dans Studio. Tags et attributs : Shared.MapTags.
 -- Le modèle garde le nom « House » (lu par les services et les outils).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -80,7 +80,13 @@ local INVISIBLE = {
 -- Blocs d'habillage visibles qui ne gênent rien : ni le joueur, ni un rayon, ni la lumière (abat-jour autour d'une
 -- ampoule, fenêtre factice dans un mur, tapis, petits objets des garnitures #38). Les petits objets d'un meuble (livres,
 -- bouteilles) sont traités de même.
-local DECORATIVE = { Fixture = true, Window = true, Decor = true, Clutter = true }
+local DECORATIVE = { Fixture = true, Window = true, Decor = true, Clutter = true, Clump = true }
+-- Habillage de la ferme (#165) qui ne gêne rien mais porte une ombre : encadrements, planches d'angle, portes de grange,
+-- barrière, cerclages, ailes du moulin (Trim), blocs visibles d'un meuble habillé (Dressing)
+local TRIM = { Trim = true, Dressing = true }
+-- Toits, pignons, rehausses, souches : arrêtent les rayons (lampe torche, vue) et la lumière, jamais le joueur (aucun
+-- toit ne sert de marchepied)
+local ROOF = { Roof = true }
 -- Blocs visibles qu'on traverse : maïs, buissons, houppier et branches des arbres, surface de l'eau (la barrière
 -- invisible arrête le joueur). Le maïs et les buissons cachent la vue aussi pour le jeu : ils arrêtent les rayons de
 -- vue (lampe torche, vue des bots, invites) ; les autres les laissent passer
@@ -141,13 +147,19 @@ end
 
 -- Cette méthode permet d'instancier un bloc calculé (Part, lampe ou ancrage) lorsque la maison est construite.
 local function makePart(p): BasePart
-	local part = Instance.new("Part")
+	local part: BasePart
+	if p.shape == "Wedge" then
+		part = Instance.new("WedgePart")
+	else
+		local block = Instance.new("Part")
+		if p.shape then
+			-- Avant la taille : une boule garde ainsi la taille demandée
+			block.Shape = (Enum.PartType :: any)[p.shape]
+		end
+		part = block
+	end
 	part.Name = p.name
 	part.Anchored = true
-	if p.shape then
-		-- Avant la taille : une boule garde ainsi la taille demandée
-		part.Shape = (Enum.PartType :: any)[p.shape]
-	end
 	part.Size = p.size
 	part.CFrame = if p.basis
 		then CFrame.fromMatrix(p.center, p.basis[1], p.basis[2], p.basis[3])
@@ -158,6 +170,24 @@ local function makePart(p): BasePart
 	part.Color = COLORS[p.tint] or COLORS[p.kind] or COLORS.Prop
 	if p.surface then
 		applySurface(part, p.surface)
+	end
+	if p.shade then
+		local c = part.Color
+		part.Color = Color3.new(math.min(c.R * p.shade, 1), math.min(c.G * p.shade, 1), math.min(c.B * p.shade, 1))
+	end
+	if TRIM[p.kind] then
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+	end
+	if ROOF[p.kind] then
+		part.CanCollide = false
+		part.CanTouch = false
+	end
+	if p.collider then
+		-- Volume plein d'un meuble habillé : collisions et rayons comme en blocs gris, invisible
+		part.Transparency = 1
+		part.CastShadow = false
 	end
 	if VEIL[p.kind] then
 		part.CanCollide = false
@@ -226,8 +256,14 @@ local BURIED_OCCUPANCY = 0.85
 -- Terrain).
 function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
 	local res = 4
-	-- Sol nu (Ground) : l'herbe du Terrain pousserait des touffes, un habillage que le prototype en blocs gris n'a pas
-	terrain:SetMaterialColor(Enum.Material.Ground, COLORS.Hill)
+	-- Sol nu (Ground) en blocs gris ; carte habillée (layout.style) : la même herbe que la prairie en blocs
+	local material, color = Enum.Material.Ground, COLORS.Hill
+	if layout.style then
+		local meadow = HouseStyle.surfaces[layout.style.grounds.Meadow]
+		material = (Enum.Material :: any)[meadow.material]
+		color = Color3.fromRGB(meadow.color[1], meadow.color[2], meadow.color[3])
+	end
+	terrain:SetMaterialColor(material, color)
 	for _, hill in layout.hills or {} do
 		local top = math.ceil((hill.height + res) / res) * res
 		local x0 = math.floor((hill.x - hill.radius) / res) * res
@@ -247,7 +283,7 @@ function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
 						local h = HouseGeometry.groundHeight(layout, x0 + (i - 0.5) * res, z0 + (k - 0.5) * res)
 						occupancy = math.clamp((h - (j - 2) * res) / res, 0, 1)
 					end
-					materials[i][j][k] = if occupancy > 0 then Enum.Material.Ground else Enum.Material.Air
+					materials[i][j][k] = if occupancy > 0 then material else Enum.Material.Air
 					occupancies[i][j][k] = occupancy
 				end
 			end

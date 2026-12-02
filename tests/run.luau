@@ -46,6 +46,7 @@ for _, name in specs do
 		CFrame = roblox.CFrame,
 		Instance = roblox.Instance,
 		Color3 = roblox.Color3,
+		Enum = roblox.Enum,
 	}
 	local ok, err = pcall(function()
 		local spec = luau.load(fs.readFile(path), { debugName = path, environment = env })()

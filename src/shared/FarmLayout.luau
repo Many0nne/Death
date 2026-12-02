@@ -13,13 +13,16 @@
 -- Les zones extérieures sont des régions nommées, découpées automatiquement en rectangles autour des bâtiments
 -- (outdoorPieces) ; les portes vers le dehors sont résolues vers la zone qui les borde. Les éléments naturels sont
 -- posés par Shared.Scatter (graine fixe : même carte à chaque construction).
+local FarmStyle = require(script.Parent.FarmStyle)
 local HouseGeometry = require(script.Parent.HouseGeometry)
 local Scatter = require(script.Parent.Scatter)
 
 local FarmLayout = {}
 
--- Prototype en blocs gris : aucun habillage (HouseStyle), aucune fenêtre factice
-FarmLayout.plain = true
+-- Habillage (#165, Shared.FarmStyle) : familles de bâtiments, sols, nature, meubles. Les données d'apparence de cette
+-- description (family des pièces, roofs, dress des meubles) ne déplacent rien : emprises, portes et passages restent
+-- ceux de #159.
+FarmLayout.style = FarmStyle
 
 FarmLayout.LEVEL_HEIGHT = 12 -- d'un sol au suivant, dalle comprise
 FarmLayout.SLAB = 1 -- épaisseur des dalles (sol, plafond)
@@ -87,7 +90,7 @@ local function indoor(
 	return room
 end
 
-local HOUSE = { wing = "House" }
+local HOUSE = { wing = "House", family = "Farmhouse" }
 -- Cette méthode permet d'ajouter des champs à une table d'options lorsque plusieurs pièces partagent les mêmes.
 local function with(base: { [string]: any }, extra: { [string]: any }): { [string]: any }
 	local t = table.clone(base)
@@ -96,6 +99,11 @@ local function with(base: { [string]: any }, extra: { [string]: any }): { [strin
 	end
 	return t
 end
+
+-- Familles des bâtiments (habillage, Shared.FarmStyle)
+local BARN = { family = "Barn" }
+local STABLE = { family = "Stable" }
+local BUNK = { roof = true, family = "Bunkhouse" }
 
 local INDOOR = {
 	-- Corps de ferme (x 120..184, z 84..132), rez-de-chaussée : salle commune, séjour, couloir, cellier, escalier,
@@ -113,38 +121,153 @@ local INDOOR = {
 	indoor("Storeroom", "Réserve à grain", 152, 166, 98, 132, with(HOUSE, { level = 1, roof = true })),
 
 	-- Grange (x 136..236, z 236..296) : nef sur deux niveaux, remise sous une mezzanine, sellerie, escalier
-	indoor("Nave", "Grange", 136, 200, 236, 296, { lit = true, levels = 2, roof = true }),
-	indoor("Bays", "Remise à foin", 200, 236, 236, 272),
-	indoor("Mezzanine", "Mezzanine", 200, 236, 236, 272, { level = 1, roof = true }),
-	indoor("Tack", "Sellerie", 200, 220, 272, 296, { roof = true }),
-	indoor("BarnStairs", "Escalier de la grange", 220, 236, 272, 296, { levels = 2, roof = true, stairs = "South" }),
+	indoor("Nave", "Grange", 136, 200, 236, 296, { lit = true, levels = 2, roof = true, family = "Barn" }),
+	indoor("Bays", "Remise à foin", 200, 236, 236, 272, BARN),
+	indoor("Mezzanine", "Mezzanine", 200, 236, 236, 272, with(BARN, { level = 1, roof = true })),
+	indoor("Tack", "Sellerie", 200, 220, 272, 296, with(BARN, { roof = true })),
+	indoor(
+		"BarnStairs",
+		"Escalier de la grange",
+		220,
+		236,
+		272,
+		296,
+		with(BARN, { levels = 2, roof = true, stairs = "South" })
+	),
 
 	-- Étable (x 60..96, z 132..236) : salle haute, cases sous le fenil, laiterie, escalier du fenil
-	indoor("StableHall", "Étable", 60, 96, 132, 172, { levels = 2, roof = true }),
-	indoor("Stalls", "Cases de l'étable", 60, 96, 172, 216),
-	indoor("Loft", "Fenil", 60, 96, 172, 216, { level = 1, roof = true }),
-	indoor("StableStairs", "Escalier du fenil", 60, 76, 216, 236, { levels = 2, roof = true, stairs = "South" }),
-	indoor("Dairy", "Laiterie", 76, 96, 216, 236, { roof = true }),
+	indoor("StableHall", "Étable", 60, 96, 132, 172, with(STABLE, { levels = 2, roof = true })),
+	indoor("Stalls", "Cases de l'étable", 60, 96, 172, 216, STABLE),
+	indoor("Loft", "Fenil", 60, 96, 172, 216, with(STABLE, { level = 1, roof = true })),
+	indoor(
+		"StableStairs",
+		"Escalier du fenil",
+		60,
+		76,
+		216,
+		236,
+		with(STABLE, { levels = 2, roof = true, stairs = "South" })
+	),
+	indoor("Dairy", "Laiterie", 76, 96, 216, 236, with(STABLE, { roof = true })),
 
 	-- Maison du commis (x 204..240, z 144..176), dans la cour : cuisine, dortoir, lavoir
-	indoor("BunkKitchen", "Cuisine du commis", 204, 222, 144, 176, { roof = true }),
-	indoor("Bunkroom", "Dortoir", 222, 244, 144, 162, { roof = true }),
-	indoor("Washroom", "Lavoir", 222, 244, 162, 176, { roof = true }),
+	indoor("BunkKitchen", "Cuisine du commis", 204, 222, 144, 176, BUNK),
+	indoor("Bunkroom", "Dortoir", 222, 244, 144, 162, BUNK),
+	indoor("Washroom", "Lavoir", 222, 244, 162, 176, BUNK),
 
 	-- Hangar à machines, ouvert côté cour
-	indoor("Hangar", "Hangar", 264, 332, 146, 202, { roof = true }),
+	indoor("Hangar", "Hangar", 264, 332, 146, 202, { roof = true, family = "Hangar" }),
 	-- Atelier et sa remise à outils
-	indoor("Workshop", "Atelier", 276, 308, 72, 112, { roof = true }),
-	indoor("ToolShed", "Remise à outils", 308, 324, 72, 112, { roof = true }),
+	indoor("Workshop", "Atelier", 276, 308, 72, 112, { roof = true, family = "Workshop" }),
+	indoor("ToolShed", "Remise à outils", 308, 324, 72, 112, { roof = true, family = "ToolShed" }),
 	-- Charretterie : abri ouvert au sud
-	indoor("CartShed", "Charretterie", 210, 254, 96, 122, { roof = true }),
+	indoor("CartShed", "Charretterie", 210, 254, 96, 122, { roof = true, family = "Shed" }),
 	-- Bergerie : grande salle, enclos intérieurs
-	indoor("Sheepfold", "Bergerie", 8, 72, 72, 116, { roof = true }),
+	indoor("Sheepfold", "Bergerie", 8, 72, 72, 116, { roof = true, family = "Sheepfold" }),
 	-- Grenier à grain, porcherie, poulailler, cabane de l'étang
-	indoor("Granary", "Grenier", 212, 252, 32, 64, { roof = true }),
-	indoor("Pigsty", "Porcherie", 288, 330, 16, 48, { roof = true }),
-	indoor("Henhouse", "Poulailler", 150, 184, 42, 64, { roof = true }),
-	indoor("Cabin", "Cabane", 290, 318, 312, 332, { roof = true }),
+	indoor("Granary", "Grenier", 212, 252, 32, 64, { roof = true, family = "Granary" }),
+	indoor("Pigsty", "Porcherie", 288, 330, 16, 48, { roof = true, family = "Pigsty" }),
+	indoor("Henhouse", "Poulailler", 150, 184, 42, 64, { roof = true, family = "Henhouse" }),
+	indoor("Cabin", "Cabane", 290, 318, 312, 332, { roof = true, family = "Cabin" }),
+}
+
+-- Toits (habillage, #165 ; Shared.Envelope) : chaque pièce du haut est sous un toit, qui couvre le rectangle de ses
+-- pièces et se pose sur leur plus haute dalle (rehausse de façade au-dessus d'une pièce plus basse). ridge : sens du
+-- faîtage ; shape : Gable (deux pans, pitch en degrés), Gambrel (toit brisé de grange : pente basse sur lowerRun studs,
+-- puis pente haute), LeanTo (appentis, bas du côté fall). Les toits ne gênent ni le passage ni l'escalade, mais ils
+-- cachent les repères hauts : pentes douces sur les bâtiments bas (charretterie, hangar), pour garder silo ou moulin
+-- en vue depuis plus de 35 % des points dehors (lune run tools/house-report).
+FarmLayout.roofs = {
+	{
+		id = "FarmhouseRoof",
+		family = "Farmhouse",
+		rooms = { "BedroomSouth", "BedroomNorth", "Landing", "Storeroom", "Stairs", "Scullery" },
+		ridge = "X",
+		shape = "Gable",
+		pitch = 30,
+		chimney = true,
+	},
+	{
+		id = "BarnRoof",
+		family = "Barn",
+		rooms = { "Nave" },
+		ridge = "Z",
+		shape = "Gambrel",
+		gambrel = { lowerRun = 7, lower = 56, upper = 22 },
+		cupola = true,
+	},
+	{
+		id = "BarnAisleRoof",
+		family = "Barn",
+		rooms = { "Mezzanine", "Tack", "BarnStairs" },
+		ridge = "Z",
+		shape = "Gable",
+		pitch = 30,
+	},
+	{
+		id = "StableRoof",
+		family = "Stable",
+		rooms = { "StableHall", "Loft", "StableStairs", "Dairy" },
+		ridge = "Z",
+		shape = "Gable",
+		pitch = 38,
+	},
+	{
+		id = "BunkhouseRoof",
+		family = "Bunkhouse",
+		rooms = { "BunkKitchen", "Bunkroom", "Washroom" },
+		ridge = "X",
+		shape = "Gable",
+		pitch = 30,
+		chimney = true,
+	},
+	{ id = "HangarRoof", family = "Hangar", rooms = { "Hangar" }, ridge = "Z", shape = "Gable", pitch = 11 },
+	{
+		id = "WorkshopRoof",
+		family = "Workshop",
+		rooms = { "Workshop", "ToolShed" },
+		ridge = "X",
+		shape = "Gable",
+		pitch = 28,
+	},
+	{
+		id = "CartShedRoof",
+		family = "Shed",
+		rooms = { "CartShed" },
+		ridge = "X",
+		shape = "LeanTo",
+		pitch = 10,
+		fall = "South",
+	},
+	{ id = "SheepfoldRoof", family = "Sheepfold", rooms = { "Sheepfold" }, ridge = "X", shape = "Gable", pitch = 32 },
+	{ id = "GranaryRoof", family = "Granary", rooms = { "Granary" }, ridge = "X", shape = "Gable", pitch = 32 },
+	{
+		id = "PigstyRoof",
+		family = "Pigsty",
+		rooms = { "Pigsty" },
+		ridge = "X",
+		shape = "LeanTo",
+		pitch = 12,
+		fall = "South",
+	},
+	{
+		id = "HenhouseRoof",
+		family = "Henhouse",
+		rooms = { "Henhouse" },
+		ridge = "X",
+		shape = "LeanTo",
+		pitch = 15,
+		fall = "South",
+	},
+	{
+		id = "CabinRoof",
+		family = "Cabin",
+		rooms = { "Cabin" },
+		ridge = "X",
+		shape = "Gable",
+		pitch = 35,
+		chimney = true,
+	},
 }
 
 ---------------------------------------------------------------------------------------------------------------------
@@ -677,101 +800,111 @@ local WEAK = { structure = "weak" }
 
 FarmLayout.props = {
 	-- Corps de ferme : pièges v1 (lustre, deux étagères, deux carrelages mouillés), disjoncteur
-	prop("CommonTable", "Common", 134, 98, { 8, 3, 4 }),
+	prop("CommonTable", "Common", 134, 98, { 8, 3, 4 }, { dress = "FarmTable" }),
 	prop("CommonShelf", "Common", 146, 106.75, { 6, 7, 1.5 }, { trap = "Shelf", style = "Rack" }),
-	prop("ParlourSideboard", "Parlour", 128, 130.5, { 6, 3, 2 }),
+	prop("ParlourSideboard", "Parlour", 128, 130.5, { 6, 3, 2 }, { dress = "Sideboard" }),
 	prop("PantryShelf", "Pantry", 153.25, 112, { 1.5, 7, 6 }, { trap = "Shelf", style = "Rack" }),
-	prop("PantryCrate", "Pantry", 163, 106, { 3, 3, 3 }),
+	prop("PantryCrate", "Pantry", 163, 106, { 3, 3, 3 }, { dress = "Crate" }),
 	prop("Breaker", "Scullery", 181, 131, { 2, 3, 1 }, { y = 3.5, tag = "Breaker" }),
-	prop("BedSouth", "BedroomSouth", 124, 98, { 5, 2, 8 }),
-	prop("BedNorth", "BedroomNorth", 124, 118, { 5, 2, 8 }),
-	prop("GrainSacks", "Storeroom", 159, 120, { 4, 3, 4 }),
+	prop("BedSouth", "BedroomSouth", 124, 98, { 5, 2, 8 }, { dress = "Bed" }),
+	prop("BedNorth", "BedroomNorth", 124, 118, { 5, 2, 8 }, { dress = "Bed" }),
+	prop("GrainSacks", "Storeroom", 159, 120, { 4, 3, 4 }, { dress = "Sacks" }),
 	-- Grange
-	prop("NaveHay", "Nave", 150, 250, { 8, 4, 8 }),
-	prop("NaveHayNorth", "Nave", 186, 286, { 6, 4, 6 }),
-	prop("NaveCart", "Nave", 182, 248, { 8, 3, 4 }, WOOD),
-	prop("NaveThresher", "Nave", 150, 280, { 10, 5, 6 }, WOOD),
-	prop("MezzanineHay", "Mezzanine", 228, 256, { 6, 3, 6 }),
-	prop("BaysCrate", "Bays", 232, 242, { 3, 3, 3 }),
-	prop("TackRack", "Tack", 217, 294.75, { 5, 5, 1.5 }, WOOD),
+	prop("NaveHay", "Nave", 150, 250, { 8, 4, 8 }, { dress = "HayBales" }),
+	prop("NaveHayNorth", "Nave", 186, 286, { 6, 4, 6 }, { dress = "HayBales" }),
+	prop("NaveCart", "Nave", 182, 248, { 8, 3, 4 }, opts(WOOD, { dress = "Cart", facing = "North" })),
+	prop("NaveThresher", "Nave", 150, 280, { 10, 5, 6 }, opts(WOOD, { dress = "Thresher", facing = "North" })),
+	prop("MezzanineHay", "Mezzanine", 228, 256, { 6, 3, 6 }, { dress = "HayBales" }),
+	prop("BaysCrate", "Bays", 232, 242, { 3, 3, 3 }, { dress = "Crate" }),
+	prop("TackRack", "Tack", 217, 294.75, { 5, 5, 1.5 }, opts(WOOD, { dress = "WoodRack" })),
 	-- Étable : cases le long du mur ouest, crèche
-	prop("StableTrough", "StableHall", 62, 161, { 2, 2, 18 }, WOOD),
-	prop("DairyChurns", "Dairy", 92, 232, { 4, 3, 4 }),
-	prop("LoftHay", "Loft", 72, 194, { 6, 3, 8 }),
+	prop("StableTrough", "StableHall", 62, 161, { 2, 2, 18 }, opts(WOOD, { dress = "WoodTrough" })),
+	prop("DairyChurns", "Dairy", 92, 232, { 4, 3, 4 }, { dress = "Churns" }),
+	prop("LoftHay", "Loft", 72, 194, { 6, 3, 8 }, { dress = "HayBales" }),
 	-- Maison du commis
-	prop("BunkTable", "BunkKitchen", 213, 166, { 6, 3, 4 }),
-	prop("Bunks", "Bunkroom", 231, 147, { 10, 4, 4 }, WOOD),
-	prop("WashTub", "Washroom", 238, 170, { 6, 3, 3 }, STONE),
+	prop("BunkTable", "BunkKitchen", 213, 166, { 6, 3, 4 }, { dress = "FarmTable" }),
+	prop("Bunks", "Bunkroom", 231, 147, { 10, 4, 4 }, opts(WOOD, { dress = "Bunks", facing = "North" })),
+	prop("WashTub", "Washroom", 238, 170, { 6, 3, 3 }, opts(STONE, { dress = "StoneTrough" })),
 	-- Hangar
-	prop("Tractor", "Hangar", 296, 186, { 6, 6, 10 }),
-	prop("Seeder", "Hangar", 316, 160, { 10, 3, 6 }, WOOD),
-	prop("HangarTrailer", "Hangar", 284, 162, { 8, 3, 5 }, WOOD),
+	prop("Tractor", "Hangar", 296, 186, { 6, 6, 10 }, { dress = "Tractor", facing = "North" }),
+	prop("Seeder", "Hangar", 316, 160, { 10, 3, 6 }, opts(WOOD, { dress = "Implement", facing = "North" })),
+	prop("HangarTrailer", "Hangar", 284, 162, { 8, 3, 5 }, opts(WOOD, { dress = "Cart", facing = "North" })),
 	-- Atelier : établi, tour, voiture sur cales ; deux emplacements côté ouest (poche sud-est)
-	prop("Workbench", "Workshop", 301, 110.25, { 10, 3, 2.5 }),
-	prop("WorkshopCrate", "Workshop", 279, 78, { 3, 3, 3 }, KEY),
-	prop("WorkshopDrums", "Workshop", 279, 106, { 3, 3, 3 }, KEY),
-	prop("WorkshopCar", "Workshop", 296, 92, { 6, 4, 12 }),
-	prop("ShedRack", "ToolShed", 322.75, 104, { 1.5, 5, 10 }, WOOD),
+	prop("Workbench", "Workshop", 301, 110.25, { 10, 3, 2.5 }, { dress = "Workbench" }),
+	prop("WorkshopCrate", "Workshop", 279, 78, { 3, 3, 3 }, opts(KEY, { dress = "Crate" })),
+	prop("WorkshopDrums", "Workshop", 279, 106, { 3, 3, 3 }, opts(KEY, { dress = "Barrel" })),
+	prop("WorkshopCar", "Workshop", 296, 92, { 6, 4, 12 }, { dress = "CarWreck", facing = "North" }),
+	prop("ShedRack", "ToolShed", 322.75, 104, { 1.5, 5, 10 }, opts(WOOD, { dress = "WoodRack" })),
 	-- Charretterie, grenier, porcherie, poulailler, bergerie, cabane
-	prop("Wagon", "CartShed", 226, 112, { 12, 4, 6 }, WOOD),
-	prop("Plough", "CartShed", 244, 108, { 6, 2, 4 }, WOOD),
-	prop("GranarySacks", "Granary", 240, 56, { 6, 4, 6 }),
-	prop("GranaryBin", "Granary", 222, 40, { 6, 5, 6 }, WOOD),
-	prop("PigPenWall", "Pigsty", 309, 26, { 30, 3, 1 }, STONE),
-	prop("PigTrough", "Pigsty", 320, 40, { 8, 2, 2 }, STONE),
-	prop("Perches", "Henhouse", 167, 61, { 20, 3, 2 }, WOOD),
-	prop("FoldPenWest", "Sheepfold", 30, 86, { 1, 4, 16 }, WOOD),
-	prop("FoldPenEast", "Sheepfold", 54, 102, { 1, 4, 16 }, WOOD),
-	prop("FoldRack", "Sheepfold", 60, 114.75, { 14, 4, 1.5 }, WOOD),
-	prop("FoldCrate", "Sheepfold", 66, 104, { 3, 3, 3 }, KEY),
-	prop("FoldFeed", "Sheepfold", 66, 82, { 3, 3, 3 }, KEY),
-	prop("CabinTable", "Cabin", 306, 326, { 4, 3, 3 }),
-	prop("CabinStove", "Cabin", 313, 318, { 3, 4, 3 }),
+	prop("Wagon", "CartShed", 226, 112, { 12, 4, 6 }, opts(WOOD, { dress = "Cart", facing = "North" })),
+	prop("Plough", "CartShed", 244, 108, { 6, 2, 4 }, opts(WOOD, { dress = "Implement", facing = "North" })),
+	prop("GranarySacks", "Granary", 240, 56, { 6, 4, 6 }, { dress = "Sacks" }),
+	prop("GranaryBin", "Granary", 222, 40, { 6, 5, 6 }, opts(WOOD, { dress = "GrainBin" })),
+	prop("PigPenWall", "Pigsty", 309, 26, { 30, 3, 1 }, opts(STONE, { dress = "LowWall" })),
+	prop("PigTrough", "Pigsty", 320, 40, { 8, 2, 2 }, opts(STONE, { dress = "StoneTrough" })),
+	prop("Perches", "Henhouse", 167, 61, { 20, 3, 2 }, opts(WOOD, { dress = "Perches", facing = "North" })),
+	prop("FoldPenWest", "Sheepfold", 30, 86, { 1, 4, 16 }, opts(WOOD, { dress = "Hurdle" })),
+	prop("FoldPenEast", "Sheepfold", 54, 102, { 1, 4, 16 }, opts(WOOD, { dress = "Hurdle" })),
+	prop("FoldRack", "Sheepfold", 60, 114.75, { 14, 4, 1.5 }, opts(WOOD, { dress = "HayRack", facing = "North" })),
+	prop("FoldCrate", "Sheepfold", 66, 104, { 3, 3, 3 }, opts(KEY, { dress = "Crate" })),
+	prop("FoldFeed", "Sheepfold", 66, 82, { 3, 3, 3 }, opts(KEY, { dress = "Sacks" })),
+	prop("CabinTable", "Cabin", 306, 326, { 4, 3, 3 }, { dress = "FarmTable" }),
+	prop("CabinStove", "Cabin", 313, 318, { 3, 4, 3 }, { dress = "Stove" }),
 
 	-- Cour : structures de poursuite autour de la camionnette (fumier, meules, charrette, abreuvoir)
-	prop("ManureHeap", nil, 128, 164, { 12, 6, 10 }, opts(WOOD, WEAK)),
-	prop("YardStacks", nil, 134, 208, { 10, 8, 8 }, WEAK),
-	prop("YardCart", nil, 226, 196, { 8, 4, 5 }, opts(WOOD, WEAK)),
-	prop("YardTrough", nil, 196, 216, { 8, 2, 2 }, STONE),
-	prop("WoodpileWest", nil, 120, 230, { 4, 9, 14 }, opts(WOOD, WEAK)),
-	prop("WoodpileEast", nil, 248, 236, { 4, 9, 10 }, WOOD),
+	prop("ManureHeap", nil, 128, 164, { 12, 6, 10 }, opts(WOOD, WEAK, { dress = "Manure" })),
+	prop("YardStacks", nil, 134, 208, { 10, 8, 8 }, opts(WEAK, { dress = "HayStack" })),
+	prop("YardCart", nil, 226, 196, { 8, 4, 5 }, opts(WOOD, WEAK, { dress = "Cart", facing = "North" })),
+	prop("YardTrough", nil, 196, 216, { 8, 2, 2 }, opts(STONE, { dress = "StoneTrough" })),
+	prop("WoodpileWest", nil, 120, 230, { 4, 9, 14 }, opts(WOOD, WEAK, { dress = "Woodpile" })),
+	prop("WoodpileEast", nil, 248, 236, { 4, 9, 10 }, opts(WOOD, { dress = "Woodpile" })),
 
 	-- Structures de poursuite dehors (une par cellule de 57 studs environ, jamais deux fortes collées) ; la lisière
 	-- nord reste un bois sans structure (cellules faibles entre les fortes)
-	prop("CombineWreck", nil, 172, 20, { 16, 8, 9 }, opts(WOOD, STRONG)),
-	prop("MeadowStacks", nil, 89, 100, { 8, 8, 8 }, WEAK),
-	prop("FieldStacks", nil, 36, 185, { 10, 8, 8 }, WEAK),
-	prop("TractorWreck", nil, 296, 124, { 10, 4.4, 6 }, WOOD),
-	prop("HayWagon", nil, 214, 71, { 6, 8, 12 }, opts(WOOD, WEAK)),
-	prop("PondShed", nil, 300, 222, { 10, 8, 8 }, opts(WOOD, WEAK)),
-	prop("Calvary", nil, 102, 46, { 4, 3, 4 }, STONE),
-	prop("CalvaryCross", nil, 102, 46, { 1, 4, 1 }, { tint = "Stone", y = 3 }),
-	prop("Scarecrow", nil, 30, 216, { 0.6, 8, 0.6 }, WOOD),
-	prop("ScarecrowArms", nil, 30, 216.6, { 5, 0.6, 0.6 }, { tint = "Wood", y = 6 }),
-	prop("Well", nil, 134, 44, { 4, 3, 4 }, STONE),
-	prop("GardenWall", nil, 140, 24, { 24, 2.5, 1 }, STONE),
-	prop("EntranceWall", nil, 262, 52, { 1, 2.5, 20 }, STONE),
+	prop("CombineWreck", nil, 172, 20, { 16, 8, 9 }, opts(WOOD, STRONG, { dress = "Combine", facing = "North" })),
+	prop("MeadowStacks", nil, 89, 100, { 8, 8, 8 }, opts(WEAK, { dress = "HayStack" })),
+	prop("FieldStacks", nil, 36, 185, { 10, 8, 8 }, opts(WEAK, { dress = "HayStack" })),
+	prop("TractorWreck", nil, 296, 124, { 10, 4.4, 6 }, opts(WOOD, { dress = "Tractor", facing = "East" })),
+	prop("HayWagon", nil, 214, 71, { 6, 8, 12 }, opts(WOOD, WEAK, { dress = "HayWagon", facing = "East" })),
+	prop("PondShed", nil, 300, 222, { 10, 8, 8 }, opts(WOOD, WEAK, { dress = "Shed" })),
+	prop("Calvary", nil, 102, 46, { 4, 3, 4 }, opts(STONE, { dress = "Plinth" })),
+	prop("CalvaryCross", nil, 102, 46, { 1, 4, 1 }, { tint = "Stone", y = 3, dress = "Cross", facing = "North" }),
+	prop("Scarecrow", nil, 30, 216, { 0.6, 8, 0.6 }, opts(WOOD, { dress = "Scarecrow", facing = "North" })),
+	prop(
+		"ScarecrowArms",
+		nil,
+		30,
+		216.6,
+		{ 5, 0.6, 0.6 },
+		{ tint = "Wood", y = 6, dress = "ScarecrowArms", facing = "North" }
+	),
+	prop("Well", nil, 134, 44, { 4, 3, 4 }, opts(STONE, { dress = "Well" })),
+	prop("GardenWall", nil, 140, 24, { 24, 2.5, 1 }, opts(STONE, { dress = "LowWall" })),
+	prop("EntranceWall", nil, 262, 52, { 1, 2.5, 20 }, opts(STONE, { dress = "LowWall" })),
 
 	-- Emplacements d'objectif : quatre poches à au moins 120 studs de la camionnette et 60 du bord (règles 7 et 8)
 	-- Poche sud-ouest (bergerie, pré)
-	prop("MeadowBale", nil, 96, 68, { 4, 3, 4 }, KEY),
-	prop("FoldWoodpile", nil, 66, 124, { 6, 3, 3 }, opts(WOOD, KEY)),
+	prop("MeadowBale", nil, 96, 68, { 4, 3, 4 }, opts(KEY, { dress = "HayBale" })),
+	prop("FoldWoodpile", nil, 66, 124, { 6, 3, 3 }, opts(WOOD, KEY, { dress = "Woodpile" })),
 	-- Poche sud-est (atelier, chemin)
-	prop("LaneCrate", nil, 272, 64, { 3, 3, 3 }, KEY),
-	prop("LaneBarrels", nil, 272, 104, { 3, 3, 3 }, KEY),
+	prop("LaneCrate", nil, 272, 64, { 3, 3, 3 }, opts(KEY, { dress = "Crate" })),
+	prop("LaneBarrels", nil, 272, 104, { 3, 3, 3 }, opts(KEY, { dress = "Barrel" })),
 	-- Poche nord-est (silo, étang)
-	prop("SiloSacks", nil, 266, 276, { 4, 3, 4 }, KEY),
-	prop("PondCrate", nil, 276, 262, { 3, 3, 3 }, KEY),
-	prop("BarnEastCrate", nil, 256, 280, { 3, 3, 3 }, KEY),
+	prop("SiloSacks", nil, 266, 276, { 4, 3, 4 }, opts(KEY, { dress = "Sacks" })),
+	prop("PondCrate", nil, 276, 262, { 3, 3, 3 }, opts(KEY, { dress = "Crate" })),
+	prop("BarnEastCrate", nil, 256, 280, { 3, 3, 3 }, opts(KEY, { dress = "Crate" })),
 	-- Poche nord-ouest (pied de la butte du moulin)
-	prop("MillCrate", nil, 68, 252, { 3, 3, 3 }, KEY),
-	prop("MillCart", nil, 82, 270, { 6, 3, 4 }, opts(WOOD, KEY)),
-	prop("MillBale", nil, 64, 258, { 4, 3, 4 }, KEY),
+	prop("MillCrate", nil, 68, 252, { 3, 3, 3 }, opts(KEY, { dress = "Crate" })),
+	prop("MillCart", nil, 82, 270, { 6, 3, 4 }, opts(WOOD, KEY, { dress = "Cart", facing = "North" })),
+	prop("MillBale", nil, 64, 258, { 4, 3, 4 }, opts(KEY, { dress = "HayBale" })),
 }
 
 -- Cases de l'étable : cloisons de 5 studs le long du mur ouest, une case tous les 8 studs
 for i, z in { 180, 188, 196, 204 } do
-	table.insert(FarmLayout.props, prop("StableStall" .. i, "Stalls", 65.5, z, { 10, 5, 1 }, WOOD))
+	table.insert(
+		FarmLayout.props,
+		prop("StableStall" .. i, "Stalls", 65.5, z, { 10, 5, 1 }, opts(WOOD, { dress = "StallBoards" }))
+	)
 end
 
 ---------------------------------------------------------------------------------------------------------------------

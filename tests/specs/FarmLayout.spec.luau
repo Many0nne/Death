@@ -1,7 +1,8 @@
 -- Ferme de la v2 (#147, disposition refaite en #159 selon docs/carte-regles.md) : description valide, bâtiments à
 -- plusieurs issues, boucles dehors sans cul-de-sac, part dehors, placement naturel (Shared.Scatter), structures de
 -- poursuite, zones mortes et lignes de vue (Shared.MapMetrics), repères, relief, maïs, objectifs, emplacements tagués,
--- budget de blocs, et construction par Server.HouseBuilder (maïs et buissons traversables, eau barrée, blocs gris).
+-- budget de blocs, et construction par Server.HouseBuilder (maïs et buissons traversables, eau barrée, habillage #165
+-- qui ne gêne rien : toits, encadrements et meubles habillés). Enveloppe et palette : tests/specs/FarmStyle.spec.luau.
 return function(T, Loader)
 	local loader = Loader.new()
 	local FarmLayout = loader:require("src/shared/FarmLayout")
@@ -435,14 +436,14 @@ return function(T, Loader)
 			T.expectEqual(#tagged(MapTags.Breaker), 1, "disjoncteur (lu par LightService)")
 		end)
 
-		T.it("reste sous un budget de 3 500 blocs", function()
+		T.it("reste sous deux fois le budget des blocs gris (2 426 Parts avant l'habillage de #165)", function()
 			local visible = 0
 			for _, p in plan.pieces do
 				if p.kind ~= "Zone" and p.kind ~= "Anchor" and p.kind ~= "Boundary" and p.kind ~= "Barrier" then
 					visible += 1
 				end
 			end
-			T.expect(#plan.pieces < 3500, #plan.pieces .. " blocs")
+			T.expect(#plan.pieces < 2 * 2426, #plan.pieces .. " blocs")
 			T.expect(visible > 1500, visible .. " blocs visibles")
 		end)
 	end)
@@ -494,7 +495,9 @@ return function(T, Loader)
 				found = found or string.find(e, "teinte inconnue Planck", 1, true) ~= nil
 			end
 			T.expect(found, "teinte inconnue signalée")
-			T.expectEqual((farm:FindFirstChild("Pontoon", true) :: BasePart).Color, HouseBuilder.COLORS.Planks)
+			-- Carte habillée : la teinte choisit la surface (planches du ponton) ; sans habillage, la couleur grise
+			local pontoon = farm:FindFirstChild("Pontoon", true) :: BasePart
+			T.expectEqual(pontoon.Material.Name, "WoodPlanks")
 			for _, tint in HouseGeometry.TINTS do
 				T.expect(HouseBuilder.COLORS[tint] ~= nil, tint .. " sans couleur")
 			end
@@ -539,16 +542,53 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("reste en blocs gris (aucun habillage)", function()
-			T.expectEqual(farm.Common.CommonFloor.Material.Name, "SmoothPlastic")
-			T.expectEqual(farm.Nave.NaveWallSouth1.Material.Name, "SmoothPlastic")
-			local windows = 0
+		T.it("habille les bâtiments par famille (bois, chaux, pierre, tôle), sans blanc pur", function()
+			T.expectEqual(farm.Nave.NaveWallSouth1Facade.Material.Name, "WoodPlanks")
+			T.expectEqual(farm.Common.CommonWallSouth1Plinth.Material.Name, "Cobblestone")
+			T.expectEqual(farm.Common.CommonFloor.Material.Name, "WoodPlanks")
+			T.expect(farm:FindFirstChild("FarmhouseRoofPanel1", true) ~= nil, "toit du corps de ferme")
 			for _, d in farm:GetDescendants() do
-				if string.find(d.Name, "Window", 1, true) then
-					windows += 1
+				if d:IsA("BasePart") and d.Transparency < 1 and d.Material ~= Enum.Material.Neon then
+					local c = d.Color
+					T.expect(
+						math.min(c.R, c.G, c.B) < 0.9,
+						d:GetFullName() .. " : blanc pur interdit (ferme à l'abandon)"
+					)
 				end
 			end
-			T.expectEqual(windows, 0, "aucune fenêtre factice")
 		end)
+
+		T.it(
+			"ne fait rien gêner par l'habillage : toits, encadrements, touffes et blocs de meubles sans collision",
+			function()
+				local roofs, trims = 0, 0
+				for _, d in farm:GetDescendants() do
+					if not d:IsA("BasePart") then
+						continue
+					end
+					if string.find(d.Name, "RoofPanel", 1, true) or string.find(d.Name, "Gable", 1, true) then
+						roofs += 1
+						T.expect(not d.CanCollide and d.CanQuery, d.Name .. " : toit sans collision, arrête la vue")
+					elseif string.find(d.Name, "Frame", 1, true) or string.find(d.Name, "Corner", 1, true) then
+						trims += 1
+						T.expect(not d.CanCollide and not d.CanQuery, d.Name .. " : habillage qui ne gêne rien")
+					end
+				end
+				T.expect(roofs > 20 and trims > 40, string.format("toits %d, habillages %d", roofs, trims))
+				-- Meuble habillé : le volume reste plein et invisible, ses blocs visibles ne gênent rien
+				local heap = farm:FindFirstChild("ManureHeap", true)
+				T.expect(heap and heap:IsA("Model"), "fumier habillé en modèle")
+				local volume = (heap :: Model).PrimaryPart :: BasePart
+				T.expect(volume.CanCollide and volume.CanQuery and volume.Transparency == 1, "volume plein invisible")
+				for _, d in (heap :: Model):GetChildren() do
+					if d ~= volume and d:IsA("BasePart") then
+						T.expect(
+							not d.CanCollide and not d.CanQuery and d.Transparency == 0,
+							d.Name .. " : bloc visible"
+						)
+					end
+				end
+			end
+		)
 	end)
 end
