@@ -20,8 +20,12 @@ v1). Plan sans Studio : `docs/plan/`.
 | Aux yeux, lisière nord-est (nuit, jour) | ![](yeux-lisiere-nuit.jpg) ![](yeux-lisiere-jour.jpg) |
 | Aux yeux, bord du champ de maïs (nuit, jour) | ![](yeux-champ-nuit.jpg) ![](yeux-champ-jour.jpg) |
 | Le silo vu du pré du sud, à l'autre bout de la carte (jour, nuit) | ![](repere-jour.jpg) ![](repere-nuit.jpg) |
+| Gros plan : corps de ferme et son porche (jour, nuit) | ![](gros-plan-corps-de-ferme.jpg) ![](gros-plan-corps-de-ferme-nuit.jpg) |
+| Gros plan : grange, grande porte côté cour (jour, nuit) | ![](gros-plan-grange.jpg) ![](gros-plan-grange-nuit.jpg) |
+| Gros plan : silo et bas-côté de la grange, moulin sur sa butte (jour) | ![](gros-plan-silo.jpg) ![](gros-plan-moulin.jpg) |
 
-Comparaison avant / après la disposition de #159 (mêmes angles) : [v159/README.md](v159/README.md).
+Comparaison avant / après la disposition de #159 (mêmes angles) : [v159/README.md](v159/README.md) ; avant / après
+l'habillage de #165 et planche de références : [v165/README.md](v165/README.md).
 
 Vues de dessus : le haut de l'image est le côté portail (sud). Les vues « jour » remplacent l'éclairage de nuit pour
 lire le décor ; seules les vues « nuit » montrent la carte telle qu'en manche.
@@ -74,7 +78,8 @@ l'outil ; la galerie ci-dessous est réécrite par `stamp`. Les zones extérieur
 ## Quand les reprendre
 
 `tools/check.sh` (étape `captures`, aussi en CI) échoue dès qu'une source de la carte a changé depuis la dernière prise
-(`sources.sha256` : FarmLayout, HouseGeometry, HouseStyle, NightLighting, HouseBuilder, NightAmbience), ou qu'une vue
+(`sources.sha256` : FarmLayout, HouseGeometry, HouseStyle, FarmStyle, Envelope, NightLighting, HouseBuilder,
+NightAmbience), ou qu'une vue
 n'a pas d'image (pièce ajoutée). La PR qui change la carte reprend donc les captures avant de merger.
 
 ## Procédure (Studio via le MCP, sous le verrou)

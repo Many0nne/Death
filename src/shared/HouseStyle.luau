@@ -2,6 +2,8 @@
 -- par pièce, et meubles en primitives assemblées. Pur (aucune instance) : HouseGeometry place les blocs, Server.HouseBuilder
 -- les instancie, tools/house-map les montre dans la vue 3D.
 -- Couleurs franches mais pas criardes : la correction colorimétrique de nuit (NightLighting) désature déjà de 45 %.
+local FarmStyle = require(script.Parent.FarmStyle)
+
 local HouseStyle = {}
 
 export type Surface = {
@@ -202,6 +204,12 @@ HouseStyle.finishes = {
 	Garden = { floor = "Grass" },
 	Shed = { floor = "WoodRaw", wall = "ShedBoards", ceiling = "ShedBoards", facade = "ShedBoards" },
 }
+
+-- Palette de la ferme (#165, Shared.FarmStyle) : mêmes surfaces pour Server.HouseBuilder et tools/house-map
+for name, surface in FarmStyle.surfaces do
+	assert(HouseStyle.surfaces[name] == nil, "surface de la ferme déjà définie : " .. name)
+	HouseStyle.surfaces[name] = surface
+end
 
 -- Cette méthode permet de donner les finitions d'une pièce lorsque l'on habille ses sols, murs, plafond et marches.
 function HouseStyle.finish(roomId: string)

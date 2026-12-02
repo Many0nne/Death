@@ -28,6 +28,8 @@ local SOURCES = {
 	"src/shared/FarmLayout.luau",
 	"src/shared/HouseGeometry.luau",
 	"src/shared/HouseStyle.luau",
+	"src/shared/FarmStyle.luau",
+	"src/shared/Envelope.luau",
 	"src/shared/NightLighting.luau",
 	"src/server/HouseBuilder.luau",
 	"src/server/NightAmbience.luau",
@@ -193,6 +195,49 @@ local VIEWS: { View } = {
 		light = "nuit",
 		camera = { 10, 6, 42 },
 		lookAt = { 266, 50, 250 },
+	},
+	-- Gros plans de l'habillage (#165, docs/captures/v165/) : corps de ferme et grange de jour et de nuit, silo, moulin
+	{
+		name = "gros-plan-corps-de-ferme",
+		label = "Gros plan : corps de ferme et son porche (jour)",
+		light = "jour",
+		camera = { 108, 15, 56 },
+		lookAt = { 150, 13, 106 },
+	},
+	{
+		name = "gros-plan-corps-de-ferme-nuit",
+		label = "Gros plan : corps de ferme et son porche (nuit)",
+		light = "nuit",
+		camera = { 108, 15, 56 },
+		lookAt = { 150, 13, 106 },
+	},
+	{
+		name = "gros-plan-grange",
+		label = "Gros plan : grange, grande porte côté cour (jour)",
+		light = "jour",
+		camera = { 150, 22, 176 },
+		lookAt = { 184, 20, 256 },
+	},
+	{
+		name = "gros-plan-grange-nuit",
+		label = "Gros plan : grange, grande porte côté cour (nuit)",
+		light = "nuit",
+		camera = { 150, 22, 176 },
+		lookAt = { 184, 20, 256 },
+	},
+	{
+		name = "gros-plan-silo",
+		label = "Gros plan : silo et bas-côté de la grange (jour)",
+		light = "jour",
+		camera = { 292, 12, 208 },
+		lookAt = { 262, 28, 252 },
+	},
+	{
+		name = "gros-plan-moulin",
+		label = "Gros plan : moulin au sommet de sa butte (jour)",
+		light = "jour",
+		camera = { 82, 30, 248 },
+		lookAt = { 42, 34, 296 },
 	},
 } :: any
 for _, v in VIEWS do

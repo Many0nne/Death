@@ -55,6 +55,9 @@ MapTags.Attributes = {
 	AnchorId = "AnchorId",
 	DoorId = "DoorId",
 	TippingKind = "TippingKind",
+	-- Volume plein invisible d'un meuble habillé (#165) : les rayons de vue s'y arrêtent comme sur le meuble gris
+	-- (Shared.LineOfSight, Client.DeathSight), alors qu'ils traversent les autres blocs invisibles
+	SightBlocker = "SightBlocker",
 }
 
 -- Types de points de bascule (docs/design.md « Points de bascule »)

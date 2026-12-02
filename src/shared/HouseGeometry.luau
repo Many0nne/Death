@@ -1,6 +1,7 @@
 -- Géométrie pure de la carte : transforme une description (Shared.FarmLayout ; la maison v1 sert de fixture aux tests,
 -- tests/fixtures/HouseLayout.luau) en blocs placés (centre, taille, tags, attributs) que Server.HouseBuilder n'a plus
 -- qu'à instancier, et vérifie la cohérence de la description.
+local Envelope = require(script.Parent.Envelope)
 local HouseStyle = require(script.Parent.HouseStyle)
 local MapTags = require(script.Parent.MapTags)
 
@@ -23,8 +24,13 @@ export type Piece = {
 	hitbox: boolean?,
 	-- Petit objet d'un meuble (#38) : visible, sans collision ni ombre, transparent aux rayons
 	small: boolean?,
-	-- Forme Roblox (« Ball » ou « Cylinder ») ; sinon un bloc
+	-- Forme Roblox (« Ball », « Cylinder » ou « Wedge » : coin, face verticale haute vers son +Z) ; sinon un bloc
 	shape: string?,
+	-- Variation de teinte de l'habillage (multiplie la couleur de la surface) : bosquets et pierres moins uniformes
+	shade: number?,
+	-- Volume d'un meuble habillé par la ferme (dress) : invisible mais plein (collisions et rayons comme en blocs gris),
+	-- ses blocs visibles (type « Dressing ») ne gênent rien
+	collider: boolean?,
 	-- Bloc tourné : axes X, Y, Z du bloc dans le monde (CFrame.fromMatrix) ; size est alors sa taille dans ses axes
 	basis: { Vector3 }?,
 	-- Teinte grise du prototype à utiliser à la place de celle de son type (Server.HouseBuilder, COLORS) : tronc, terre
@@ -177,6 +183,32 @@ function HouseGeometry.interior(layout, room)
 		z1 = room.z1 - inset("North"),
 	}
 end
+
+-- Cette méthode permet de donner les finitions d'une pièce (sol, murs, plafond, marches, façade, soubassement)
+-- lorsque l'on l'habille : famille de bâtiment ou sol de zone de la carte (layout.style), sinon HouseStyle par pièce.
+local function finishOf(layout, room)
+	local style = layout.style
+	if style then
+		if room.outdoor then
+			local ground = style.grounds[room.ground or "Meadow"] or style.grounds.Meadow
+			return { floor = ground, wall = ground, ceiling = ground, step = ground, facade = ground }
+		end
+		local family = room.family and style.families[room.family]
+		if family then
+			return {
+				floor = family.floor,
+				wall = family.wall,
+				ceiling = family.ceiling,
+				step = family.step or family.floor,
+				facade = family.facade,
+				plinth = family.plinth,
+				family = family,
+			}
+		end
+	end
+	return HouseStyle.finish(room.id)
+end
+HouseGeometry.finish = finishOf
 
 -- Cette méthode permet de créer un bloc à partir de ses coins lorsque la géométrie raisonne en intervalles.
 local function piece(kind: string, name: string, room, minV: Vector3, maxV: Vector3): Piece
@@ -371,7 +403,7 @@ local function stairPieces(layout, room, out: { Piece })
 	local base = HouseGeometry.floorY(layout, room.level)
 	local d, rise = layout.STEP_DEPTH, layout.STEP_RISE
 	local z0 = inner.z0 + lanes.entry
-	local finish = HouseStyle.finish(room.id)
+	local finish = finishOf(layout, room)
 	-- Cette méthode permet d'ajouter un bloc plein posé sur le sol de la cage lorsque l'on empile marches et paliers.
 	local function add(kind, name, x0, x1, za, zb, height)
 		local p = piece(kind, room.id .. name, room, Vector3.new(x0, base, za), Vector3.new(x1, base + height, zb))
@@ -477,7 +509,7 @@ end
 local function roomPieces(layout, room, out: { Piece }, problems: { string }, facades: { any })
 	local base = HouseGeometry.floorY(layout, room.level)
 	local top = HouseGeometry.topY(layout, room)
-	local finish = HouseStyle.finish(room.id)
+	local finish = finishOf(layout, room)
 	local floorBottom = base - layout.SLAB
 	if not room.outdoor and room.level >= 0 then
 		-- Dalle sur une pièce : son dessous sert de plafond à la pièce d'en dessous (béton au-dessus de la cave)
@@ -489,7 +521,7 @@ local function roomPieces(layout, room, out: { Piece }, problems: { string }, fa
 			Vector3.new(room.x0, base - layout.SLAB, room.z0),
 			Vector3.new(room.x1, floorBottom, room.z1)
 		)
-		under.surface = if room.level > 0 then "CeilingWhite" else "Concrete"
+		under.surface = if finish.family then finish.ceiling elseif room.level > 0 then "CeilingWhite" else "Concrete"
 		table.insert(out, under)
 	end
 	local floor = piece(
@@ -537,7 +569,7 @@ local function roomPieces(layout, room, out: { Piece }, problems: { string }, fa
 			local name = string.format("%s%s%s%d", room.id, wallKind, wall.side, i)
 			if room.outdoor then
 				local fence = wallPiece(wallKind, name, room, wall, r)
-				fence.surface = HouseStyle.blocks.Fence
+				fence.surface = if layout.style then layout.style.kinds.Fence else HouseStyle.blocks.Fence
 				table.insert(out, fence)
 				continue
 			end
@@ -554,10 +586,31 @@ local function roomPieces(layout, room, out: { Piece }, problems: { string }, fa
 				local skin = wallSlice(wallKind, segName, room, wall, seg, wall.inner, wall.inner - inward * SKIN)
 				skin.surface = finish.wall
 				table.insert(out, skin)
-				local facade =
-					wallSlice(wallKind, segName .. "Facade", room, wall, seg, wall.inner - inward * SKIN, wall.line)
-				facade.surface = finish.facade
-				table.insert(out, facade)
+				-- Soubassement de la famille (pierre, béton) : bas de la façade du rez, dans la même épaisseur (aucune saillie)
+				local plinthTop = if finish.plinth and seg.level == 0
+					then math.clamp(HouseGeometry.floorY(layout, 0) + finish.plinth.height, seg.y0, seg.y1)
+					else seg.y0
+				if plinthTop > seg.y0 + EPS then
+					local low = { u0 = seg.u0, u1 = seg.u1, y0 = seg.y0, y1 = plinthTop }
+					local plinth =
+						wallSlice(wallKind, segName .. "Plinth", room, wall, low, wall.inner - inward * SKIN, wall.line)
+					plinth.surface = finish.plinth.surface
+					table.insert(out, plinth)
+				end
+				if seg.y1 > plinthTop + EPS then
+					local high = { u0 = seg.u0, u1 = seg.u1, y0 = plinthTop, y1 = seg.y1 }
+					local facade = wallSlice(
+						wallKind,
+						segName .. "Facade",
+						room,
+						wall,
+						high,
+						wall.inner - inward * SKIN,
+						wall.line
+					)
+					facade.surface = finish.facade
+					table.insert(out, facade)
+				end
 				table.insert(facades, { room = room, wall = wall, segment = seg, name = segName })
 			end
 		end
@@ -753,6 +806,16 @@ local function uniqueName(used: { [string]: number }, name: string): string
 	return if n == 1 then name else name .. n
 end
 
+-- Cette méthode permet de retrouver l'habillage d'un meuble de la carte (dress : layout.style.dressings, sinon un meuble
+-- de HouseStyle.furniture) lorsque l'on construit le meuble ou vérifie la description ; nil sans habillage connu.
+function HouseGeometry.dressing(layout, name: string?)
+	if not name then
+		return nil
+	end
+	local own = layout.style and layout.style.dressings[name]
+	return own or HouseStyle.furniture[name]
+end
+
 -- Cette méthode permet de produire un meuble et, s'il porte des clés, l'emplacement posé dessus lorsque l'on meuble
 -- une pièce. Un meuble avec un style devient un groupe : un volume invisible (tags, attributs) et ses blocs visibles.
 local function propPieces(layout, room, prop, out: { Piece }, groups)
@@ -772,7 +835,10 @@ local function propPieces(layout, room, prop, out: { Piece }, groups)
 	if prop.tag then
 		table.insert(p.tags, MapTags[prop.tag])
 	end
-	p.surface = prop.surface or (prop.tag and HouseStyle.blocks[prop.tag]) or "Wood"
+	p.surface = prop.surface
+		or (prop.tag and HouseStyle.blocks[prop.tag])
+		or (prop.tint and layout.style and layout.style.tints[prop.tint])
+		or "Wood"
 	p.tint = prop.tint
 	table.insert(out, p)
 	local build = prop.style and HouseStyle.furniture[prop.style]
@@ -791,6 +857,25 @@ local function propPieces(layout, room, prop, out: { Piece }, groups)
 			detail.surface = part.surface
 			detail.small = part.small
 			table.insert(out, detail)
+		end
+	end
+	local dress = HouseGeometry.dressing(layout, prop.dress)
+	if dress and not build then
+		-- Habillage de la ferme : le volume reste plein (invisible), ses blocs visibles ne gênent rien
+		p.collider = true
+		p.group = prop.id
+		groups[prop.id] = { room = room.id, primary = prop.id, tags = {}, attributes = { [Attr.RoomId] = room.id } }
+		local facing = HouseGeometry.propFacing(layout, room, prop.x, prop.z, sx, sz, prop.facing)
+		local alongX = facing == "North" or facing == "South"
+		local rnd = HouseStyle.random(HouseStyle.seed(prop.id))
+		local used = { [prop.id] = 1 }
+		for _, part in dress(if alongX then sx else sz, sy, if alongX then sz else sx, rnd) do
+			local d = placePart("Dressing", room, facing, prop.x, base, prop.z, part)
+			d.name = uniqueName(used, part.name)
+			d.group = prop.id
+			d.surface = part.surface
+			d.small = part.small
+			table.insert(out, d)
 		end
 	end
 	if prop.keySpot then
@@ -926,7 +1011,10 @@ local function carPieces(layout, room, car, out: { Piece })
 		local s = Vector3.new(sx, sy, sz)
 		local p = piece("Car", name, room, c - s / 2, c + s / 2)
 		p.group = car.id
-		p.surface = HouseStyle.car[name] or (if string.sub(name, 1, 5) == "Wheel" then "Rubber" else nil)
+		local own = layout.style and layout.style.car
+		p.surface = (own and own[name])
+			or HouseStyle.car[name]
+			or (if string.sub(name, 1, 5) == "Wheel" then "Rubber" else nil)
 		table.insert(out, p)
 	end
 	if car.shape == "Van" then
@@ -971,6 +1059,34 @@ local function treePieces(layout, room, id: string, x: number, z: number, out: {
 	local c = t.crown * s / 2
 	local crownHeight = t.crownHeight * s
 	local crownBottom = base + height - crownHeight / 2
+	local foliage = layout.style and layout.style.foliage
+	if foliage then
+		-- Houppier irrégulier (habillage de la carte) : une grosse boule de feuillage et deux plus petites décalées, tirées
+		-- par arbre, dans le volume de l'ancien houppier (ni collision ni rayon, comme lui)
+		local rnd = HouseStyle.random(HouseStyle.seed(id))
+		local yaw = rnd() * 2 * math.pi
+		-- Forêt hors carte (vue de loin, derrière la haie) : deux boules suffisent, budget de Parts
+		local clumps = if room
+			then { { 0, 0.55, 0.95 }, { 0.5, 0.38, 0.62 }, { 0.5, 0.42, 0.66 } }
+			else { { 0.15, 0.55, 0.95 }, { 0.55, 0.4, 0.66 } }
+		for k, clump in clumps do
+			local angle = yaw + (k - 2) * 2.4
+			local reach = clump[1] * c * (0.8 + 0.4 * rnd())
+			local d = clump[3] * 2 * c * (0.9 + 0.2 * rnd())
+			local center = Vector3.new(
+				x + math.cos(angle) * reach,
+				math.max(crownBottom + d / 2, crownBottom + crownHeight * clump[2]),
+				z + math.sin(angle) * reach
+			)
+			local radius = Vector3.new(d, d, d) / 2
+			local name = id .. "Crown" .. (if k == 1 then "" else tostring(k))
+			local p = piece("Canopy", name, room, center - radius, center + radius)
+			p.shape = "Ball"
+			p.surface = foliage[math.floor(rnd() * #foliage) + 1]
+			table.insert(out, p)
+		end
+		return
+	end
 	table.insert(
 		out,
 		piece(
@@ -1054,8 +1170,9 @@ local function deadTreePieces(room, f, base: number, out: { Piece })
 end
 
 -- Cette méthode permet de produire un repère haut (silo, moulin à vent) en blocs pleins regroupés dans un modèle
--- lorsque l'on pose les éléments du terrain ; le moulin tourne ses ailes vers `facing` (sud par défaut).
-local function landmarkPieces(room, f, base: number, out: { Piece }, groups)
+-- lorsque l'on pose les éléments du terrain ; le moulin tourne ses ailes vers `facing` (sud par défaut). dress
+-- (habillage de la carte) : surfaces, cerclages et échelle du silo, ailes du moulin en lattes.
+local function landmarkPieces(room, f, base: number, out: { Piece }, groups, dress)
 	groups[f.id] = { room = room.id, primary = f.id .. "Body", tags = {}, attributes = { [Attr.RoomId] = room.id } }
 	local start = #out + 1
 	if f.kind == "Silo" then
@@ -1084,6 +1201,54 @@ local function landmarkPieces(room, f, base: number, out: { Piece }, groups)
 				"Ball"
 			)
 		)
+		if dress then
+			local d = dress.silo
+			out[#out - 1].surface = d.body
+			out[#out].surface = d.dome
+			-- Cerclages de fer (habillage sans collision) et échelle côté sud
+			local k = 0
+			local y = d.hoopStep
+			while y < h - 2 do
+				k += 1
+				local hoop = orientedPiece(
+					"Trim",
+					f.id .. "Hoop" .. k,
+					room,
+					Vector3.new(f.x, base + y, f.z),
+					Vector3.new(0.4, 2 * r + 0.3, 2 * r + 0.3),
+					UPRIGHT,
+					"Cylinder"
+				)
+				hoop.surface = d.hoops
+				table.insert(out, hoop)
+				y += d.hoopStep
+			end
+			local face = f.z - r - 0.35
+			for i, dx in { -0.6, 0.6 } do
+				local rail = piece(
+					"Trim",
+					f.id .. "LadderRail" .. i,
+					room,
+					Vector3.new(f.x + dx - 0.1, base + 1, face - 0.1),
+					Vector3.new(f.x + dx + 0.1, base + h, face + 0.1)
+				)
+				rail.surface = d.ladder
+				table.insert(out, rail)
+			end
+			local rung = 0
+			for ry = 3, h - 1, 4 do
+				rung += 1
+				local p = piece(
+					"Trim",
+					f.id .. "LadderRung" .. rung,
+					room,
+					Vector3.new(f.x - 0.6, base + ry - 0.08, face - 0.06),
+					Vector3.new(f.x + 0.6, base + ry + 0.08, face + 0.06)
+				)
+				p.surface = d.ladder
+				table.insert(out, p)
+			end
+		end
 		if f.beacon then
 			-- Feu au sommet du dôme (repère de nuit) : une lumière sans tag Lamp (ni disjoncteur, ni ampoule à griller),
 			-- trop haute pour éclairer le sol
@@ -1135,17 +1300,69 @@ local function landmarkPieces(room, f, base: number, out: { Piece }, groups)
 				Vector3.new(m[1][2], m[2][2], m[3][2]),
 				Vector3.new(m[1][3], m[2][3], m[3][3]),
 			}
-			table.insert(
-				out,
-				orientedPiece(
-					"Landmark",
-					f.id .. "Blade" .. i,
-					room,
-					hub,
-					Vector3.new(w.blade[1], w.blade[2], w.blade[3]),
-					basis
+			if not dress then
+				table.insert(
+					out,
+					orientedPiece(
+						"Landmark",
+						f.id .. "Blade" .. i,
+						room,
+						hub,
+						Vector3.new(w.blade[1], w.blade[2], w.blade[3]),
+						basis
+					)
 				)
+				continue
+			end
+			-- Habillage : un longeron fin par paire d'ailes, et pour chaque aile une échelle de lattes (deux montants,
+			-- des traverses) d'un seul côté du longeron, en rotation (sans collision)
+			local d = dress.mill
+			local stock = orientedPiece(
+				"Landmark",
+				f.id .. "Blade" .. i,
+				room,
+				hub,
+				Vector3.new(w.blade[1], 0.6, w.blade[3]),
+				basis
 			)
+			stock.surface = d.stock
+			table.insert(out, stock)
+			local half = w.blade[1] / 2
+			local r0, span = 2.5, half - 2.5
+			for a, side in { 1, -1 } do
+				local name = string.format("%sSail%d_%d", f.id, i, a)
+				for k, e in { 0.5, w.blade[2] } do
+					local rail = orientedPiece(
+						"Trim",
+						name .. "Rail" .. k,
+						room,
+						hub + basis[1] * side * (r0 + span / 2) + basis[2] * side * e,
+						Vector3.new(span, 0.25, 0.25),
+						basis
+					)
+					rail.surface = d.sail
+					table.insert(out, rail)
+				end
+				for k = 1, d.slats do
+					local along = r0 + span * (k - 0.5) / d.slats
+					local slat = orientedPiece(
+						"Trim",
+						name .. "Slat" .. k,
+						room,
+						hub + basis[1] * side * along + basis[2] * side * (0.5 + w.blade[2]) / 2,
+						Vector3.new(0.25, w.blade[2] - 0.3, 0.2),
+						basis
+					)
+					slat.surface = d.sail
+					table.insert(out, slat)
+				end
+			end
+		end
+		if dress then
+			for i = start, start + #w.tower - 1 do
+				out[i].surface = dress.mill.tower
+			end
+			out[start + #w.tower].surface = dress.mill.cap
 		end
 	end
 	for i = start, #out do
@@ -1220,6 +1437,26 @@ local function featurePieces(layout, room, f, out: { Piece }, groups)
 		)
 		p.tags = { MapTags.Bush }
 		table.insert(out, p)
+		local style = layout.style
+		if style then
+			-- Habillage : feuillage tiré dans la palette, et une touffe plus petite décalée au pied (sans collision ni rayon)
+			-- pour casser la boule
+			local rnd = HouseStyle.random(HouseStyle.seed(f.id))
+			p.surface = style.bushes[math.floor(rnd() * #style.bushes) + 1]
+			local angle = rnd() * 2 * math.pi
+			local d = f.size * (0.5 + 0.15 * rnd())
+			local reach = f.size * 0.3
+			local clump = orientedPiece(
+				"Clump",
+				f.id .. "Clump",
+				room,
+				Vector3.new(f.x + math.cos(angle) * reach, base + d * 0.3, f.z + math.sin(angle) * reach),
+				Vector3.new(d, d, d),
+				nil,
+				"Ball"
+			)
+			table.insert(out, clump)
+		end
 	elseif f.kind == "Stump" then
 		local d, h = f.size[1], f.size[2]
 		table.insert(
@@ -1235,7 +1472,7 @@ local function featurePieces(layout, room, f, out: { Piece }, groups)
 			)
 		)
 	elseif f.kind == "Silo" or f.kind == "Windmill" then
-		landmarkPieces(room, f, base, out, groups)
+		landmarkPieces(room, f, base, out, groups, layout.style and layout.style.landmarks)
 	elseif f.kind == "Corn" then
 		cornPieces(layout, room, f, out)
 	elseif f.kind == "Water" then
@@ -1307,22 +1544,35 @@ local function windowPieces(layout, facade, props: { Piece }, out: { Piece })
 	if room.stairs then
 		return -- les marches longent les murs de la cage
 	end
+	-- Carte habillée par familles (layout.style) : fenêtres de la famille du bâtiment, aucune si elle n'en a pas
+	local spec = nil
+	if layout.style then
+		local family = room.family and layout.style.families[room.family]
+		spec = family and family.windows
+		if not spec then
+			return
+		end
+		W = spec
+	end
+	-- Volets : un battant ouvert de chaque côté du cadre, à prévoir dans la place disponible
+	local shutter = if spec and spec.shutters then W.width / 2 else 0
 	local floor = HouseGeometry.floorY(layout, seg.level)
 	local y0, y1 = floor + W.sill, floor + W.sill + W.height
 	if seg.y0 > y0 - W.frame + EPS or seg.y1 < y1 + W.frame - EPS then
 		return -- linteau au-dessus d'une porte
 	end
-	local usable = seg.u1 - seg.u0 - 2 * W.doorMargin
+	local usable = seg.u1 - seg.u0 - 2 * (W.doorMargin + shutter)
 	if usable < W.width + 2 * W.frame then
 		return
 	end
-	local spacing = HouseStyle.windowSpacing[room.id] or W.spacing
+	local spacing = if spec then W.spacing else HouseStyle.windowSpacing[room.id] or W.spacing
 	local count = math.max(1, math.floor(usable / spacing))
+	local rnd = HouseStyle.random(HouseStyle.seed(facade.name))
 	local lo, hi = math.min(wall.line, wall.inner), math.max(wall.line, wall.inner)
 	local inward = if wall.inner > wall.line then 1 else -1
 	local near0, near1 = math.min(wall.inner, wall.inner + inward * 2), math.max(wall.inner, wall.inner + inward * 2)
 	for k = 1, count do
-		local u = seg.u0 + W.doorMargin + usable * (k - 0.5) / count
+		local u = seg.u0 + W.doorMargin + shutter + usable * (k - 0.5) / count
 		local a0, a1 = u - W.width / 2 - W.frame, u + W.width / 2 + W.frame
 		local hidden = false
 		for _, prop in props do
@@ -1351,7 +1601,7 @@ local function windowPieces(layout, facade, props: { Piece }, out: { Piece })
 			lo - 0.03,
 			hi + 0.03
 		)
-		frame.surface = "WindowFrame"
+		frame.surface = if spec then spec.frameSurface else "WindowFrame"
 		table.insert(out, frame)
 		local pane = wallSlice(
 			"Window",
@@ -1362,10 +1612,35 @@ local function windowPieces(layout, facade, props: { Piece }, out: { Piece })
 			lo - 0.06,
 			hi + 0.06
 		)
-		pane.surface = "WindowGlass"
+		pane.surface = if spec then spec.glass else "WindowGlass"
+		-- Ferme à l'abandon : une part des fenêtres est condamnée par des planches
+		if spec and rnd() < (spec.boarded or 0) then
+			pane.surface = "Boards"
+		end
 		table.insert(out, pane)
+		if spec and spec.shutters then
+			-- Volets ouverts contre la façade, de part et d'autre du cadre (côté dehors seulement)
+			local outward = -inward
+			for side, range in { { a0 - shutter, a0 }, { a1, a1 + shutter } } do
+				local t0, t1 = wall.line + outward * 0.02, wall.line + outward * 0.14
+				local leaf = wallSlice(
+					"Window",
+					facade.name .. "Shutter" .. k .. "_" .. side,
+					room,
+					wall,
+					{ u0 = range[1], u1 = range[2], y0 = y0 - W.frame, y1 = y1 + W.frame },
+					t0,
+					t1
+				)
+				leaf.surface = spec.shutters
+				table.insert(out, leaf)
+			end
+		end
 	end
 end
+
+-- Éléments naturels dont la teinte varie d'un bloc à l'autre (habillage de la carte)
+local SHADED = { Canopy = true, Bush = true, Clump = true, Rock = true, Stump = true, Trunk = true, Corn = true }
 
 -- Cette méthode permet de calculer tous les blocs de la maison lorsque le serveur la construit ou qu'un test la vérifie ;
 -- groups décrit les modèles (voiture, meubles habillés) et problems liste les incohérences relevées en chemin.
@@ -1497,14 +1772,52 @@ function HouseGeometry.build(layout)
 			)
 		end
 	end
+	-- Enveloppe des bâtiments (#165) : toits, pignons, rehausses, angles, encadrements, portes de grange, barrière
+	local roofs, roofProblems = Envelope.resolve(layout, HouseGeometry)
+	for _, problem in roofProblems do
+		table.insert(problems, problem)
+	end
+	local style = layout.style
+	local envelope = {}
+	Envelope.roofPieces(layout, HouseGeometry, roofs, style and style.families, envelope)
+	if style then
+		Envelope.doorPieces(layout, HouseGeometry, style.families, envelope)
+		Envelope.fencePieces(layout, style.fence, pieces, envelope)
+	end
+	for _, p in envelope do
+		table.insert(pieces, p)
+	end
+	if style then
+		-- Habillage de la carte : surface par teinte ou par type pour les blocs qui n'en ont pas, teinte variée des
+		-- éléments naturels (aucun bosquet uniforme)
+		for _, p in pieces do
+			if not p.surface then
+				p.surface = (p.tint and style.tints[p.tint]) or style.kinds[p.kind]
+			end
+			if SHADED[p.kind] and not p.shade then
+				local rnd = HouseStyle.random(HouseStyle.seed(p.name))
+				p.shade = 0.86 + 0.24 * rnd()
+			end
+		end
+	end
 	if layout.plain then
 		-- Prototype en blocs gris (docs/design.md « Prototype v2 ») : aucun habillage, la teinte vient du type de bloc
 		for _, p in pieces do
 			p.surface = nil
 		end
 	end
-	return { pieces = pieces, groups = groups, problems = problems }
+	return { pieces = pieces, groups = groups, problems = problems, roofs = roofs }
 end
+
+-- Cette méthode permet de résoudre les toits de la carte (rectangles, profil, débords) lorsque l'on mesure ce que les
+-- bâtiments cachent sans construire tous les blocs.
+function HouseGeometry.roofs(layout)
+	return (Envelope.resolve(layout, HouseGeometry))
+end
+
+-- Cette méthode permet de donner la hauteur du dessus des toits en un point (nil hors des toits) lorsque l'on mesure
+-- ce qu'un bâtiment cache à un œil placé haut.
+HouseGeometry.roofTop = Envelope.roofTop
 
 -- Cette méthode permet de vérifier qu'un rectangle est entièrement couvert par d'autres lorsque l'on contrôle qu'un
 -- plafond absent est bien remplacé par le sol du niveau au-dessus.
@@ -1842,6 +2155,9 @@ end
 
 -- Tolérance des contrôles d'inclusion : un Vector3 est en flottants 32 bits (cotes comme 0,075 arrondies vers 1e-6)
 local CONTAINS_TOLERANCE = 1e-3
+-- Débord permis à l'habillage d'un meuble de la ferme hors de son volume (il ne gêne pas le joueur) : sur les côtés,
+-- au-dessus (montants d'un puits, chapeau d'épouvantail), en dessous (bas d'une roue ou d'une traverse inclinée)
+HouseGeometry.DRESSING_SLACK = { side = 1.2, above = 4, below = 0.5 }
 
 -- Cette méthode permet de savoir si une boîte (coins minV, maxV) déborde d'une autre lorsque l'on vérifie qu'un bloc
 -- reste dans son meuble ou dans son emplacement.
@@ -1954,14 +2270,44 @@ local function checkFurniture(layout, byId, plan, errors: { string })
 	local solids = spatialIndex(16)
 	local floorAnchors = {}
 	local hitboxes = {}
+	local colliders = {}
 	for _, p in plan.pieces do
 		if p.hitbox and p.group then
 			hitboxes[p.group] = p
+		elseif p.collider and p.group then
+			colliders[p.group] = p
 		end
 	end
 	for _, p in plan.pieces do
 		if p.kind == "Anchor" and not table.find(p.tags, MapTags.KeySpot) then
 			table.insert(floorAnchors, p)
+		end
+		if p.kind == "Dressing" then
+			-- Habillage d'un meuble de la ferme : près de son volume (il peut déborder un peu, sans collision : traverse de
+			-- croix, toit de puits, bas d'une roue), et comme lui dans sa pièce (dedans) ou hors des bâtiments (dehors)
+			local box = colliders[p.group or ""]
+			if not box then
+				table.insert(errors, p.name .. " : habillage sans meuble")
+			else
+				local minV, maxV = HouseGeometry.extent(p)
+				local s = HouseGeometry.DRESSING_SLACK
+				local bMin = box.center - box.size / 2 - Vector3.new(s.side, s.below, s.side)
+				local bMax = box.center + box.size / 2 + Vector3.new(s.side, s.above, s.side)
+				if outside(minV, maxV, bMin, bMax) then
+					table.insert(errors, string.format("%s/%s : habillage loin de son meuble", box.name, p.name))
+				end
+				local room = byId[box.room]
+				local floor = HouseGeometry.floorY(layout, room.level)
+				local low = Vector3.new(minV.X, math.max(minV.Y, floor), minV.Z)
+				local problem = if room.outdoor
+					then naturalPlacement(layout, low, maxV, true)
+					elseif not insideRoom(layout, room, low, maxV) then "sort de " .. room.id
+					else nil
+				if problem then
+					table.insert(errors, string.format("%s/%s : habillage %s", box.name, p.name, problem))
+				end
+			end
+			continue
 		end
 		if p.kind == "Detail" then
 			-- Un bloc d'habillage reste dans le volume de son meuble : les contrôles ci-dessous portent sur ce volume
@@ -2530,6 +2876,24 @@ local function checkGround(layout, errors: { string })
 	end
 end
 
+-- Cette méthode permet de vérifier l'habillage décrit (famille connue pour chaque bâtiment, habillage connu pour chaque
+-- meuble, jamais un style et un habillage à la fois) lorsque l'on valide la description.
+local function checkStyle(layout, errors: { string })
+	local families = layout.style and layout.style.families or {}
+	for _, room in layout.rooms do
+		if room.family and not families[room.family] then
+			table.insert(errors, room.id .. " : famille de bâtiment inconnue " .. tostring(room.family))
+		end
+	end
+	for _, prop in layout.props do
+		if prop.dress and not HouseGeometry.dressing(layout, prop.dress) then
+			table.insert(errors, prop.id .. " : habillage inconnu " .. tostring(prop.dress))
+		elseif prop.dress and prop.style then
+			table.insert(errors, prop.id .. " : style et habillage à la fois")
+		end
+	end
+end
+
 -- Cette méthode permet de vérifier que deux blocs d'une même pièce ne portent pas le même nom lorsque l'on valide la
 -- description (un FindFirstChild par nom doit trouver le bon bloc).
 local function checkNames(plan, errors: { string })
@@ -2559,6 +2923,7 @@ function HouseGeometry.validate(layout): ({ string }, any)
 	checkRooms(layout, errors)
 	checkDoors(layout, byId, errors)
 	checkKinds(layout, errors)
+	checkStyle(layout, errors)
 	for _, list in { layout.lamps, layout.props, layout.anchors, { layout.car } } do
 		for _, item in list do
 			if not byId[item.room] then

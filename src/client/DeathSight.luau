@@ -173,7 +173,8 @@ local function inSight(from: Vector3, light: Light, at: Vector3): boolean
 		if not hit then
 			return true
 		end
-		if hit.Instance.Transparency < 0.5 then
+		-- Volume invisible d'un meuble habillé de la ferme : il cache comme le meuble gris
+		if hit.Instance.Transparency < 0.5 or hit.Instance:GetAttribute(MapTags.Attributes.SightBlocker) == true then
 			return false
 		end
 		table.insert(exclude, hit.Instance)

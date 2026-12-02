@@ -6,6 +6,7 @@
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 
+local MapTags = require(script.Parent.MapTags)
 local MatchAttributes = require(script.Parent.MatchAttributes)
 
 local LineOfSight = {}
@@ -47,8 +48,9 @@ function LineOfSight.clear(from: Vector3, to: Vector3, target: Instance?): boole
 		if hit == nil or (target ~= nil and (hit.Instance == target or hit.Instance:IsDescendantOf(target))) then
 			return true
 		end
-		-- Un ancrage invisible (apparition, carrelage mouillé) ne cache rien : on relance le rayon sans lui
-		if hit.Instance.Transparency < 1 then
+		-- Un ancrage invisible (apparition, carrelage mouillé) ne cache rien : on relance le rayon sans lui ; le volume
+		-- invisible d'un meuble habillé de la ferme cache comme le meuble gris
+		if hit.Instance.Transparency < 1 or hit.Instance:GetAttribute(MapTags.Attributes.SightBlocker) == true then
 			return false
 		end
 		table.insert(ignore, hit.Instance)
