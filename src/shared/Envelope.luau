@@ -718,6 +718,8 @@ function Envelope.fencePieces(layout, fence, pieces, out)
 	if not fence then
 		return
 	end
+	-- Poteaux déjà posés (par position) : deux tronçons de clôture qui se rejoignent partagent leur poteau d'about
+	local posts: { [string]: boolean } = {}
 	local byId = {}
 	for _, room in layout.rooms do
 		byId[room.id] = room
@@ -750,7 +752,12 @@ function Envelope.fencePieces(layout, fence, pieces, out)
 		local count = math.max(1, math.floor(length / fence.spacing))
 		for k = 0, count do
 			local u = a + post / 2 + (length - post) * k / count
-			add("Post" .. k, u - post / 2, u + post / 2, 0, fence.height, post)
+			local x, z = if alongX then u else mid, if alongX then mid else u
+			local key = string.format("%d,%d", math.floor(x + 0.5), math.floor(z + 0.5))
+			if not posts[key] then
+				posts[key] = true
+				add("Post" .. k, u - post / 2, u + post / 2, 0, fence.height, post)
+			end
 		end
 		for i, y in fence.rails do
 			add("Rail" .. i, a, a + length, y - 0.15, y + 0.15, 0.2)

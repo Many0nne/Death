@@ -491,7 +491,7 @@ local function woodpile(w: number, h: number, d: number): { Part }
 		for i, z in { -d / 2 + 0.2, d / 2 - 0.4 } do
 			add(parts, "Post" .. i, "TrimDark", w / 2 - 0.4, 0, z, w / 2, h - 0.6, z + 0.2)
 		end
-		add(parts, "Cover", "RustTinDark", -w / 2, h - 0.9, -d / 2, w / 2, h - 0.75, d / 2, nil, { 0, 0, -9 })
+		add(parts, "Cover", "RustTinDark", -w / 2, h - 0.45, -d / 2, w / 2, h - 0.3, d / 2, nil, { 0, 0, -9 })
 	end
 	return parts
 end
@@ -532,7 +532,8 @@ local function combine(w: number, h: number, d: number): { Part }
 	local parts = {}
 	-- x : longueur de la machine (coupe à l'avant, +x)
 	add(parts, "Body", "FadedRed", -w / 2 + 1, 1.8, -d / 2 + 1.4, w / 2 - 4, h * 0.62, d / 2 - 1.4)
-	add(parts, "Tank", "Rust", -w / 2 + 2, h * 0.62, -d / 2 + 1.8, w / 2 - 6.5, h * 0.82, d / 2 - 1.8)
+	-- Trémie jusqu'en haut du volume : on ne tient jamais en l'air au-dessus de la machine
+	add(parts, "Tank", "Rust", -w / 2 + 1.2, h * 0.62, -d / 2 + 1.5, w / 2 - 6.5, h, d / 2 - 1.5)
 	add(parts, "Cab", "GrimyGlass", w / 2 - 7, h * 0.62, -1.4, w / 2 - 4.4, h, 1.4)
 	add(parts, "CabRoof", "FadedRed", w / 2 - 7.2, h - 0.3, -1.6, w / 2 - 4.2, h, 1.6)
 	add(parts, "Header", "Rust", w / 2 - 3.2, 0.3, -d / 2, w / 2, 2.2, d / 2)
@@ -581,6 +582,11 @@ local function tractor(w: number, h: number, d: number): { Part }
 		add(parts, wh[1], "Tyre", x - t / 2, 0, z - dia / 2, x + t / 2, dia, z + dia / 2, "X")
 	end
 	add(parts, "Exhaust", "IronDark", 0.6, h * 0.55, d / 2 - 2, 0.9, h, d / 2 - 1.7)
+	-- Cabine à arceaux sur l'arrière, toit en haut du volume : on ne tient jamais en l'air au-dessus du tracteur
+	for i, x in { -w / 2 + 0.6, w / 2 - 0.85 } do
+		add(parts, "Post" .. i, "IronDark", x, rear, -d / 2 + 0.4, x + 0.25, h - 0.2, -d / 2 + 0.65)
+	end
+	add(parts, "CabRoof", "FadedRed", -w / 2 + 0.4, h - 0.25, -d / 2 + 0.2, w / 2 - 0.4, h, -d / 2 + rear + 0.6)
 	return parts
 end
 
@@ -630,10 +636,10 @@ end
 -- de l'étang.
 local function shed(w: number, h: number, d: number): { Part }
 	local parts = {}
-	add(parts, "Walls", "SilverWood", -w / 2 + 0.3, 0, -d / 2 + 0.3, w / 2 - 0.3, h - 1.6, d / 2 - 0.3)
+	add(parts, "Walls", "SilverWood", -w / 2 + 0.3, 0, -d / 2 + 0.3, w / 2 - 0.3, h - 0.9, d / 2 - 0.3)
 	add(parts, "Door", "TarredWood", -1.2, 0, d / 2 - 0.3, 1.2, h - 2.6, d / 2 - 0.1)
-	add(parts, "Roof", "RustTinDark", -w / 2, h - 1.6, -d / 2, w / 2, h - 1.3, d / 2, nil, { -9, 0, 0 })
-	add(parts, "Ridge", "SilverWood", -w / 2 + 0.3, h - 1.6, -d / 2 + 0.3, w / 2 - 0.3, h - 0.8, -d / 2 + 1)
+	add(parts, "Roof", "RustTinDark", -w / 2, h - 0.9, -d / 2, w / 2, h - 0.6, d / 2, nil, { -9, 0, 0 })
+	add(parts, "Ridge", "SilverWood", -w / 2 + 0.3, h - 0.9, -d / 2 + 0.3, w / 2 - 0.3, h - 0.3, -d / 2 + 1)
 	return parts
 end
 

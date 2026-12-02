@@ -777,7 +777,8 @@ for _, p in built.pieces do
 			extra ..= ',"t":1'
 		end
 	end
-	if p.hitbox then
+	-- Volume d'un meuble (habillé par HouseStyle ou par la ferme) : masqué en mode « Rendu » au profit de ses blocs
+	if p.hitbox or p.collider then
 		extra ..= ',"h":1'
 	end
 	-- Bloc rond ou tourné : taille dans ses axes (s), axes dans le monde (m) et forme (f : 1 boule, 2 cylindre, 3 coin) ;

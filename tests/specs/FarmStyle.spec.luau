@@ -206,6 +206,26 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("comble le haut des structures et des machines (on ne tient jamais en l'air au-dessus)", function()
+			-- Volume plein invisible : son dessus doit être couvert par l'habillage là où l'on peut monter
+			local tops = {}
+			for _, p in plan.pieces do
+				if p.kind == "Dressing" and p.group then
+					local _, maxV = HouseGeometry.extent(p)
+					tops[p.group] = math.max(tops[p.group] or -math.huge, maxV.Y)
+				end
+			end
+			for _, p in plan.pieces do
+				if p.collider then
+					local _, maxV = HouseGeometry.extent(p)
+					T.expect(
+						(tops[p.group] or -math.huge) >= maxV.Y - 0.35,
+						string.format("%s : habillage %.2f sous le volume %.2f", p.name, tops[p.group] or 0, maxV.Y)
+					)
+				end
+			end
+		end)
+
 		T.it("garde les fenêtres aux familles qui en ont (aucune au hangar)", function()
 			local byId = HouseGeometry.roomsById(FarmLayout)
 			local hangar, house, shutters = 0, 0, 0

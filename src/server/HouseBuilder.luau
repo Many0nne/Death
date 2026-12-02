@@ -258,16 +258,13 @@ local BURIED_OCCUPANCY = 0.85
 -- Terrain).
 function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
 	local res = 4
-	-- Sol nu (Ground) en blocs gris ; carte habillée (layout.style) : la même herbe que la prairie en blocs
-	local material, color = Enum.Material.Ground, COLORS.Hill
+	-- Toujours en sol nu (Ground) : l'herbe du Terrain pousserait des touffes que la prairie en blocs n'a pas ; carte
+	-- habillée : sol teinté comme la prairie
+	local color = COLORS.Hill
 	if layout.style then
 		local meadow = HouseStyle.surfaces[layout.style.grounds.Meadow]
-		material = (Enum.Material :: any)[meadow.material]
 		color = Color3.fromRGB(meadow.color[1], meadow.color[2], meadow.color[3])
 	end
-	-- Couche enfouie toujours en sol nu, de la teinte de la prairie (elle affleure au pied des buttes) : l'herbe du
-	-- Terrain y pousserait des touffes à travers le sol en blocs
-	terrain:SetMaterialColor(material, color)
 	terrain:SetMaterialColor(Enum.Material.Ground, color)
 	for _, hill in layout.hills or {} do
 		local top = math.ceil((hill.height + res) / res) * res
@@ -288,8 +285,7 @@ function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
 						local h = HouseGeometry.groundHeight(layout, x0 + (i - 0.5) * res, z0 + (k - 0.5) * res)
 						occupancy = math.clamp((h - (j - 2) * res) / res, 0, 1)
 					end
-					local filled = if j == 1 then Enum.Material.Ground else material
-					materials[i][j][k] = if occupancy > 0 then filled else Enum.Material.Air
+					materials[i][j][k] = if occupancy > 0 then Enum.Material.Ground else Enum.Material.Air
 					occupancies[i][j][k] = occupancy
 				end
 			end
