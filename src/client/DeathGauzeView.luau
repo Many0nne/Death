@@ -8,8 +8,8 @@
 -- de la pointe en éventail tant que la main tient le tissu (DeathGauze.folds). La gaze bouge avec la marche (elle
 -- sautille), le souffle (elle s'épaissit et s'éclaircit lentement), le regard qui tourne (elle traîne un peu) et se
 -- balance après avoir été lâchée. Tout ce qui est en 3D (bras, faux, décor) est derrière elle.
--- Itération 4 : la gaze est épaisse (#169 : un peu moins qu'à l'itération 4 ; Client.DeathSight assombrit la scène au-delà
--- de 5 studs et dessine les halos des lumières juste dessous) ; la trame est plus claire que le fond, pour se lire sur une
+-- Itération 4 : la gaze est épaisse (#169 : un peu moins qu'à l'itération 4 ; Client.DeathSight assombrit la scène de 5 à
+-- 24 studs et dessine les halos des lumières juste dessous) ; la trame est plus claire que le fond, pour se lire sur une
 -- scène noire. Le bas de chaque colonne s'arrête au plus haut de ses deux bords (jamais sous l'ourlet) et la bande du
 -- bord, aussi dense que la gaze à l'ourlet, trace seule la ligne de l'ourlet : plus de marches.
 -- Ordre d'affichage : halos (DisplayOrder -2), gaze (-1), HUD et tout le reste (0 et plus). Les pulsations des cœurs
