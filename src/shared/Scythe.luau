@@ -112,10 +112,10 @@ function Scythe.land(swing: Swing, hit: boolean)
 	swing.phase = if hit then Phase.Wipe else Phase.Recover
 end
 
--- Cette méthode permet d'annuler un coup lorsque la Mort cesse d'être révélée pendant l'armé (dissipée) ou perd le
--- rôle : prête, sans récupération.
+-- Cette méthode permet d'annuler un coup lorsque la Mort cesse d'être révélée pendant l'armé (dissipée), que sa faux
+-- tient une âme ou qu'elle perd le rôle : prête, sans récupération, début effacé (les clients ne jouent pas la frappe).
 function Scythe.cancel(swing: Swing)
-	swing.phase = nil
+	swing.phase, swing.at, swing.landedAt, swing.hit = nil, nil, nil, nil
 end
 
 -- Cette méthode permet de savoir si un coup interdit de basculer le voile lorsque la Mort appuie sur sa touche : pendant

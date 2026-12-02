@@ -160,6 +160,9 @@ function HudFormat.veil(
 	if dispel and dispel > 0 then
 		return string.format("Dans le faisceau : dissipation %d %%", math.floor(dispel * 100 + 0.5)), true
 	end
+	if state ~= "Revealed" then
+		swing = nil
+	end
 	if swing == "WindUp" then
 		return "Armé…", true
 	elseif swing == "Recover" then

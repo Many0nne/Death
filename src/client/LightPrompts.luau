@@ -163,6 +163,10 @@ function LightPrompts.start()
 	player:GetAttributeChangedSignal(LA.LightRole):Connect(refreshAll)
 	player:GetAttributeChangedSignal(MatchAttributes.MortalState):Connect(refreshAll)
 	player:GetAttributeChangedSignal(LA.Veil):Connect(refreshAll)
+	-- nouveau personnage : une invite posée sur lui (« Relever », #144) a pu arriver avant que Character ne le désigne
+	player.CharacterAdded:Connect(function()
+		task.defer(refreshAll)
+	end)
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt

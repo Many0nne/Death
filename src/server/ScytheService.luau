@@ -106,9 +106,10 @@ function ScytheService.new(deps: Deps?)
 		-- Tables ordinaires (une clé faible sur un Player peut être ramassée en pleine manche, #58) : vidées au départ
 		marks = {} :: { [any]: { prompt: any?, root: any? } }, -- mortel marqué -> invite « Relever » posée sur lui
 		boosts = {} :: { [any]: number }, -- mortel -> fin de sa poussée de vitesse (horloge)
-		-- invite -> maintien en cours : mortel qui relève, début (horloge), positions de départ des deux
+		-- invite -> mortel qui relève -> son maintien : début (horloge), positions de départ des deux, fin du maintien
+		-- (plusieurs mortels peuvent relever le même marqué en même temps : chacun son maintien)
 		helps = {} :: {
-			[any]: { helper: any, began: number, helperFrom: Vector3, markedFrom: Vector3, endedAt: number? },
+			[any]: { [any]: { began: number, helperFrom: Vector3, markedFrom: Vector3, endedAt: number? } },
 		},
 		blocked = {} :: { [any]: number }, -- invite cachée après une relève interrompue -> fin (horloge)
 	}, ScytheService)
@@ -333,8 +334,9 @@ function ScytheService:_attach(player)
 	end, function(helper)
 		self:_onHelpBegan(player, prompt, helper)
 	end, function(helper)
-		local help = self.helps[prompt]
-		if help and help.helper == helper then
+		local holds = self.helps[prompt]
+		local help = holds and holds[helper]
+		if help then
 			help.endedAt = self.deps.clock()
 		end
 	end)
@@ -360,8 +362,12 @@ function ScytheService:_onHelpBegan(marked, prompt, helper)
 	if not from or not to or helper == marked then
 		return
 	end
-	self.helps[prompt] = {
-		helper = helper,
+	local holds = self.helps[prompt]
+	if not holds then
+		holds = {}
+		self.helps[prompt] = holds
+	end
+	holds[helper] = {
 		began = self.deps.clock(),
 		helperFrom = from.CFrame.Position,
 		markedFrom = to.CFrame.Position,
@@ -371,12 +377,15 @@ end
 -- Cette méthode permet de relever un marqué lorsqu'un mortel a tenu l'invite jusqu'au bout : rôle, état, maintien
 -- complet et intact (personne n'a bougé), distance et vue revérifiés par le serveur.
 function ScytheService:_onHelp(marked, prompt, helper)
-	local help = self.helps[prompt]
-	self.helps[prompt] = nil
+	local holds = self.helps[prompt]
+	local help = holds and holds[helper]
+	if holds then
+		holds[helper] = nil
+	end
 	if helper == marked or not self:_isAliveMortal(helper) or not self:_isAliveMortal(marked) then
 		return
 	end
-	if not help or help.helper ~= helper then
+	if not help then
 		self.deps.warn(helper.Name .. " : relève refusée, maintien inconnu")
 		return
 	end
@@ -424,33 +433,44 @@ function ScytheService:step()
 	for player in self.marks do
 		self:_attach(player)
 	end
-	for prompt, help in self.helps do
-		-- maintien lâché : plus surveillé, oublié s'il n'a pas été déclenché à temps
-		if help.endedAt then
-			if now - help.endedAt > HELP_RELEASE then
-				self.helps[prompt] = nil
-			end
-			continue
-		end
+	for prompt, holds in self.helps do
 		local marked = nil
 		for player, entry in self.marks do
 			if entry.prompt == prompt then
 				marked = player
 			end
 		end
-		local from = bodyOf(help.helper)
 		local to = if marked then bodyOf(marked) else nil
-		local intact = from ~= nil
-			and to ~= nil
-			and Scythe.helpIntact(help.helperFrom, from.CFrame.Position, help.markedFrom, to.CFrame.Position)
-		if not intact then
-			-- l'invite cachée un instant lâche le maintien du client (Client.LightPrompts)
-			self.helps[prompt] = nil
-			self.blocked[prompt] = now + HELP_BREAK
-			self.deps.notify(help.helper, "relève interrompue : ne bougez pas")
-			if marked then
-				self.deps.notify(marked, "relève interrompue : ne bouge pas")
+		for helper, help in holds do
+			-- maintien lâché : plus surveillé, oublié s'il n'a pas été déclenché à temps
+			if help.endedAt then
+				if now - help.endedAt > HELP_RELEASE then
+					holds[helper] = nil
+				end
+				continue
 			end
+			local from = bodyOf(helper)
+			local helperStill = from ~= nil
+				and Scythe.helpIntact(help.helperFrom, from.CFrame.Position, help.helperFrom, help.helperFrom)
+			local markedStill = to ~= nil
+				and Scythe.helpIntact(help.markedFrom, help.markedFrom, help.markedFrom, to.CFrame.Position)
+			if not markedStill then
+				-- le marqué a bougé : l'invite cachée un instant lâche tous les maintiens (Client.LightPrompts)
+				table.clear(holds)
+				self.blocked[prompt] = now + HELP_BREAK
+				self.deps.notify(helper, "relève interrompue : ne bougez pas")
+				if marked then
+					self.deps.notify(marked, "relève interrompue : ne bouge pas")
+				end
+				break
+			elseif not helperStill then
+				-- celui qui relève a bougé : son maintien seul est perdu
+				holds[helper] = nil
+				self.deps.notify(helper, "relève interrompue : ne bougez pas")
+			end
+		end
+		if next(holds) == nil then
+			self.helps[prompt] = nil
 		end
 	end
 	for prompt, untilTime in self.blocked do
@@ -478,7 +498,8 @@ function ScytheService:step()
 end
 
 -- Cette méthode permet de réagir à un changement d'état d'un mortel lorsque la manche le publie : un ranimé reste (ou
--- devient) marqué ; mort ou sauvé, il n'est plus marqué ; un mortel qui tombe perd sa poussée.
+-- devient) marqué ; mort ou sauvé, il n'est plus marqué ; un mortel qui quitte l'état vivant perd sa poussée (sa
+-- vitesse est rendue : sauvé ou mort pendant la poussée, il la garderait sinon jusqu'à la manche suivante).
 function ScytheService:_onStateChanged(change)
 	local player = change.player
 	if not player then
@@ -490,7 +511,7 @@ function ScytheService:_onStateChanged(change)
 		self:unmark(player)
 	end
 	if change.to ~= Match.MortalState.Alive and self.boosts[player] then
-		self.boosts[player] = nil
+		self:_endBoost(player)
 	end
 end
 
@@ -515,10 +536,8 @@ function ScytheService:_forget(player)
 		self:_detach(entry)
 	end
 	self.boosts[player] = nil
-	for prompt, help in self.helps do
-		if help.helper == player then
-			self.helps[prompt] = nil
-		end
+	for _, holds in self.helps do
+		holds[player] = nil
 	end
 end
 

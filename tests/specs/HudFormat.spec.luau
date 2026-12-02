@@ -164,8 +164,15 @@ return function(T, Loader)
 			T.expectEqual(wipe, "Touché · essuie la faux 2,0 s")
 			T.expectEqual(alert, true)
 			T.expectEqual(
-				(HudFormat.veil("Veiled", nil, "V", nil, "Recover", -0.2, "Clic")),
+				(HudFormat.veil("Revealed", nil, "V", nil, "Recover", -0.2, "Clic")),
 				"Raté · récupération 0,0 s"
+			)
+			local veiling, alertVeiling = HudFormat.veil("Veiling", nil, "V", nil, "Recover", 1, "Clic")
+			T.expectEqual(veiling, "Se voile…", "se voiler pendant la récupération")
+			T.expectEqual(alertVeiling, true)
+			T.expectEqual(
+				(HudFormat.veil("Veiled", 3, "V", nil, "Recover", 0.5, "Clic")),
+				"Voilée · révélation dans 3 s"
 			)
 		end)
 		T.it("un vivant marqué l'est dit à tous (#144)", function()

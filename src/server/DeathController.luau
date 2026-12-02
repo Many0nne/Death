@@ -373,7 +373,8 @@ function DeathController:_publishSwing(player)
 end
 
 -- Cette méthode permet d'avancer le coup de faux d'un joueur Mort lorsqu'une frame passe : la frappe tranche au bout de
--- l'armé (touché décidé par Server.ScytheService ; annulée si elle n'est plus révélée), puis la Mort redevient prête.
+-- l'armé (touché décidé par Server.ScytheService ; annulée si elle n'est plus révélée ou que sa faux tient une âme),
+-- puis la Mort redevient prête.
 function DeathController:_stepSwing(player, veil: DeathRules.VeilState, now: number)
 	local swing = self.swings[player]
 	if not swing then
@@ -386,10 +387,20 @@ function DeathController:_stepSwing(player, veil: DeathRules.VeilState, now: num
 	end
 	local event = Scythe.step(swing, now)
 	if event == "Land" then
-		if not DeathRules.canStrike(veil.state) then
+		-- plus révélée (dissipée) ou la faux tient une âme (lutte commencée pendant l'armé) : coup annulé
+		if not DeathRules.canStrike(veil.state) or self.rooted[player] then
 			Scythe.cancel(swing)
 		else
-			local hit = self.deps.landStrike ~= nil and self.deps.landStrike(player) == true
+			-- la frappe est posée avant de résoudre le touché : une erreur du résolveur ne la rejoue pas à la frame suivante
+			Scythe.land(swing, false)
+			local hit = false
+			if self.deps.landStrike then
+				local ok, result = pcall(self.deps.landStrike, player)
+				hit = ok and result == true
+				if not ok then
+					self.deps.log(string.format("%s : touché non résolu (%s)", player.Name, tostring(result)))
+				end
+			end
 			Scythe.land(swing, hit)
 			if self.deps.playSwing then
 				self.deps.playSwing(player)

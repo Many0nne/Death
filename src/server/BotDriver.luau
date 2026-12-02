@@ -523,7 +523,7 @@ function BotDriver.start(services)
 			end
 			local targets = {}
 			for _, target in aliveTargets() do
-				if (st.refused[target.id] or 0) <= now then
+				if (st.refused["strike:" .. tostring(target.id)] or 0) <= now then
 					table.insert(targets, target)
 				end
 			end
@@ -563,7 +563,9 @@ function BotDriver.start(services)
 				st.memory.since = nil
 				st.veilSince = st.veilSince or now
 				if now - st.veilSince >= VEIL_WAIT then
-					st.refused[goal.id] = now + REFUSED_TRAP_DELAY
+					-- un coup refusé ne cache pas ce mortel au fauchage (mêmes identifiants : UserId)
+					local key = if goal.kind == Goal.Strike then "strike:" .. tostring(goal.id) else goal.id
+					st.refused[key] = now + REFUSED_TRAP_DELAY
 					st.veilSince = nil
 				end
 				action = "wait"
@@ -602,7 +604,7 @@ function BotDriver.start(services)
 	end
 
 	-- Cette méthode permet de faire suivre sa cible à une Mort bot qui arme un coup (#144) : glissement en ligne droite
-	-- à sa WalkSpeed, tournée vers elle, jusqu'à CHASE_STOP.
+	-- à sa WalkSpeed, tournée vers elle, jusqu'à CHASE_STOP ; jamais à travers un mur (le corps ancré ne heurte rien).
 	local function chase(bot, st, dt: number)
 		local root, humanoid = bodyOf(bot)
 		local target = st.target
@@ -612,6 +614,10 @@ function BotDriver.start(services)
 		local flat = Vector3.new(target.Position.X - root.Position.X, 0, target.Position.Z - root.Position.Z)
 		local distance = flat.Magnitude
 		if distance < 1e-3 then
+			return
+		end
+		if not LineOfSight.clear(root.Position, target.Position, target) then
+			root.AssemblyLinearVelocity = Vector3.zero
 			return
 		end
 		local step = math.clamp(distance - CHASE_STOP, 0, humanoid.WalkSpeed * dt)

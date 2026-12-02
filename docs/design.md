@@ -121,7 +121,7 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   - **Contrat pour l'animation définitive (#150) et le cœur (#143)**, attributs publics (`Shared.ScytheAttributes`) :
     sur la Mort (Player, ou mannequin d'un bot Mort), `DeathSwing` (`"WindUp"` armé, `"Recover"` récupération,
     `"Wipe"` essuie ; nil : prête), `DeathSwingAt` (début du dernier coup, horloge du serveur ; la frappe tranche à
-    `DeathSwingAt + 0,4 s`, gardé après le coup), `DeathSwingHit` (touché ou raté, écrit quand la frappe tranche) ;
+    `DeathSwingAt + 0,4 s`, gardé après le coup, effacé si le coup est annulé pendant l'armé), `DeathSwingHit` (touché ou raté, écrit quand la frappe tranche) ;
     sur chaque mortel, `DeathMarked` (true tant qu'il est marqué, ce que #143 lit pour emballer le cœur),
     `DeathMarkedAt`, `DeathHit` (`"Mark"` ou `"Down"`) et `DeathHitAt` (dernier coup reçu, pour le geste du touché).
     Gestes provisoires à remplacer par #150 : viewmodel `Shared.DeathViewmodelPose` état `Swing` (armé vers la faux

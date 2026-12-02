@@ -8,7 +8,8 @@ return table.freeze({
 	-- un touché), nil quand elle peut frapper (ou n'est pas révélée) ;
 	Swing = "DeathSwing",
 	-- début du dernier coup (horloge du serveur, workspace:GetServerTimeNow) : la frappe tranche à DeathSwingAt +
-	-- Scythe.WINDUP ; gardé après le coup (l'âge du geste se lit dessus), remplacé au coup suivant ;
+	-- Scythe.WINDUP ; gardé après le coup (l'âge du geste se lit dessus), remplacé au coup suivant, nil après un coup
+	-- annulé pendant l'armé (dissipée, lutte pour une âme) ;
 	SwingAt = "DeathSwingAt",
 	-- le dernier coup a touché (true) ou raté (false), écrit quand la frappe tranche ; nil pendant l'armé
 	SwingHit = "DeathSwingHit",
