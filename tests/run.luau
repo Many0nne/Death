@@ -1,6 +1,6 @@
 -- Point d'entrée des tests : `lune run tests/run.luau` depuis la racine du repo.
 -- Exécute tous les fichiers tests/specs/*.spec.luau (chacun retourne `function(T, Loader, Lib)`) et sort en code 1
--- si un test échoue.
+-- si un test échoue. `lune run tests/run.luau -- Farm Scatter` ne lance que les specs dont le nom contient un des mots.
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 local process = require("@lune/process")
@@ -16,7 +16,11 @@ local SPECS_DIR = "tests/specs"
 
 local specs = {}
 for _, name in fs.readDir(SPECS_DIR) do
-	if string.match(name, "%.spec%.luau$") then
+	local wanted = #process.args == 0
+	for _, word in process.args do
+		wanted = wanted or string.find(name, word, 1, true) ~= nil
+	end
+	if string.match(name, "%.spec%.luau$") and wanted then
 		table.insert(specs, name)
 	end
 end

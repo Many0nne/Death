@@ -1,40 +1,31 @@
--- Ferme de la v2 (#147, docs/design.md « Première carte v2 ») : description valide, bâtiments à plusieurs issues,
--- boucles dehors sans cul-de-sac, lumières, apparitions loin de la sortie, emplacements tagués, budget de blocs, et
--- construction par Server.HouseBuilder (maïs traversable, eau barrée, brume, blocs gris).
+-- Ferme de la v2 (#147, disposition refaite en #159 selon docs/carte-regles.md) : description valide, bâtiments à
+-- plusieurs issues, boucles dehors sans cul-de-sac, part dehors, placement naturel (Shared.Scatter), structures de
+-- poursuite, zones mortes et lignes de vue (Shared.MapMetrics), repères, relief, maïs, objectifs, emplacements tagués,
+-- budget de blocs, et construction par Server.HouseBuilder (maïs et buissons traversables, eau barrée, blocs gris).
 return function(T, Loader)
 	local loader = Loader.new()
 	local FarmLayout = loader:require("src/shared/FarmLayout")
 	local HouseGeometry = loader:require("src/shared/HouseGeometry")
 	local HouseBuilder = loader:require("src/server/HouseBuilder")
 	local MapTags = loader:require("src/shared/MapTags")
+	local MapMetrics = loader:require("src/shared/MapMetrics")
+	local Escape = loader:require("src/shared/Escape")
 	local GameConfig = loader:require("src/shared/GameConfig")
 
 	local errors, plan = HouseGeometry.validate(FarmLayout)
 	local byId = HouseGeometry.roomsById(FarmLayout)
+	local raster = MapMetrics.raster(FarmLayout, plan or HouseGeometry.build(FarmLayout))
+	local structures = MapMetrics.structures(FarmLayout)
 
-	-- Bâtiments : pièces de chacun (le reste est dehors)
-	local BUILDINGS = {
-		Farmhouse = {
-			"Common",
-			"Hall",
-			"Pantry",
-			"Parlour",
-			"Scullery",
-			"Stairs",
-			"Landing",
-			"BedroomSouth",
-			"BedroomNorth",
-			"Storeroom",
-		},
-		Barn = { "Nave", "Bays", "Mezzanine", "BarnStairs" },
-		Hangar = { "Hangar" },
-		Stable = { "Stable" },
-		Cabin = { "Cabin" },
-	}
+	-- Bâtiments : pièces intérieures du rez qui se touchent (MapMetrics.structures), avec leurs étages
 	local buildingOf = {}
-	for name, rooms in BUILDINGS do
-		for _, id in rooms do
-			buildingOf[id] = name
+	for _, room in FarmLayout.rooms do
+		if not room.outdoor then
+			for _, s in structures do
+				if s.strong and room.x0 >= s.x0 and room.x1 <= s.x1 and room.z0 >= s.z0 and room.z1 <= s.z1 then
+					buildingOf[room.id] = s.id
+				end
+			end
 		end
 	end
 
@@ -60,15 +51,26 @@ return function(T, Loader)
 		return nil
 	end
 
+	-- Cette méthode permet de lister les éléments du terrain d'un type lorsque l'on vérifie le placement naturel.
+	local function featuresOf(kind: string, prefix: string?)
+		local list = {}
+		for _, f in FarmLayout.features do
+			if f.kind == kind and (not prefix or string.sub(f.id, 1, #prefix) == prefix) then
+				table.insert(list, f)
+			end
+		end
+		return list
+	end
+
 	T.describe("FarmLayout : description", function()
 		T.it("est valide (aucune incohérence relevée)", function()
 			T.expect(#errors == 0, table.concat(errors, "\n"))
 		end)
 
-		T.it("couvre environ 350 × 350 studs, tout le domaine pavé de pièces et de zones", function()
+		T.it("garde environ 340 × 340 studs, tout le domaine pavé de pièces et de zones", function()
 			local b = FarmLayout.bounds
 			local w, d = b.x1 - b.x0, b.z1 - b.z0
-			T.expect(w >= 300 and w <= 400 and d >= 300 and d <= 400, string.format("%d × %d", w, d))
+			T.expect(w >= 320 and w <= 360 and d >= 320 and d <= 360, string.format("%d × %d", w, d))
 			local area = 0
 			for _, room in FarmLayout.rooms do
 				if room.level == 0 then
@@ -78,35 +80,32 @@ return function(T, Loader)
 			T.expectEqual(area, w * d, "rez-de-chaussée et dehors pavent le terrain sans trou")
 		end)
 
-		T.it("garde au moins la moitié de la surface praticable dehors", function()
-			local inside, outside = 0, 0
-			for _, room in FarmLayout.rooms do
-				local area = (room.x1 - room.x0) * (room.z1 - room.z0)
-				if room.outdoor then
-					outside += area
-				else
-					inside += area * (room.levels or 1)
-				end
+		T.it("met environ 70 % de la surface praticable dehors (chaque sol compté une fois)", function()
+			local share = MapMetrics.outdoorShare(FarmLayout)
+			T.expect(share.share >= 0.66 and share.share <= 0.74, string.format("dehors %.1f %%", 100 * share.share))
+		end)
+
+		T.it("donne la même carte à chaque construction (graine fixe)", function()
+			local again = Loader.new():require("src/shared/FarmLayout")
+			T.expectEqual(#again.features, #FarmLayout.features)
+			for i, f in FarmLayout.features do
+				local g = again.features[i]
+				T.expect(g.id == f.id and g.x == f.x and g.z == f.z, f.id)
 			end
-			T.expect(
-				outside / (inside + outside) >= 0.5,
-				string.format("dehors %.0f %%", 100 * outside / (inside + outside))
-			)
 		end)
 	end)
 
 	T.describe("FarmLayout : bâtiments", function()
-		T.it("a un corps de ferme d'environ 8 pièces sur deux niveaux", function()
-			local rooms, levels = 0, {}
-			for _, id in BUILDINGS.Farmhouse do
-				local room = byId[id]
-				levels[room.level] = true
-				if not room.stairs and id ~= "Hall" and id ~= "Landing" then
-					rooms += 1
-				end
+		T.it("a au moins trois bâtiments à l'intérieur sérieux (trois pièces ou plus)", function()
+			local rooms = {}
+			for id, building in buildingOf do
+				rooms[building] = (rooms[building] or 0) + (if byId[id].stairs then 0 else 1)
 			end
-			T.expect(rooms >= 7 and rooms <= 10, rooms .. " pièces")
-			T.expect(levels[0] and levels[1], "deux niveaux")
+			local serious = 0
+			for _, n in rooms do
+				serious += if n >= 3 then 1 else 0
+			end
+			T.expect(serious >= 3, serious .. " bâtiments à trois pièces ou plus")
 		end)
 
 		T.it("donne au moins deux issues vers le dehors à chaque bâtiment", function()
@@ -121,8 +120,10 @@ return function(T, Loader)
 					end
 				end
 			end
-			for name in BUILDINGS do
-				T.expect((exits[name] or 0) >= 2, name .. " : " .. tostring(exits[name]) .. " issue(s)")
+			for _, s in structures do
+				if byId[s.id] then
+					T.expect((exits[s.id] or 0) >= 2, s.id .. " : " .. tostring(exits[s.id]) .. " issue(s)")
+				end
 			end
 		end)
 
@@ -135,24 +136,22 @@ return function(T, Loader)
 				end
 				if door.id == "HangarOpen" then
 					local depth = byId.Hangar.z1 - byId.Hangar.z0
-					T.expect(door.width >= depth * 0.8, "côté du hangar presque entièrement ouvert")
+					T.expect(door.width >= depth * 0.5, "côté du hangar largement ouvert")
 				end
 			end
 			T.expect(big >= 2, "grandes portes de la grange")
 		end)
 
 		T.it("entoure chaque bâtiment de zones extérieures (on en fait le tour dehors)", function()
-			for name, rooms in BUILDINGS do
-				local x0, x1, z0, z1 = math.huge, -math.huge, math.huge, -math.huge
-				for _, id in rooms do
-					local r = byId[id]
-					x0, x1, z0, z1 = math.min(x0, r.x0), math.max(x1, r.x1), math.min(z0, r.z0), math.max(z1, r.z1)
+			for _, s in structures do
+				if not byId[s.id] then
+					continue
 				end
-				for x = x0 + 0.5, x1 - 0.5, 1 do
-					T.expect(outdoorAt(x, z0 - 0.25) and outdoorAt(x, z1 + 0.25), name .. " : bord nord ou sud")
+				for x = s.x0 + 0.5, s.x1 - 0.5, 1 do
+					T.expect(outdoorAt(x, s.z0 - 0.25) and outdoorAt(x, s.z1 + 0.25), s.id .. " : bord nord ou sud")
 				end
-				for z = z0 + 0.5, z1 - 0.5, 1 do
-					T.expect(outdoorAt(x0 - 0.25, z) and outdoorAt(x1 + 0.25, z), name .. " : bord est ou ouest")
+				for z = s.z0 + 0.5, s.z1 - 0.5, 1 do
+					T.expect(outdoorAt(s.x0 - 0.25, z) and outdoorAt(s.x1 + 0.25, z), s.id .. " : bord est ou ouest")
 				end
 			end
 		end)
@@ -184,19 +183,6 @@ return function(T, Loader)
 			return false
 		end
 
-		T.it("relie chaque zone extérieure à au moins deux autres", function()
-			local degree = {}
-			for _, l in links do
-				degree[l.a] = (degree[l.a] or 0) + 1
-				degree[l.b] = (degree[l.b] or 0) + 1
-			end
-			for _, room in FarmLayout.rooms do
-				if room.outdoor then
-					T.expect((degree[room.id] or 0) >= 2, room.id .. " : cul-de-sac")
-				end
-			end
-		end)
-
 		T.it("ne laisse aucune pièce ni zone en cul-de-sac (deux voisines au moins)", function()
 			local graph = HouseGeometry.neighbors(FarmLayout)
 			for _, room in FarmLayout.rooms do
@@ -218,57 +204,158 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("FarmLayout : lumières et terrain", function()
-		T.it("n'éclaire que le porche, la cour, la grange, le ponton (et le lustre de la salle commune)", function()
-			local rooms = {}
-			for _, lamp in FarmLayout.lamps do
-				rooms[lamp.room] = (rooms[lamp.room] or 0) + 1
+	T.describe("FarmLayout : placement naturel (règles 11 et 12)", function()
+		T.it("pose des arbres, buissons, rochers et souches, sans grille ni alignement", function()
+			local trees = featuresOf("Tree", "Tree")
+			T.expect(#trees >= 50, #trees .. " arbres")
+			T.expect(#featuresOf("Bush") >= 100, "buissons")
+			T.expect(#featuresOf("Rock") >= 10, "rochers")
+			T.expect(#featuresOf("Stump") >= 8, "souches")
+			-- Hors verger (planté en rangs), jamais quatre arbres sur une même ligne nord-sud ou est-ouest
+			local columns, rows = {}, {}
+			for _, t in trees do
+				local cx, cz = math.floor(t.x + 0.5), math.floor(t.z + 0.5)
+				columns[cx] = (columns[cx] or 0) + 1
+				rows[cz] = (rows[cz] or 0) + 1
 			end
-			T.expectEqual(#FarmLayout.lamps, 5)
-			for _, id in { "Approach", "Yard", "Nave", "Pond", "Common" } do
-				T.expectEqual(rooms[id], 1, id)
+			for v, n in columns do
+				T.expect(n < 4, string.format("%d arbres alignés en x = %d", n, v))
 			end
-			local lit = 0
-			for _, room in FarmLayout.rooms do
-				lit += if room.lit then 1 else 0
+			for v, n in rows do
+				T.expect(n < 4, string.format("%d arbres alignés en z = %d", n, v))
 			end
-			T.expectEqual(lit, 5, "le reste dans le noir")
 		end)
 
-		T.it("pose un maïs haut qu'on traverse et une eau qu'on contourne", function()
-			local corn, barriers, waters = 0, 0, 0
-			for _, p in plan.pieces do
-				if p.kind == "Corn" then
-					corn += 1
-					T.expect(p.size.Y > 6, "maïs plus haut que les yeux")
-				elseif p.kind == "Barrier" then
-					barriers += 1
-				elseif p.kind == "Water" then
-					waters += 1
+		T.it("serre les arbres en bosquets et ouvre des clairières (environ un quart des bois)", function()
+			local wooded, clear = 0, 0
+			for x = 2, 338, 4 do
+				for z = 2, 338, 4 do
+					if FarmLayout.woodAt(x, z) >= 0.5 then
+						wooded += 1
+						clear += if FarmLayout.treeDensity(x, z) == 0 then 1 else 0
+					end
 				end
 			end
-			T.expect(corn > 50, corn .. " rangs de maïs")
-			T.expect(waters >= 1 and barriers == waters, "une barrière par bassin")
+			local share = clear / wooded
+			T.expect(share >= 0.2 and share <= 0.4, string.format("clairières : %.0f %% des bois", 100 * share))
+			-- Bosquet : des arbres à moins de 16 studs l'un de l'autre ; lisière : jusqu'à plus de 30
+			local nearest = {}
+			local trees = featuresOf("Tree", "Tree")
+			for i, a in trees do
+				local best = math.huge
+				for j, b in trees do
+					if i ~= j then
+						best = math.min(best, math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2))
+					end
+				end
+				table.insert(nearest, best)
+			end
+			table.sort(nearest)
+			T.expect(nearest[1] < 16, string.format("arbres les plus serrés à %.0f studs", nearest[1]))
+			T.expect(nearest[#nearest] > 30, string.format("arbre le plus isolé à %.0f studs", nearest[#nearest]))
 		end)
 
-		T.it("met la camionnette dans la cour", function()
-			T.expectEqual(FarmLayout.car.room, "Yard")
-			T.expectEqual(FarmLayout.car.shape, "Van")
-		end)
-
-		T.it("reste sous le budget de blocs de la maison v1 (≈ 3 150)", function()
-			local visible = 0
-			for _, p in plan.pieces do
-				if p.kind ~= "Zone" and p.kind ~= "Anchor" and p.kind ~= "Boundary" and p.kind ~= "Barrier" then
-					visible += 1
+		T.it("garde les éléments naturels hors des bâtiments, devant les portes et autour des structures", function()
+			for _, f in FarmLayout.features do
+				local natural = f.kind == "Tree" or f.kind == "Rock" or f.kind == "Stump" or f.kind == "Bush"
+				local planted = string.sub(f.id, 1, 7) == "Orchard" or f.id == "LimeTree"
+				if natural and not planted then
+					T.expect(
+						not FarmLayout.naturalBlocked(f.x, f.z, 0.5, f.kind == "Bush"),
+						f.id .. " en zone interdite"
+					)
 				end
 			end
-			T.expect(#plan.pieces < 3150, #plan.pieces .. " blocs")
-			T.expect(visible > 500, visible .. " blocs visibles")
 		end)
 	end)
 
-	T.describe("FarmLayout : emplacements tagués", function()
+	T.describe("FarmLayout : structures, vues, repères (règles 3 à 5, 9, 10, 13, 14)", function()
+		T.it("met une structure de poursuite dans environ 60 % des cellules de 57 studs", function()
+			local cells = MapMetrics.cells(FarmLayout, raster, structures)
+			T.expect(
+				cells.share >= 0.5 and cells.share <= 0.75,
+				string.format("%d / %d cellules (%.0f %%)", cells.withStructure, cells.playable, 100 * cells.share)
+			)
+		end)
+
+		T.it("ne colle jamais deux structures fortes (un espace faible entre elles)", function()
+			local gap, a, b = MapMetrics.strongGap(structures)
+			T.expect(
+				gap >= FarmLayout.CLEARANCE,
+				string.format("%s et %s à %.1f studs", tostring(a), tostring(b), gap)
+			)
+		end)
+
+		T.it("ne laisse aucun point dehors à plus de 115 studs d'un obstacle qui coupe la vue", function()
+			local dead, at = MapMetrics.deadZone(raster)
+			T.expect(dead <= 115, string.format("%.0f studs en (%.0f, %.0f)", dead, at[1], at[2]))
+		end)
+
+		T.it("coupe presque toutes les lignes de vue au-delà de 115 studs", function()
+			local sight = MapMetrics.sightLines(raster, 12, 24, 115)
+			T.expect(sight.over <= 0.01, string.format("%.2f %% des rayons au-delà de 115 studs", 100 * sight.over))
+		end)
+
+		T.it("dresse un ou deux repères d'au moins 40 studs, visibles de loin", function()
+			local tops = MapMetrics.landmarkTops(FarmLayout)
+			T.expect(#tops >= 1 and #tops <= 2, #tops .. " repères hauts")
+			for _, f in FarmLayout.features do
+				if f.kind == "Silo" then
+					T.expect(f.height >= 40, "silo")
+				end
+			end
+			T.expect(MapMetrics.landmarkShare(raster, tops, 16) >= 0.35, "repère caché de presque toute la carte")
+		end)
+
+		T.it("a des repères locaux distincts et une lumière par grande zone", function()
+			local locals = { DeadOak = false, LimeTree = false, Scarecrow = false, Calvary = false, Pontoon = false }
+			for _, list in { FarmLayout.features, FarmLayout.props, FarmLayout.decor } do
+				for _, item in list do
+					if locals[item.id] ~= nil then
+						locals[item.id] = true
+					end
+				end
+			end
+			for id, found in locals do
+				T.expect(found, "repère local " .. id)
+			end
+			-- Une lampe dehors dans chaque quart de la carte
+			local quarters = {}
+			for _, lamp in FarmLayout.lamps do
+				if byId[lamp.room].outdoor then
+					quarters[(if lamp.x < 170 then 0 else 1) + (if lamp.z < 170 then 0 else 2)] = true
+				end
+			end
+			for q = 0, 3 do
+				T.expect(quarters[q], "quart sans lumière " .. q)
+			end
+		end)
+
+		T.it(
+			"a deux ou trois buttes de 8 à 12 studs sur 60 à 100 de large, franchissables, sans bâtiment",
+			function()
+				T.expect(#FarmLayout.hills >= 2 and #FarmLayout.hills <= 3, #FarmLayout.hills .. " buttes")
+				for _, h in FarmLayout.hills do
+					T.expect(h.height >= 8 and h.height <= 12, h.id .. " : hauteur")
+					T.expect(2 * h.radius >= 60 and 2 * h.radius <= 100, h.id .. " : largeur")
+					T.expect(HouseGeometry.hillSlope(h) <= HouseGeometry.MAX_HILL_SLOPE, h.id .. " : pente")
+				end
+			end
+		)
+
+		T.it("plante le maïs en bandes de 6 à 8 studs de haut, 30 à 60 de large, minoritaires", function()
+			local corn = 0
+			for _, f in featuresOf("Corn") do
+				local width = math.min(f.x1 - f.x0, f.z1 - f.z0)
+				T.expect(width >= 30 and width <= 60, f.id .. " : largeur " .. width)
+				corn += (f.x1 - f.x0) * (f.z1 - f.z0)
+			end
+			T.expect(HouseGeometry.CORN.height >= 6 and HouseGeometry.CORN.height <= 8, "hauteur du maïs")
+			T.expect(corn < MapMetrics.outdoorShare(FarmLayout).outdoor / 4, "le maïs ne fait pas la carte")
+		end)
+	end)
+
+	T.describe("FarmLayout : emplacements tagués et objectifs (règles 7 et 8)", function()
 		local exit = tagged(MapTags.Exit)[1]
 
 		T.it("fait apparaître les mortels à plus de 150 studs de la sortie, la Mort loin d'eux", function()
@@ -285,29 +372,39 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("répartit une vingtaine d'emplacements d'objectif entre bâtiments et dehors, loin du but", function()
+		T.it("met la camionnette près du centre, chaque emplacement d'objectif loin d'elle et du bord", function()
+			local b = FarmLayout.bounds
+			local car = FarmLayout.car
+			local d = math.sqrt((car.x - (b.x0 + b.x1) / 2) ^ 2 + (car.z - (b.z0 + b.z1) / 2) ^ 2)
+			T.expect(d <= 40, string.format("camionnette à %.0f studs du centre", d))
+			local rules = {
+				edge = GameConfig.OBJECTIVE_EDGE,
+				bounds = b,
+				car = car,
+				carDistance = GameConfig.OBJECTIVE_CAR_DISTANCE,
+			}
 			local spots = tagged(MapTags.KeySpot)
-			T.expect(#spots >= 18 and #spots <= 25, #spots .. " emplacements")
-			local inside, outside, rooms = 0, 0, {}
+			T.expect(#spots >= 12, #spots .. " emplacements")
+			local inside, outside = 0, 0
 			for _, s in spots do
-				rooms[s.room] = true
+				local spot = { id = s.name, room = s.room, x = s.center.X, z = s.center.Z, spacing = 0 }
+				T.expect(Escape.isObjectiveCandidate(spot, rules :: any), s.name .. " trop près du but ou du bord")
 				if byId[s.room].outdoor then
 					outside += 1
 				else
 					inside += 1
 				end
-				T.expect(s.room ~= "Yard" and s.room ~= exit.room, s.name .. " trop près du but")
 			end
-			T.expect(inside >= 6 and outside >= 6, string.format("%d dedans, %d dehors", inside, outside))
+			T.expect(inside >= 4 and outside >= 4, string.format("%d dedans, %d dehors", inside, outside))
 		end)
 
-		T.it("tague une quarantaine de points de bascule des trois types, sur des portes existantes", function()
+		T.it("tague une cinquantaine de points de bascule des trois types, sur des portes existantes", function()
 			local doors = {}
 			for _, door in FarmLayout.doors do
 				doors[door.id] = true
 			end
 			local points = tagged(MapTags.TippingPoint)
-			T.expect(#points >= 35 and #points <= 50, #points .. " points de bascule")
+			T.expect(#points >= 35 and #points <= 60, #points .. " points de bascule")
 			local kinds = {}
 			for _, p in points do
 				local kind = p.attributes[MapTags.Attributes.TippingKind]
@@ -325,13 +422,24 @@ return function(T, Loader)
 			local candidates = tagged(MapTags.TrapCandidate)
 			local kinds = {}
 			for _, p in candidates do
-				T.expectEqual(buildingOf[p.room], "Farmhouse", p.name)
+				T.expectEqual(buildingOf[p.room], buildingOf.Common, p.name)
 				local kind = p.attributes[MapTags.Attributes.TrapKind]
 				kinds[kind] = (kinds[kind] or 0) + 1
 			end
 			T.expectEqual(kinds.Chandelier, 1)
 			T.expect((kinds.Shelf or 0) >= 1 and (kinds.WetFloor or 0) >= 1, "étagère et carrelage")
 			T.expectEqual(#tagged(MapTags.Breaker), 1, "disjoncteur (lu par LightService)")
+		end)
+
+		T.it("reste sous un budget de 3 500 blocs", function()
+			local visible = 0
+			for _, p in plan.pieces do
+				if p.kind ~= "Zone" and p.kind ~= "Anchor" and p.kind ~= "Boundary" and p.kind ~= "Barrier" then
+					visible += 1
+				end
+			end
+			T.expect(#plan.pieces < 3500, #plan.pieces .. " blocs")
+			T.expect(visible > 1500, visible .. " blocs visibles")
 		end)
 	end)
 
@@ -340,35 +448,37 @@ return function(T, Loader)
 		local farm = HouseBuilder.build(world)
 
 		T.it("construit la ferme par défaut, la camionnette taguée dans la cour", function()
-			T.expect(farm:FindFirstChild("Yard"), "dossier Yard")
-			local van = farm.Yard.EscapeCar
+			local van = farm[FarmLayout.car.room].EscapeCar
+			T.expectEqual(byId[FarmLayout.car.room].name, "Cour")
 			T.expect(van:HasTag(MapTags.EscapeCar) and van.PrimaryPart ~= nil, "camionnette")
 			T.expect(van:FindFirstChild("Cargo"), "caisse de la camionnette")
+			T.expect(farm:FindFirstChild("Silo", true) and farm:FindFirstChild("Windmill", true), "silo et moulin")
 		end)
 
-		T.it(
-			"rend le maïs traversable et la surface de l'eau sans collision, barrée par un bloc invisible",
-			function()
-				local corn, emitters = 0, 0
-				for _, d in farm:GetDescendants() do
-					if d:IsA("BasePart") and d:HasTag(MapTags.Corn) then
+		T.it("rend le maïs et les buissons traversables (ils arrêtent la vue), l'eau barrée", function()
+			local corn, bushes, emitters = 0, 0, 0
+			for _, d in farm:GetDescendants() do
+				if d:IsA("BasePart") and (d:HasTag(MapTags.Corn) or d:HasTag(MapTags.Bush)) then
+					if d:HasTag(MapTags.Corn) then
 						corn += 1
-						T.expect(
-							not d.CanCollide and d.CanQuery and d.Transparency == 0,
-							d.Name .. " : traversable, arrête la vue"
-						)
-					elseif d:IsA("ParticleEmitter") then
-						emitters += 1
+					else
+						bushes += 1
 					end
+					T.expect(
+						not d.CanCollide and d.CanQuery and d.Transparency == 0,
+						d.Name .. " : traversable, arrête la vue"
+					)
+				elseif d:IsA("ParticleEmitter") then
+					emitters += 1
 				end
-				T.expect(corn > 50, "maïs")
-				T.expect(emitters >= 3, "brume au sol")
-				local water = farm.Pond.PondWest
-				T.expect(water:HasTag(MapTags.Water) and not water.CanCollide, "eau")
-				local barrier = farm.Pond.PondWestBarrier
-				T.expect(barrier.CanCollide and barrier.Transparency == 1 and not barrier.CanQuery, "barrière")
 			end
-		)
+			T.expect(corn > 50 and bushes > 100, string.format("maïs %d, buissons %d", corn, bushes))
+			T.expect(emitters >= 3, "brume au sol")
+			local water = farm:FindFirstChild("PondWest", true)
+			T.expect(water and water:HasTag(MapTags.Water) and not water.CanCollide, "eau")
+			local barrier = farm:FindFirstChild("PondWestBarrier", true)
+			T.expect(barrier and barrier.CanCollide and barrier.Transparency == 1 and not barrier.CanQuery, "barrière")
+		end)
 
 		T.it("rejette une teinte inconnue, colore chaque teinte connue", function()
 			local broken = table.clone(FarmLayout)
@@ -380,7 +490,7 @@ return function(T, Loader)
 				found = found or string.find(e, "teinte inconnue Planck", 1, true) ~= nil
 			end
 			T.expect(found, "teinte inconnue signalée")
-			T.expectEqual(farm.Pond.Pontoon.Color, HouseBuilder.COLORS.Planks)
+			T.expectEqual((farm:FindFirstChild("Pontoon", true) :: BasePart).Color, HouseBuilder.COLORS.Planks)
 			for _, tint in HouseGeometry.TINTS do
 				T.expect(HouseBuilder.COLORS[tint] ~= nil, tint .. " sans couleur")
 			end

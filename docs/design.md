@@ -144,40 +144,52 @@ Détaillés dans [parcours-joueur.md](parcours-joueur.md).
 Lobby explorable, brumeux : la Mort y dépose ses âmes, essaie ses capes et ses faux, croise d'autres joueurs.
 
 ## Première carte v2 : la ferme isolée, la nuit
-Codée (#147) : `src/shared/FarmLayout.luau`, construite par `Server.HouseBuilder` en **blocs gris** (aucun habillage).
-Elle remplace la maison de la v1, gardée comme banc d'essai des tests (`tests/fixtures/HouseLayout.luau`). Plan sans
-Studio : `docs/plan/plan.svg` et `docs/plan/ferme-3d.html` (`lune run tools/house-map`) ; mesures :
-`lune run tools/house-report` ; captures : `docs/captures/`.
-- **Taille** : 340 × 340 studs dans la clôture, forêt dense au-delà (décor). Mesuré : 16 628 studs² dans les bâtiments
-  (deux niveaux comptés), 104 824 dehors, dont 4 340 d'eau et 9 504 de maïs : **86 % de la surface praticable est
-  dehors**. La cible « la moitié dehors » demanderait des bâtiments environ six fois plus grands à cette taille, ou une
-  carte d'environ 170 studs de côté : la taille a été préférée (chasse ouverte), à arbitrer après le premier test.
-- **Bâtiments** (chacun a au moins deux issues, et on en fait le tour dehors) :
-  - **corps de ferme** (56 × 44, deux niveaux : 7 pièces, couloir, palier, escalier) : salle commune (lustre,
-    carrelage mouillé, étagère), couloir, cellier, séjour, arrière-cuisine de plain-pied (disjoncteur) ; à l'étage
-    palier, deux chambres, réserve à grain. Six portes vers le dehors (porche, verger, cour ×2, potager ×2) ;
-  - **grange** (70 × 50) : nef sur deux niveaux, deux grandes portes (cour, meules), porte arrière (enclos), porte
-    nord ; remise sous une **mezzanine** ouverte sur la nef (on saute 12 studs) ; escalier dans l'angle ;
-  - **hangar** (48 × 44) ouvert côté cour sur 40 studs, tracteur, établi, portes au sud, à l'est et au nord ;
-  - **étable** (90 × 26) : long couloir, six cases le long du mur nord, une porte à chaque bout, une au sud, une au fond
-    de la première case ;
-  - **cabane** de lisière (20 × 18), trois portes.
-- **Dehors** (19 zones, toutes reliées en boucles, aucun passage obligé) : cour en terre battue avec la **camionnette**,
-  champ de maïs en quatre carrés (rangs de 8 studs, sans collision : il cache la vue et arrête la lampe torche, pas le passage), étang en deux
-  bassins traversé par un **ponton**, verger, potager et pré avec murets (2,5 studs, on les saute), meules, bûcher, puits,
-  enclos à clôture de bois (deux passages), lisière nord et bois de l'est. Brume au sol (particules) sur l'étang, le
-  champ, le verger et le pré.
-- **Contraintes** (vérifiées par `tests/specs/FarmLayout.spec.luau`) : aucun cul-de-sac (chaque pièce et zone a deux
-  voisines au moins, aucun passage obligé dehors), le tour de chaque bâtiment se fait dehors, chaque sortie à plus de
-  150 studs des apparitions des mortels.
-- **Lumières** : porche, lampadaire de la cour, lampe suspendue de la grange, lanterne du ponton, plus le lustre de la
-  salle commune (gardé comme piège) ; le reste dans le noir.
-- **Emplacements tagués** (`Shared.MapTags`) : 5 apparitions de mortels à la lisière nord, à **324 à 347 studs** de la
-  sortie (portail au sud-est) ; 3 apparitions de la Mort (hangar, enclos, pré), la plus proche à 192 studs d'un mortel ;
-  **21 emplacements d'objectif** (11 dans les bâtiments, 10 dehors, aucun dans la cour ni à l'entrée) ; **44 points de
-  bascule** tagués `TippingPoint` (30 portes, 10 chutes en travers, 4 outils), pas encore codés (#146).
+Codée (#147), disposition refaite en #159 selon les règles des cartes du genre
+([carte-regles.md](carte-regles.md) : règles chiffrées, sources, mesures) : `src/shared/FarmLayout.luau`, construite
+par `Server.HouseBuilder` en **blocs gris** (aucun habillage), relief en Terrain. Elle remplace la maison de la v1,
+gardée comme banc d'essai des tests (`tests/fixtures/HouseLayout.luau`). Plan sans Studio : `docs/plan/plan.svg` et
+`docs/plan/ferme-3d.html` (`lune run tools/house-map`) ; mesures : `lune run tools/house-report` ; captures :
+`docs/captures/` (comparaison avant / après #159 : `docs/captures/v159/`).
+- **Taille** : 340 × 340 studs dans la clôture, forêt dense au-delà (décor). **Décision (#153)** : on garde la taille
+  (dans la moyenne du genre) et on vise **~70 % dehors** en ajoutant des bâtiments. Mesuré : 33 056 studs² de sols
+  dans les bâtiments (chaque sol compté une fois), 87 884 dehors dont 2 640 d'eau et 3 552 de maïs : **72 % dehors**
+  (68 % selon la mesure de #147, qui comptait une nef à chaque niveau).
+- **Bâtiments** (chacun a au moins deux issues, et on en fait le tour dehors ; trois à l'intérieur sérieux) :
+  - **corps de ferme** (64 × 48, deux niveaux : salle commune, séjour, couloir, cellier, arrière-cuisine, escalier ; à
+    l'étage palier, deux chambres, réserve à grain), huit portes vers le dehors ;
+  - **grange** (100 × 60) : nef sur deux niveaux, deux grandes portes (cour, lisière), remise sous une **mezzanine**
+    ouverte sur la nef (on saute 12 studs), sellerie, escalier ;
+  - **étable** (36 × 104) : salle haute, cases sous un **fenil** ouvert sur la salle (on saute), laiterie, escalier ;
+  - **maison du commis** dans la cour (cuisine, dortoir, lavoir), **hangar** ouvert sur la cour, **atelier** et sa
+    remise, **charretterie** ouverte, **bergerie**, **grenier**, **porcherie**, **poulailler**, **cabane** de l'étang.
+- **Dehors** : douze régions nommées (cour, pré du sud, potager, entrée, abords de la bergerie, devant de la ferme,
+  chemin de la charretterie, champ de maïs, abords du hangar, butte du moulin, lisière nord, étang), découpées
+  automatiquement en zones autour des bâtiments, toutes reliées en boucles. Bois et bosquets posés par un **disque de
+  Poisson** à densité variable (`Shared.Scatter`, graine fixe) : 89 arbres, 199 buissons (traversables, ils cachent la
+  vue), 20 rochers, 20 souches, clairières sur 28 % des bois ; verger planté en rangs, haies bocagères. Buissons
+  supplémentaires là où la vue portait au-delà de 115 studs (`lune run tools/house-haies`).
+- **Structures de poursuite** (règle 3) : bâtiments, silo, moulin, meules, tas de bois, carcasse de moissonneuse,
+  fumier, charrette de foin, abri de l'étang : une structure dans 67 % des cellules de 57 studs.
+- **Relief** : deux buttes en Terrain (11 studs sur 76 de large au moulin, 8 sur 60 au pré, pentes de 23 à 24°),
+  flancs couverts de fourrés, sommets dégagés.
+- **Repères** : **silo** (60 studs, feu au sommet) près de la grange, **moulin à vent** (41 studs) au sommet de sa
+  butte ; repères locaux : arbre mort géant, tilleul de la cour, épouvantail du maïs, calvaire, ponton de l'étang.
+- **Maïs** : deux bandes de 48 × 38 et 48 × 36 studs, 8 de haut (on le traverse, il cache la vue et arrête la lampe
+  torche).
+- **Lumières** (une par grande zone) : porche, lampadaire de la cour, lampe de la grange, lanterne du ponton,
+  lampadaire du chemin, lanterne du moulin, lanterne du calvaire, feu du silo, plus le lustre de la salle commune
+  (gardé comme piège) ; le reste dans le noir.
+- **Contraintes** (vérifiées par `tests/specs/FarmLayout.spec.luau`) : aucun cul-de-sac, aucun passage obligé dehors,
+  le tour de chaque bâtiment se fait dehors, aucun point dehors à plus de 41 studs d'un obstacle de vue de 8 studs,
+  0,2 % des lignes de vue au-delà de 115 studs, chaque sortie à plus de 150 studs des apparitions des mortels.
+- **Emplacements tagués** (`Shared.MapTags`) : 5 apparitions de mortels à la lisière nord, à **374 à 387 studs de
+  marche** de la sortie (portail au sud-est, environ 24 s à 16 studs/s) ; 3 apparitions de la Mort (abords de la
+  bergerie, chemin, hangar), la plus proche à 179 studs d'un mortel ; **14 emplacements d'objectif** en quatre poches
+  (bergerie, atelier, silo, pied du moulin), tous à plus de 120 studs de la camionnette et 60 du bord ; une manche en
+  tire 3 à au moins 150 studs l'une de l'autre (`Shared.Escape.drawObjectiveSpots`) ; **49 points de bascule** tagués
+  `TippingPoint` (35 portes, 10 chutes en travers, 4 outils), pas encore codés (#146).
 - **Pièges v1** réduits au corps de ferme : lustre, deux étagères, deux carrelages mouillés.
-- **Budget** : 1 824 Parts (dont 756 pour la forêt hors carte), contre environ 3 150 pour la maison v1.
+- **Budget** : 2 433 Parts (dont 756 pour la forêt hors carte).
 
 ## Prototype v2 (objectif : savoir si la chasse est amusante)
 - Ferme en **blocs gris** (bâtiments, champ, étang), sans habillage.

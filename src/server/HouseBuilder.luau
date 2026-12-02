@@ -42,6 +42,14 @@ local COLORS = {
 	Canopy = Color3.fromRGB(56, 66, 58),
 	Corn = Color3.fromRGB(104, 104, 86),
 	Water = Color3.fromRGB(46, 54, 66),
+	-- Éléments naturels et repères (#159) : rochers clairs, buissons plus sombres que les houppiers, silo et moulin
+	-- très clairs (lisibles de loin dans la nuit)
+	Rock = Color3.fromRGB(112, 112, 116),
+	Bush = Color3.fromRGB(50, 62, 52),
+	Stump = Color3.fromRGB(70, 66, 62),
+	Branch = Color3.fromRGB(70, 66, 62),
+	Landmark = Color3.fromRGB(138, 136, 130),
+	Hill = Color3.fromRGB(74, 82, 72),
 }
 
 -- Teintes lues par les tests (chaque teinte de HouseGeometry.TINTS en a une)
@@ -73,11 +81,11 @@ local INVISIBLE = {
 -- ampoule, fenêtre factice dans un mur, tapis, petits objets des garnitures #38). Les petits objets d'un meuble (livres,
 -- bouteilles) sont traités de même.
 local DECORATIVE = { Fixture = true, Window = true, Decor = true, Clutter = true }
--- Blocs visibles qu'on traverse : maïs, houppier des arbres, surface de l'eau (la barrière invisible arrête le joueur).
--- Le maïs cache la vue aussi pour le jeu : il arrête les rayons de vue (lampe torche, vue des bots, invites) ; les
--- autres les laissent passer
-local VEIL = { Corn = true, Canopy = true, Water = true }
-local BLOCKS_SIGHT = { Corn = true }
+-- Blocs visibles qu'on traverse : maïs, buissons, houppier et branches des arbres, surface de l'eau (la barrière
+-- invisible arrête le joueur). Le maïs et les buissons cachent la vue aussi pour le jeu : ils arrêtent les rayons de
+-- vue (lampe torche, vue des bots, invites) ; les autres les laissent passer
+local VEIL = { Corn = true, Canopy = true, Water = true, Bush = true, Branch = true }
+local BLOCKS_SIGHT = { Corn = true, Bush = true }
 
 -- Brume au sol : particules de fumée lentes, larges et très transparentes, au ras du sol
 local MIST = {
@@ -208,6 +216,37 @@ local function removeTemplateParts(parent: Instance)
 	end
 end
 
+-- Cette méthode permet de construire le relief (buttes de la description) en Terrain lorsque la carte est construite
+-- dans le Workspace : voxels de 4 studs dont l'occupation suit HouseGeometry.groundHeight (pentes douces), de la base
+-- du sol (y = 0) au sommet ; chaque région de butte est réécrite entièrement (reconstruire la carte ne cumule rien).
+function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
+	local res = 4
+	terrain:SetMaterialColor(Enum.Material.Grass, COLORS.Hill)
+	for _, hill in layout.hills or {} do
+		local top = math.ceil((hill.height + res) / res) * res
+		local x0 = math.floor((hill.x - hill.radius) / res) * res
+		local z0 = math.floor((hill.z - hill.radius) / res) * res
+		local x1 = math.ceil((hill.x + hill.radius) / res) * res
+		local z1 = math.ceil((hill.z + hill.radius) / res) * res
+		local region = Region3.new(Vector3.new(x0, 0, z0), Vector3.new(x1, top, z1))
+		local nx, ny, nz = (x1 - x0) / res, top / res, (z1 - z0) / res
+		local materials, occupancies = {}, {}
+		for i = 1, nx do
+			materials[i], occupancies[i] = {}, {}
+			for j = 1, ny do
+				materials[i][j], occupancies[i][j] = {}, {}
+				for k = 1, nz do
+					local h = HouseGeometry.groundHeight(layout, x0 + (i - 0.5) * res, z0 + (k - 0.5) * res)
+					local occupancy = math.clamp((h - (j - 1) * res) / res, 0, 1)
+					materials[i][j][k] = if occupancy > 0 then Enum.Material.Grass else Enum.Material.Air
+					occupancies[i][j][k] = occupancy
+				end
+			end
+		end
+		terrain:WriteVoxels(region, res, materials, occupancies)
+	end
+end
+
 -- Cette méthode permet de construire la carte sous parent (Workspace en jeu) lorsque le serveur démarre ; une carte
 -- déjà présente est remplacée. Renvoie le modèle « House » : un dossier par pièce, le véhicule en Model. Sans layout :
 -- la ferme (Shared.FarmLayout).
@@ -258,6 +297,9 @@ function HouseBuilder.build(parent: Instance, layout: any?): Model
 		end
 	end
 	house.Parent = parent
+	if parent:IsA("Workspace") then
+		HouseBuilder.buildTerrain((parent :: Workspace).Terrain, description)
+	end
 	return house
 end
 

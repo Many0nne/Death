@@ -25,6 +25,11 @@ local GameConfig = {
 	-- emplacement au garage ni devant la maison, trop près du but), maintien des actions en
 	-- secondes, rayon de la sortie en studs (au bout de l'allée, devant le portail de la rue)
 	ESCAPE_KEY_COUNT = 3,
+	-- Tirage des pièces d'objectif (#159, docs/carte-regles.md règles 7 et 8) : au moins OBJECTIVE_SPACING studs entre
+	-- deux pièces d'une manche, OBJECTIVE_EDGE du bord du terrain et OBJECTIVE_CAR_DISTANCE du véhicule de fuite
+	OBJECTIVE_SPACING = 150,
+	OBJECTIVE_EDGE = 60,
+	OBJECTIVE_CAR_DISTANCE = 120,
 	KEY_PICKUP_DURATION = 1,
 	CAR_START_DURATION = 8,
 	EXIT_RADIUS = 4,

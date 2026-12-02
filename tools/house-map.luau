@@ -47,7 +47,7 @@ local PANEL_W = (B.x1 - B.x0 + 2 * PAD) * SCALE
 local PANEL_H = (B.z1 - B.z0 + 2 * PAD) * SCALE
 local TITLE_H = 40
 local GAP = 24
-local LEGEND_H = 150
+local LEGEND_H = 190
 -- Niveaux de la description, du plus bas au plus haut
 local LEVELS = {}
 for level in layout.levels do
@@ -87,6 +87,12 @@ local COLORS = {
 	tipDoor = "#d23b2f",
 	tipFall = "#b5651d",
 	tipTool = "#5a5a5a",
+	hill = "#8a6a3a",
+	bush = "#3d6b35",
+	rock = "#9a9ca2",
+	landmark = "#d8d2c4",
+	structure = "#e8892b",
+	cell = "#7a2bd2",
 	text = "#1d1f24",
 	textDark = "#f2f2f2",
 	bg = "#f4f2ee",
@@ -185,7 +191,8 @@ end
 -- Cette méthode permet de choisir le fond d'une pièce selon qu'elle est dehors, éclairée ou sombre.
 local function roomFill(room): string
 	if room.outdoor then
-		return if room.lit then COLORS.outdoorLit else COLORS.outdoorDark
+		-- Dehors, la lumière se lit aux halos des lampes (une zone éclairée n'est claire que près de sa lampe)
+		return COLORS.outdoorDark
 	end
 	return if room.lit then COLORS.lit else COLORS.dark
 end
@@ -261,6 +268,15 @@ local function drawLevel(index: number, level: number)
 				rect(ox, f.x0, f.x1, f.z0, f.z1, string.format('fill="%s"', COLORS.water))
 			end
 		end
+		-- Buttes : courbes de niveau tous les 2 studs, sommet coté
+		for _, h in layout.hills or {} do
+			for level = 2, h.height, 2 do
+				-- Rayon où la cloche atteint `level` : h (0,5 + 0,5 cos(π d / r)) = level
+				local d = h.radius * math.acos(2 * level / h.height - 1) / math.pi
+				circle(ox, h.x, h.z, d * SCALE, string.format('fill="%s" fill-opacity="0.12" stroke="%s" stroke-width="1"', COLORS.hill, COLORS.hill))
+			end
+			circle(ox, h.x, h.z, h.radius * SCALE, string.format('fill="none" stroke="%s" stroke-width="1.5" stroke-dasharray="5 3"', COLORS.hill))
+		end
 		for _, p in built.pieces do
 			if p.kind == "Canopy" then
 				local x0, x1, z0, z1 = bounds(p)
@@ -271,9 +287,41 @@ local function drawLevel(index: number, level: number)
 					(x1 - x0) / 2 * SCALE,
 					string.format('fill="%s" fill-opacity="0.55"', COLORS.tree)
 				)
-			elseif p.kind == "Trunk" then
+			elseif p.kind == "Trunk" or p.kind == "Stump" then
 				local x0, x1, z0, z1 = bounds(p)
 				rect(ox, x0, x1, z0, z1, 'fill="#2a2218"')
+			elseif p.kind == "Bush" then
+				circle(ox, p.center.X, p.center.Z, p.size.X / 2 * SCALE, string.format('fill="%s" fill-opacity="0.85"', COLORS.bush))
+			elseif p.kind == "Rock" then
+				-- Rocher tourné : polygone de son emprise au sol
+				local b, hx, hz = p.basis, p.size.X / 2, p.size.Z / 2
+				local pts = {}
+				for _, c in { { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } } do
+					local px, py = point(
+						ox,
+						p.center.X + b[1].X * hx * c[1] + b[3].X * hz * c[2],
+						p.center.Z + b[1].Z * hx * c[1] + b[3].Z * hz * c[2]
+					)
+					table.insert(pts, num(px) .. "," .. num(py))
+				end
+				out(string.format('<polygon points="%s" fill="%s" stroke="#444" stroke-width="0.6"/>', table.concat(pts, " "), COLORS.rock))
+			elseif p.kind == "Landmark" and (p.shape == "Cylinder" or p.shape == "Ball") then
+				local r = if p.shape == "Ball" then p.size.X / 2 else p.size.Y / 2
+				circle(ox, p.center.X, p.center.Z, r * SCALE, string.format('fill="%s" stroke="#222" stroke-width="1.2"', COLORS.landmark))
+			end
+		end
+		for _, f in layout.features or {} do
+			if f.kind == "Silo" or f.kind == "Windmill" or f.kind == "DeadTree" then
+				local name = ({ Silo = "Silo", Windmill = "Moulin", DeadTree = "Arbre mort" })[f.kind]
+				label(ox, f.x, f.z - 11, name, 11, COLORS.text, "bold")
+			end
+		end
+		-- Structures de poursuite (on en fait le tour) : contour orange, plein pour une structure forte
+		for _, prop in layout.props do
+			if prop.structure then
+				local hx, hz = prop.size[1] / 2 + 1.5, prop.size[3] / 2 + 1.5
+				local dash = if prop.structure == "strong" then "" else ' stroke-dasharray="3 2"'
+				rect(ox, prop.x - hx, prop.x + hx, prop.z - hz, prop.z + hz, string.format('fill="none" stroke="%s" stroke-width="2"%s', COLORS.structure, dash))
 			end
 		end
 	end
@@ -395,10 +443,23 @@ local function drawLevel(index: number, level: number)
 			rect(ox, a.x - 1.2, a.x + 1.2, a.z - 1.2, a.z + 1.2, string.format('fill="%s" stroke="white" stroke-width="1"', fill))
 		end
 	end
-	-- Noms des pièces
+	-- Noms des pièces ; dehors, un seul nom par région (sur son plus grand morceau)
+	local largest = {}
 	for _, room in layout.rooms do
+		if room.outdoor then
+			local area = (room.x1 - room.x0) * (room.z1 - room.z0)
+			local best = largest[room.name]
+			if not best or area > (best.x1 - best.x0) * (best.z1 - best.z0) then
+				largest[room.name] = room
+			end
+		end
+	end
+	for _, room in layout.rooms do
+		if room.outdoor and largest[room.name] ~= room then
+			continue
+		end
 		if HouseGeometry.spansLevel(room, level) then
-			local color = if room.lit then COLORS.text else COLORS.textDark
+			local color = if room.lit and not room.outdoor then COLORS.text else COLORS.textDark
 			local cx, cz = (room.x0 + room.x1) / 2, (room.z0 + room.z1) / 2
 			local name = room.name
 			if room.stairs then
@@ -408,6 +469,18 @@ local function drawLevel(index: number, level: number)
 		end
 	end
 	if level == 0 then
+		-- Cellules de raisonnement (docs/carte-regles.md, règle 2)
+		local n = math.floor((B.x1 - B.x0) / (340 / 6) + 0.5)
+		for k = 1, n - 1 do
+			local x = B.x0 + k * (B.x1 - B.x0) / n
+			local z = B.z0 + k * (B.z1 - B.z0) / n
+			local ax, ay = point(ox, x, B.z0)
+			local bx, by = point(ox, x, B.z1)
+			out(string.format('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-opacity="0.45" stroke-dasharray="4 6"/>', num(ax), num(ay), num(bx), num(by), COLORS.cell))
+			ax, ay = point(ox, B.x0, z)
+			bx, by = point(ox, B.x1, z)
+			out(string.format('<line x1="%s" y1="%s" x2="%s" y2="%s" stroke="%s" stroke-opacity="0.45" stroke-dasharray="4 6"/>', num(ax), num(ay), num(bx), num(by), COLORS.cell))
+		end
 		-- Limite invisible du terrain
 		rect(ox, B.x0, B.x1, B.z0, B.z1, 'fill="none" stroke="#c0392b" stroke-width="1.5" stroke-dasharray="6 4"')
 	end
@@ -434,8 +507,7 @@ local function drawLegend()
 	local items = {
 		{ "rect", COLORS.lit, "Pièce éclairée" },
 		{ "rect", COLORS.dark, "Pièce sombre" },
-		{ "rect", COLORS.outdoorLit, "Dehors éclairé" },
-		{ "rect", COLORS.outdoorDark, "Dehors sombre" },
+		{ "rect", COLORS.outdoorDark, "Dehors (halo jaune : portée d'une lampe)" },
 		{ "rect", COLORS.wall, "Mur (ouverture = porte)" },
 		{ "rect", COLORS.fence, "Clôture" },
 		{ "rect", COLORS.leaf, "Battant fermé (portail)" },
@@ -445,6 +517,12 @@ local function drawLegend()
 		{ "rect", COLORS.corn, "Maïs haut (traversable)" },
 		{ "rect", COLORS.water, "Eau (infranchissable)" },
 		{ "circle", COLORS.tree, "Arbre" },
+		{ "circle", COLORS.bush, "Buisson (cache la vue, traversable)" },
+		{ "rect", COLORS.rock, "Rocher" },
+		{ "circle", COLORS.landmark, "Repère haut (silo, moulin)" },
+		{ "circle", COLORS.hill, "Butte (courbes tous les 2 studs)" },
+		{ "rect", COLORS.structure, "Structure de poursuite (pointillé : faible)" },
+		{ "dash", COLORS.cell, "Cellules de 57 studs" },
 		{ "rect", COLORS.path, "Allée, ponton" },
 		{ "rect", COLORS.tipDoor, "Point de bascule : porte" },
 		{ "rect", COLORS.tipFall, "Point de bascule : chute en travers" },
@@ -666,14 +744,22 @@ for _, room in layout.rooms do
 		)
 	)
 end
+local hills = {}
+for _, h in layout.hills or {} do
+	table.insert(
+		hills,
+		string.format('{"n":"%s","x":%s,"z":%s,"r":%s,"h":%s}', h.id, num(h.x), num(h.z), num(h.radius), num(h.height))
+	)
+end
 local data = string.format(
-	'{"levelHeight":%d,"levels":[%s],"bounds":[%s,%s,%s,%s],"boxes":[\n%s\n],"labels":[\n%s\n]}',
+	'{"levelHeight":%d,"levels":[%s],"bounds":[%s,%s,%s,%s],"hills":[%s],"boxes":[\n%s\n],"labels":[\n%s\n]}',
 	layout.LEVEL_HEIGHT,
 	table.concat(LEVELS, ","),
 	num(B.x0),
 	num(B.z0),
 	num(B.x1),
 	num(B.z1),
+	table.concat(hills, ","),
 	table.concat(boxes, ",\n"),
 	table.concat(labels, ",\n")
 )

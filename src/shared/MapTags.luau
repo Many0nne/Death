@@ -39,6 +39,8 @@ local MapTags = {
 	Water = "Water",
 	-- Maïs haut : bloc visible qui cache la vue et arrête les rayons de vue (CanQuery), sans collision (on le traverse)
 	Corn = "Corn",
+	-- Buisson (boule enfoncée dans le sol, #159) : comme le maïs, il cache la vue et arrête les rayons, sans collision
+	Bush = "Bush",
 }
 
 MapTags.Attributes = {

@@ -53,6 +53,7 @@ const COLORS = {
   Breaker: 0xffef5a, Lamp: 0xffd54a, Chandelier: 0xffb020, Car: 0x3b4a63, Street: 0x44454a, Lawn: 0x55654f,
   KeySpot: 0x2f7de1, MortalSpawn: 0x2bb673, DeathSpawn: 0x8e2bd2, WetFloor: 0x3fc4e0, Exit: 0xff2e63,
   Forest: 0x3f5a3a, Trunk: 0x4a3b2c, Canopy: 0x2f4a2b, Corn: 0xc9b458, Water: 0x3d6f9e, TippingPoint: 0xd23b2f,
+  Rock: 0x85878c, Bush: 0x3d6b35, Stump: 0x5a4632, Landmark: 0xb8b2a4, Branch: 0x4a3b2c, Hill: 0x7a8f6a,
 };
 const LEGEND = [
   ["FloorLit", "Sol éclairé"], ["FloorDark", "Sol sombre"], ["Ground", "Terrain"], ["Wall", "Mur"],
@@ -60,6 +61,7 @@ const LEGEND = [
   ["KeySpot", "Clés"], ["Lamp", "Lampe"], ["Chandelier", "Lustre piège"], ["WetFloor", "Sol mouillé"],
   ["MortalSpawn", "Apparition mortel"], ["DeathSpawn", "Apparition Mort"], ["Breaker", "Disjoncteur"], ["Exit", "Sortie"],
   ["Corn", "Maïs"], ["Water", "Eau"], ["Canopy", "Arbre"], ["TippingPoint", "Point de bascule"],
+  ["Rock", "Rocher"], ["Bush", "Buisson"], ["Landmark", "Silo, moulin"], ["Hill", "Butte"],
 ];
 const MARKERS = new Set(["KeySpot", "MortalSpawn", "DeathSpawn", "Exit", "TippingPoint"]);
 // Blocs d'habillage : visibles seulement en mode « Rendu » (le plan garde le volume du meuble et ses codes couleur)
@@ -161,6 +163,33 @@ for (const b of DATA.boxes) {
   };
   scene.add(mesh);
   pickables.push(mesh);
+}
+
+// Buttes (Terrain du jeu) : cloche en cosinus, même profil que HouseGeometry.groundHeight
+for (const h of DATA.hills ?? []) {
+  const ring = 16, seg = 48;
+  const shape = new THREE.BufferGeometry();
+  const pos = [], idx = [];
+  for (let i = 0; i <= ring; i++) {
+    const d = (i / ring) * h.r;
+    const y = h.h * (0.5 + 0.5 * Math.cos(Math.PI * d / h.r));
+    for (let j = 0; j < seg; j++) {
+      const a = (j / seg) * Math.PI * 2;
+      pos.push(h.x + Math.cos(a) * d, y, -(h.z + Math.sin(a) * d));
+    }
+  }
+  for (let i = 0; i < ring; i++) {
+    for (let j = 0; j < seg; j++) {
+      const a = i * seg + j, b = i * seg + ((j + 1) % seg), c = a + seg, d = b + seg;
+      idx.push(a, c, b, b, c, d);
+    }
+  }
+  shape.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  shape.setIndex(idx);
+  shape.computeVertexNormals();
+  const mesh = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: COLORS.Hill, roughness: 1, side: THREE.DoubleSide }));
+  mesh.userData = { name: h.n, room: "", kind: "Hill", planColor: COLORS.Hill, renderColor: COLORS.Hill };
+  scene.add(mesh);
 }
 
 // Noms des pièces, au sol de leur niveau
