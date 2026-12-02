@@ -35,25 +35,32 @@ DeathLook.SHIMMER = table.freeze({ amount = 0.05, speed = 7.3 })
 -- Traces de la Mort voilée pour un mortel (#142, itération 2), locales à son client (Client.DeathCues), toutes de près :
 -- - lampes de la maison et lampes torche à moins de `flicker.radius` studs d'elle : leur éclat baisse au hasard d'au
 --   plus `flicker.depth` (de plus en plus fort jusqu'à `flicker.full` studs), sans coupure franche ;
--- - buée de respiration du mortel à moins de `breath.radius` studs : `breath.puff` volutes pâles toutes les
---   `breath.period` secondes ;
+-- - buée de respiration du mortel à moins de `breath.radius` studs : une petite bouffée qui monte du bas de l'écran
+--   toutes les `breath.period` secondes, brève (`breath.life` s), d'opacité `breath.opacity` au plus, de taille
+--   `breath.size` (part de la hauteur de l'écran), qui se disperse en montant (puff) ;
 -- - givre au sol à chacun de ses pas (un pas tous les `frost.step` studs glissés, en quinconce de `frost.side` studs),
---   qui s'efface en `frost.life` secondes (transparence de départ `frost.start`), posé seulement à moins de
---   `frost.range` studs du mortel ;
+--   qui s'efface en `frost.life` secondes (transparence de départ `frost.start` : 40 % d'opacité au plus), posé
+--   seulement à moins de `frost.range` studs du mortel ;
 -- - frôlement de tissu (son provisoire) qui porte à `sound.radius` studs, plus fort quand elle glisse.
 DeathLook.TRACES = table.freeze({
 	flicker = table.freeze({ radius = 15, full = 3, depth = 0.3 }),
-	breath = table.freeze({ radius = 12, period = 2.6, puff = 3 }),
-	frost = table.freeze({ step = 2.6, side = 0.45, life = 3.5, start = 0.45, range = 30 }),
+	-- (itération 3 : des volutes de particules devant la caméra faisaient une tache blanche fixe, « une salissure sur
+	-- l'objectif »)
+	breath = table.freeze({ radius = 12, period = 2.5, life = 1, opacity = 0.13, size = 0.12 }),
+	-- (itération 3 : à 0,45 de transparence, des ovales blancs pleins se lisaient comme des galets)
+	frost = table.freeze({ step = 2.6, side = 0.45, life = 3.5, start = 0.6, range = 30 }),
 	sound = table.freeze({ radius = 12, volume = 0.35 }),
 })
 -- Signal de révélation (docs/design.md « Se révéler », dans DeathRules.REVEAL_SIGNAL_RADIUS studs), le moment fort :
 -- éclat des lampes tiré à chaque image entre `flickerLow` et 1 avec des coupures franches (`cut` : part des images
--- éteintes), buée de `breathPuff` volutes toutes les `breathPeriod` secondes pendant `breathTime`, souffle grave
+-- éteintes), bouffées de buée plus fortes que celles des traces (opacité `breathOpacity`, taille `breathSize`, durée
+-- `breathLife`) toutes les `breathPeriod` secondes pendant `breathTime`, souffle grave
 DeathLook.REVEAL_SIGNAL = table.freeze({
 	flickerLow = 0.15,
 	cut = 0.18,
-	breathPuff = 10,
+	breathOpacity = 0.25,
+	breathSize = 0.17,
+	breathLife = 1.15,
 	breathPeriod = 0.9,
 	breathTime = 3,
 	volume = 1.4,
@@ -174,6 +181,18 @@ end
 -- Cette méthode permet de savoir si un mortel souffle de la buée lorsque la Mort voilée est à `distance` studs de lui.
 function DeathLook.breathes(distance: number): boolean
 	return distance <= DeathLook.TRACES.breath.radius
+end
+
+-- Cette méthode permet de donner l'allure d'une bouffée de buée `age` secondes après le souffle (durée `life`) lorsque
+-- la buée du mortel est dessinée : opacité relative (0 à 1 : vite montée, lent effacement), montée et dispersion (0 à
+-- 1, parts du chemin) ; nil une fois dissipée.
+function DeathLook.puff(age: number, life: number): (number?, number, number)
+	if age < 0 or age >= life then
+		return nil, 1, 1
+	end
+	local u = age / life
+	local opacity = smooth(0, 0.18, u) * (1 - smooth(0.3, 1, u))
+	return opacity, 1 - (1 - u) ^ 2, u
 end
 
 -- Cette méthode permet de donner la transparence d'une trace de givre `age` secondes après le pas qui l'a posée : nette

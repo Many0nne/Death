@@ -30,19 +30,30 @@ local SIGNAL = DeathLook.REVEAL_SIGNAL
 -- porteur local, sous Terrain)
 local SERVER_BEAM = "FlashlightBeam"
 local LOCAL_BEAM = "LocalFlashlightBeam"
--- Fumée claire des buées : sans texture, Roblox dessine des étincelles en étoile (constaté dans Studio)
-local BREATH_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
+-- Buée du mortel (itération 3) : petites bouffées dessinées à l'écran (une interface locale sous le HUD), qui montent
+-- du bas et se dispersent (itération 2 : des particules devant la caméra restaient en tache blanche fixe au centre bas
+-- de l'écran) ; texture de bouffée ronde au bord vaporeux (celle de la fumée de l'ombre, #98, docs/assets.md), volutes
+-- par bouffée, couleur, part de la hauteur de l'écran parcourue en montant
+local BREATH_TEXTURE = "rbxassetid://105518246295498"
+local BREATH_BLOBS = 3
+local BREATH_SHARE = { 0.45, 0.33, 0.22 }
+local BREATH_COLOR = Color3.fromRGB(232, 238, 245)
+local BREATH_RISE = 0.3
 -- Souffle grave de la révélation (provisoire) : le bruit d'eau de Roblox ralenti, porté par la Mort
 local RUMBLE = { id = "rbxasset://sounds/action_swim.mp3", speed = 0.32, rollOff = 30 }
 -- Frôlement de la Mort voilée (provisoire) : le vent de la chute de Roblox, ralenti et très bas, en boucle
 local RUSTLE = { id = "rbxasset://sounds/action_falling.mp3", speed = 0.55, rollOffMin = 2 }
--- Givre : deux taches ovales de glace pâle posées à plat, un peu au-dessus du sol, de tailles et d'angles tirés au
--- hasard (constaté dans Studio : un disque unique de 0,95 stud se lisait comme une pièce posée au sol, trop net) ;
--- largeur et longueur de la tache principale (studs), part de la seconde, décalage de la seconde
-local FROST_COLOR = Color3.fromRGB(214, 232, 246)
-local FROST_SIZE = { width = NumberRange.new(0.5, 0.75), length = NumberRange.new(0.8, 1.15) }
-local FROST_SECOND = 0.6
-local FROST_SPREAD = 0.35
+-- Givre (itération 3) : une trace cristalline posée à plat sur le sol, prise au hasard dans une planche de 4
+-- (tools/blender/frost_trace.py : 2 empreintes allongées, 2 plaques irrégulières ; aiguilles de glace, bord cassé),
+-- blanc bleuté, éclairée par la scène (invisible dans le noir), de taille et d'angle tirés au hasard à chaque pas
+-- (itération 2 : des ovales blancs pleins, tous pareils, « des galets ») ; côté de la pièce carrée qui la porte (studs,
+-- l'image garde des marges), écart d'angle autour de la marche (degrés)
+local FROST_TEXTURE = "rbxassetid://0"
+local FROST_COLOR = Color3.fromRGB(214, 232, 250)
+local FROST_CELL = 256
+local FROST_VARIANTS = 4
+local FROST_SIZE = NumberRange.new(1.15, 1.65)
+local FROST_TURN = 22
 -- Vacillement des traces : vitesse du bruit (le facteur change en douceur, pas d'une image à l'autre)
 local TRACE_FLICKER_SPEED = 9
 
@@ -133,26 +144,73 @@ local function characters(): { Instance }
 	return list
 end
 
--- Cette méthode permet de créer un émetteur de buée (replacé devant la caméra à chaque image) lorsque le client
--- démarre : `transparency` et `size` de départ (la buée du signal est épaisse, celle des traces à peine visible).
-local function makeBreath(parent: Attachment, name: string, transparency: number, size: number): ParticleEmitter
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Name = name
-	emitter.Enabled = false
-	emitter.Texture = BREATH_TEXTURE
-	emitter.Color = ColorSequence.new(Color3.fromRGB(235, 240, 245))
-	emitter.Transparency =
-		NumberSequence.new({ NumberSequenceKeypoint.new(0, transparency), NumberSequenceKeypoint.new(1, 1) })
-	emitter.Size =
-		NumberSequence.new({ NumberSequenceKeypoint.new(0, size * 0.2), NumberSequenceKeypoint.new(1, size) })
-	emitter.Lifetime = NumberRange.new(0.8, 1.3)
-	emitter.Speed = NumberRange.new(0.6, 1)
-	emitter.SpreadAngle = Vector2.new(25, 15)
-	emitter.Drag = 2
-	-- devant le visage : l'attache suit la caméra, la buée part vers l'avant
-	emitter.EmissionDirection = Enum.NormalId.Front
-	emitter.Parent = parent
-	return emitter
+-- Une bouffée de buée à l'écran : ses volutes (images), son départ, sa durée, son opacité et sa taille au plus (part de
+-- la hauteur de l'écran), et, par volute, son écart de côté et sa part de la taille
+type Puff = {
+	blobs: { ImageLabel },
+	at: number,
+	life: number,
+	opacity: number,
+	size: number,
+	x: number,
+	drift: { number },
+	scale: { number },
+}
+
+-- Cette méthode permet de lancer une bouffée de buée (volutes qui montent du bas de l'écran et s'écartent) lorsque le
+-- mortel souffle : `opacity`, `size` et `life` donnent sa force (le signal de révélation est plus fort que les traces).
+local function makePuff(gui: ScreenGui, now: number, opacity: number, size: number, life: number): Puff
+	local blobs, drift, scale = {}, {}, {}
+	for k = 1, BREATH_BLOBS do
+		local blob = Instance.new("ImageLabel")
+		blob.Name = "Puff"
+		blob.BackgroundTransparency = 1
+		blob.Image = BREATH_TEXTURE
+		blob.ImageColor3 = BREATH_COLOR
+		blob.ImageTransparency = 1
+		blob.AnchorPoint = Vector2.new(0.5, 0.5)
+		-- la volute tourne au hasard : pas deux bouffées pareilles
+		blob.Rotation = math.random(0, 359)
+		blob.Parent = gui
+		blobs[k] = blob
+		drift[k] = (math.random() * 2 - 1) * 0.09
+		scale[k] = 0.65 + 0.35 * math.random()
+	end
+	return {
+		blobs = blobs,
+		at = now,
+		life = life * (0.9 + 0.2 * math.random()),
+		opacity = opacity,
+		size = size,
+		-- sous la bouche, un peu de côté au hasard
+		x = 0.5 + (math.random() * 2 - 1) * 0.05,
+		drift = drift,
+		scale = scale,
+	}
+end
+
+-- Cette méthode permet de poser une bouffée à l'écran lorsque l'image est rendue (hauteur de l'écran `h` en pixels,
+-- largeur `w`) ; rend faux quand elle est dissipée (ses volutes sont alors retirées).
+local function stepPuff(puff: Puff, now: number, w: number, h: number): boolean
+	local opacity, rise, spread = DeathLook.puff(now - puff.at, puff.life)
+	if not opacity then
+		for _, blob in puff.blobs do
+			blob:Destroy()
+		end
+		return false
+	end
+	for k, blob in puff.blobs do
+		-- elle monte du bas de l'écran (BREATH_RISE : chemin parcouru), grossit et s'écarte en se dispersant
+		local px = (puff.x + puff.drift[k] * spread) * w
+		local py = (1.04 - BREATH_RISE * rise - 0.03 * (k - 1)) * h
+		local side = puff.size * puff.scale[k] * (0.45 + 0.75 * spread) * h
+		blob.Position = UDim2.fromOffset(px, py)
+		blob.Size = UDim2.fromOffset(side, side)
+		-- chaque volute porte une part de l'opacité (parts de somme 1) : même superposées, elles ne dépassent pas celle
+		-- de la bouffée
+		blob.ImageTransparency = 1 - puff.opacity * opacity * BREATH_SHARE[k]
+	end
+	return true
 end
 
 -- Attache qui porte les sons des traces et du signal sur la Mort : pas directement sous la racine, où Client.DeathView
@@ -185,13 +243,14 @@ end
 -- Cette méthode permet de démarrer les traces et le signal de révélation lorsque le client se lance.
 function DeathCues.start()
 	local player = Players.LocalPlayer
-	local attachment = Instance.new("Attachment")
-	attachment.Name = "DeathBreath"
-	attachment.Parent = workspace.Terrain
-	-- (réglé dans Studio : à 0,5 de transparence et 0,8 stud, la buée du signal faisait une boule blanche au centre de
-	-- l'écran, qui cachait la Mort en train de se révéler)
-	local strongBreath = makeBreath(attachment, "RevealBreath", 0.68, 0.6)
-	local faintBreath = makeBreath(attachment, "TraceBreath", 0.85, 0.4)
+	-- buée : interface locale sous le HUD, bouffées en cours
+	local breathGui = Instance.new("ScreenGui")
+	breathGui.Name = "DeathBreath"
+	breathGui.IgnoreGuiInset = true
+	breathGui.ResetOnSpawn = false
+	breathGui.DisplayOrder = -1
+	breathGui.Parent = player:WaitForChild("PlayerGui")
+	local puffs: { Puff } = {}
 	-- Givre posé (local, hors des personnages)
 	local frostFolder = Instance.new("Folder")
 	frostFolder.Name = "DeathFrost"
@@ -199,7 +258,7 @@ function DeathCues.start()
 	local frostParams = RaycastParams.new()
 	frostParams.FilterType = Enum.RaycastFilterType.Exclude
 	frostParams.RespectCanCollide = true
-	local frosts: { { part: BasePart, at: number } } = {}
+	local frosts: { { part: BasePart, label: ImageLabel, at: number } } = {}
 	-- Mort suivie -> dernier état de voile vu (une révélation se signale à son début), pas de givre, frôlement, dernière
 	-- position et fin de l'attente après une téléportation (dissipée par un faisceau : rien ne trahit où elle reparaît,
 	-- comme Client.DeathView)
@@ -237,40 +296,39 @@ function DeathCues.start()
 		if not hit then
 			return
 		end
-		-- repère posé sur le sol, tourné dans le sens de la marche
-		local base = CFrame.lookAt(hit.Position + hit.Normal * 0.03, hit.Position + hit.Normal * 0.03 + ahead)
-		for k = 1, 2 do
-			local scale = if k == 1 then 1 else FROST_SECOND
-			local part = Instance.new("Part")
-			part.Name = "Frost"
-			part.Size = Vector3.new(
-				FROST_SIZE.width.Min + math.random() * (FROST_SIZE.width.Max - FROST_SIZE.width.Min),
-				0.04,
-				FROST_SIZE.length.Min + math.random() * (FROST_SIZE.length.Max - FROST_SIZE.length.Min)
-			) * Vector3.new(scale, 1, scale)
-			part.Material = Enum.Material.Ice
-			part.Color = FROST_COLOR
-			part.Anchored = true
-			part.CanCollide = false
-			part.CanQuery = false
-			part.CanTouch = false
-			part.CastShadow = false
-			part.Transparency = DeathLook.frostTransparency(0)
-			-- ellipse aplatie (la sphère remplit la pièce), tournée et décalée au hasard
-			local mesh = Instance.new("SpecialMesh")
-			mesh.MeshType = Enum.MeshType.Sphere
-			mesh.Parent = part
-			local shift = if k == 1
-				then Vector3.zero
-				else Vector3.new(
-					(math.random() - 0.5) * 2 * FROST_SPREAD,
-					0,
-					(math.random() - 0.5) * 2 * FROST_SPREAD
-				)
-			part.CFrame = base * CFrame.new(shift) * CFrame.Angles(0, math.rad(math.random(-30, 30)), 0)
-			part.Parent = frostFolder
-			table.insert(frosts, { part = part, at = now })
-		end
+		-- repère posé sur le sol, tourné dans le sens de la marche, à quelques degrés près
+		local at = hit.Position + hit.Normal * 0.03
+		local base = CFrame.lookAt(at, at + ahead) * CFrame.Angles(0, math.rad((math.random() * 2 - 1) * FROST_TURN), 0)
+		local side = FROST_SIZE.Min + math.random() * (FROST_SIZE.Max - FROST_SIZE.Min)
+		-- pièce invisible qui porte l'image sur sa face du dessus
+		local part = Instance.new("Part")
+		part.Name = "Frost"
+		part.Size = Vector3.new(side, 0.05, side)
+		part.Transparency = 1
+		part.Anchored = true
+		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		part.CFrame = base
+		local surface = Instance.new("SurfaceGui")
+		surface.Face = Enum.NormalId.Top
+		surface.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+		surface.CanvasSize = Vector2.new(FROST_CELL, FROST_CELL)
+		-- éclairée comme le sol : lisible sous une lampe, rien dans le noir
+		surface.LightInfluence = 1
+		surface.Parent = part
+		local label = Instance.new("ImageLabel")
+		label.BackgroundTransparency = 1
+		label.Size = UDim2.fromScale(1, 1)
+		label.Image = FROST_TEXTURE
+		label.ImageColor3 = FROST_COLOR
+		label.ImageRectOffset = Vector2.new(math.random(0, FROST_VARIANTS - 1) * FROST_CELL, 0)
+		label.ImageRectSize = Vector2.new(FROST_CELL, FROST_CELL)
+		label.ImageTransparency = DeathLook.frostTransparency(0)
+		label.Parent = surface
+		part.Parent = frostFolder
+		table.insert(frosts, { part = part, label = label, at = now })
 	end
 
 	-- Cette méthode permet de faire vaciller une lumière lorsque la frame passe : facteur d'éclat (1 : rien) appliqué à
@@ -326,6 +384,12 @@ function DeathCues.start()
 		table.clear(positions)
 		table.clear(jumpUntil)
 		revealBreathUntil = 0
+		for _, puff in puffs do
+			for _, blob in puff.blobs do
+				blob:Destroy()
+			end
+		end
+		table.clear(puffs)
 	end
 
 	RunService.RenderStepped:Connect(function(dt)
@@ -415,19 +479,25 @@ function DeathCues.start()
 			end
 		end
 
-		-- buées devant le visage : celle du signal, épaisse ; celle des traces, à peine visible
-		local camera = workspace.CurrentCamera
-		if camera then
-			-- sous le regard (la bouche), la buée part vers l'avant et le bas : elle ne couvre pas le centre de l'écran
-			attachment.WorldCFrame = camera.CFrame * CFrame.new(0, -0.75, -1.1) * CFrame.Angles(math.rad(-20), 0, 0)
-			if now < revealBreathUntil then
-				if now >= nextRevealPuff then
-					nextRevealPuff = now + SIGNAL.breathPeriod
-					strongBreath:Emit(SIGNAL.breathPuff)
-				end
-			elseif DeathLook.breathes(nearest) and now >= nextTracePuff then
-				nextTracePuff = now + TRACES.breath.period
-				faintBreath:Emit(TRACES.breath.puff)
+		-- buée : bouffées qui montent du bas de l'écran ; celles du signal, plus fortes et plus serrées ; celles des
+		-- traces, pâles, au rythme d'une respiration
+		if now < revealBreathUntil then
+			if now >= nextRevealPuff then
+				nextRevealPuff = now + SIGNAL.breathPeriod
+				table.insert(
+					puffs,
+					makePuff(breathGui, now, SIGNAL.breathOpacity, SIGNAL.breathSize, SIGNAL.breathLife)
+				)
+			end
+		elseif DeathLook.breathes(nearest) and now >= nextTracePuff then
+			-- un peu d'irrégularité : une respiration n'est pas un métronome
+			nextTracePuff = now + TRACES.breath.period * (0.85 + 0.3 * math.random())
+			table.insert(puffs, makePuff(breathGui, now, TRACES.breath.opacity, TRACES.breath.size, TRACES.breath.life))
+		end
+		local screen = breathGui.AbsoluteSize
+		for k = #puffs, 1, -1 do
+			if not stepPuff(puffs[k], now, screen.X, screen.Y) then
+				table.remove(puffs, k)
 			end
 		end
 
@@ -471,7 +541,7 @@ function DeathCues.start()
 				f.part:Destroy()
 				table.remove(frosts, k)
 			else
-				f.part.Transparency = DeathLook.frostTransparency(age)
+				f.label.ImageTransparency = DeathLook.frostTransparency(age)
 			end
 		end
 	end)

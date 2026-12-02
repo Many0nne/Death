@@ -181,7 +181,7 @@ return function(T, Loader)
 
 		T.it("givre : net au pas, effacé à la fin, sans saut", function()
 			T.expectEqual(DeathLook.frostTransparency(0), TR.frost.start)
-			T.expect(TR.frost.start >= 0.3, "discret même tout frais")
+			T.expect(TR.frost.start >= 0.6, "40 % d'opacité au plus, même tout frais")
 			T.expectEqual(DeathLook.frostTransparency(TR.frost.life), 1)
 			T.expectEqual(DeathLook.frostTransparency(10), 1)
 			local prev = DeathLook.frostTransparency(0)
@@ -204,10 +204,37 @@ return function(T, Loader)
 			-- lampes : baisse au plus de 30 % sans coupure, contre jusqu'à 85 % et des coupures franches
 			T.expect(TR.flicker.depth <= (1 - SIG.flickerLow) / 2, "vacillement au plus moitié moins profond")
 			T.expect(SIG.cut > 0, "le signal coupe les lampes, pas les traces")
-			-- buée : bien moins de volutes, bien moins souvent
-			T.expect(TR.breath.puff * 3 <= SIG.breathPuff, "trois fois moins de buée")
+			-- buée : plus pâle, plus petite, bien moins souvent
+			T.expect(TR.breath.opacity < SIG.breathOpacity, "plus pâle")
+			T.expect(TR.breath.size < SIG.breathSize, "plus petite")
 			T.expect(TR.breath.period >= 2 * SIG.breathPeriod, "deux fois moins souvent")
 		end)
+
+		T.it(
+			"buée : petites bouffées brèves au rythme d'une respiration, 25 % d'opacité au plus, jamais fixes",
+			function()
+				T.expect(TR.breath.period >= 2 and TR.breath.period <= 3, "une toutes les 2,5 s environ")
+				for _, life in { TR.breath.life, SIG.breathLife } do
+					T.expect(life >= 0.8 and life <= 1.2, "brève : " .. life)
+				end
+				T.expect(SIG.breathOpacity <= 0.25 and TR.breath.opacity <= 0.25, "25 % au plus")
+				T.expect(SIG.breathSize <= 0.2, "petite (part de l'écran)")
+				-- elle naît et meurt transparente, monte sans s'arrêter, se disperse
+				T.expectEqual((DeathLook.puff(0, 1)), 0)
+				T.expectEqual((DeathLook.puff(1, 1)), nil)
+				local peak, prevRise = 0, -1
+				for i = 0, 59 do
+					local opacity, rise, spread = DeathLook.puff(i / 60, 1)
+					assert(opacity)
+					peak = math.max(peak, opacity)
+					T.expect(rise > prevRise, "monte")
+					T.expect(spread >= 0 and spread <= 1)
+					prevRise = rise
+				end
+				T.expectNear(peak, 1, 0.02)
+				T.expect((DeathLook.puff(0.95, 1)) < 0.05, "presque dissipée à la fin")
+			end
+		)
 	end)
 
 	T.describe("DeathLook : téléportation (dissipation)", function()

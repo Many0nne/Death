@@ -10,7 +10,9 @@
 --   doigts, qui la ramènent sur le visage (la gaze descend avec la main, en pointe sous les doigts, les côtés encore
 --   relevés), puis la lâchent : elle tombe et reprend sa place en se balançant un peu.
 -- Pendant la prise, l'ourlet est sous les doigts (point de prise de la main, DeathViewmodelPose.gripPoint, projeté à
--- l'écran) : la gaze suit exactement la main.
+-- l'écran) : la gaze suit exactement la main. Itération 3 : la main **pince** le tissu, l'ourlet forme une pointe tirée
+-- vers elle (pas une vague symétrique), quelques plis partent de la pointe en éventail (folds) ; ailleurs, l'ourlet est
+-- irrégulier (bruit de faible amplitude, pas une sinusoïde).
 local DeathRules = require(script.Parent.DeathRules)
 
 local DeathGauze = {}
@@ -30,9 +32,23 @@ DeathGauze.REVEAL = table.freeze({ grab = 0.2, held = 0.32, throw = 0.6, gone = 
 DeathGauze.VEIL = table.freeze({ grab = 0.25, held = 0.6, release = 1.28, fallen = 1.5 })
 -- Forme de l'ourlet autour de la prise : écart des côtés (part de la hauteur de l'écran ; positif : les côtés pendent
 -- plus bas que les doigts quand la main soulève, négatif : ils restent relevés quand elle ramène la gaze) et largeur
--- du pincement (part de la largeur de l'écran)
-DeathGauze.SAG = table.freeze({ lift = 0.32, pull = -0.22 })
-DeathGauze.PINCH = 0.22
+-- du pincement (part de la largeur de l'écran : la pointe atteint 63 % de l'écart à cette distance, 95 % au triple)
+-- (itération 3 : pointe de 15 à 20 % de l'écran demandée ; à 0,32 et 0,22 sur une gaussienne de 0,22, l'ourlet faisait
+-- une vague symétrique, « le bas d'un rideau »)
+DeathGauze.SAG = table.freeze({ lift = 0.18, pull = -0.17 })
+DeathGauze.PINCH = 0.075
+-- Arrondi de la pointe (part de la largeur) : le tissu pincé n'est pas une aiguille
+DeathGauze.TIP = 0.01
+-- Ourlet irrégulier : amplitude du bruit (part de la hauteur), effacé près de la prise, et dérive lente du bruit
+-- pendant le geste (le tissu bouge ; part de la largeur par seconde)
+DeathGauze.RAGGED = table.freeze({ amount = 0.025, drift = 0.05 })
+-- Plis en éventail depuis la pointe, vers le haut (dans le tissu) : angle depuis la verticale (degrés, négatif : vers
+-- la gauche), longueur (part de la hauteur de l'écran) et force relative
+DeathGauze.FOLDS = table.freeze({
+	table.freeze({ angle = -48, length = 0.3, strength = 0.8 }),
+	table.freeze({ angle = -9, length = 0.42, strength = 1 }),
+	table.freeze({ angle = 34, length = 0.26, strength = 0.65 }),
+})
 -- Tissu froncé sous les doigts : plus dense près de la prise (largeur, part de la largeur de l'écran)
 DeathGauze.GATHER = 0.1
 -- Balancement après le lâcher : amortissement (1/s) et pulsation (rad/s)
@@ -46,7 +62,12 @@ export type Frame = {
 	sag: number, -- écart des côtés par rapport aux doigts (ordonnée)
 	hold: number, -- part tenue par la main (0 à 1) : fronces sous les doigts
 	settle: number, -- balancement après le lâcher (-1 à 1, amorti)
+	ripple: number, -- décalage du bruit de l'ourlet (part de la largeur), qui dérive pendant le geste
 }
+
+-- Un pli qui part de la pointe : origine (fraction de l'écran), direction (angle depuis la verticale vers le haut,
+-- degrés), longueur (part de la hauteur) et force (0 à 1)
+export type Fold = { origin: Vector2, angle: number, length: number, strength: number }
 
 -- Cette méthode permet de lisser une montée de 0 à 1 entre `a` et `b` (secondes).
 local function smooth(a: number, b: number, t: number): number
@@ -77,6 +98,7 @@ function DeathGauze.frame(state: string?, age: number, grip: Vector2?): Frame
 			sag = DeathGauze.SAG.lift * hold * (1 - smooth(R.throw - 0.08, R.gone, age)),
 			hold = hold * (1 - thrown),
 			settle = 0,
+			ripple = DeathGauze.RAGGED.drift * age,
 		}
 	elseif state == Veil.Veiling then
 		local V = DeathGauze.VEIL
@@ -92,18 +114,83 @@ function DeathGauze.frame(state: string?, age: number, grip: Vector2?): Frame
 			sag = DeathGauze.SAG.pull * grabbed * (1 - fallen),
 			hold = grabbed * (1 - fallen),
 			settle = if since > 0 then math.exp(-S.damping * since) * math.sin(S.speed * since) else 0,
+			ripple = -DeathGauze.RAGGED.drift * age,
 		}
 	elseif state == Veil.Revealed then
-		return { hem = DeathGauze.GONE_HEM, pinch = pinch, sag = 0, hold = 0, settle = 0 }
+		return { hem = DeathGauze.GONE_HEM, pinch = pinch, sag = 0, hold = 0, settle = 0, ripple = 0 }
 	end
-	return { hem = DeathGauze.REST_HEM, pinch = pinch, sag = 0, hold = 0, settle = 0 }
+	return { hem = DeathGauze.REST_HEM, pinch = pinch, sag = 0, hold = 0, settle = 0, ripple = 0 }
+end
+
+-- Cette méthode permet de donner le bruit de l'ourlet (-1 à 1) à l'abscisse `u` du tissu lorsque l'ourlet est
+-- irrégulier : trois ondes de fréquences sans commune mesure, qui ne se répètent pas à l'écran.
+local function ragged(u: number): number
+	local tau = 2 * math.pi
+	return 0.5 * math.sin(tau * (2.3 * u + 0.13))
+		+ 0.3 * math.sin(tau * (5.9 * u + 0.71))
+		+ 0.2 * math.sin(tau * (13.7 * u + 0.37))
 end
 
 -- Cette méthode permet de donner l'ourlet à l'abscisse `x` (fraction de la largeur) lorsque la gaze est dessinée en
--- colonnes : les doigts à la prise, les côtés écartés de `sag` au-delà du pincement.
+-- colonnes : pointe sous les doigts (le tissu pincé), côtés écartés de `sag` au-delà, bord irrégulier ailleurs.
 function DeathGauze.hemAt(frame: Frame, x: number): number
-	local d = (x - frame.pinch) / DeathGauze.PINCH
-	return frame.hem + frame.sag * (1 - math.exp(-d * d))
+	local d = math.abs(x - frame.pinch)
+	-- pointe arrondie : distance adoucie à la prise, nulle aux doigts
+	local soft = math.sqrt(d * d + DeathGauze.TIP * DeathGauze.TIP) - DeathGauze.TIP
+	local peak = 1 - math.exp(-soft / DeathGauze.PINCH)
+	-- le bruit s'efface sous les doigts : la pointe reste nette
+	local near = d / (2 * DeathGauze.PINCH)
+	local calm = 1 - math.exp(-near * near)
+	return frame.hem + frame.sag * peak + DeathGauze.RAGGED.amount * calm * ragged(x + frame.ripple)
+end
+
+-- Cette méthode permet de donner les plis qui partent de la pointe en éventail lorsque la main tient l'ourlet (aucun
+-- sans prise) : ils montent dans le tissu, plus marqués à mesure que la main serre.
+function DeathGauze.folds(frame: Frame): { Fold }
+	local list = {}
+	if frame.hold <= 0.01 then
+		return list
+	end
+	local origin = Vector2.new(frame.pinch, DeathGauze.hemAt(frame, frame.pinch))
+	for _, f in DeathGauze.FOLDS do
+		table.insert(list, {
+			origin = origin,
+			angle = f.angle,
+			length = f.length * (0.6 + 0.4 * frame.hold),
+			strength = f.strength * frame.hold,
+		})
+	end
+	return list
+end
+
+-- Cette méthode permet de découper la largeur en `count` colonnes lorsque la gaze est dessinée : bornes (0 à 1,
+-- `count` + 1 valeurs), plus serrées près de la prise quand la main tient l'ourlet (la pointe est raide : des colonnes
+-- larges y feraient des marches).
+function DeathGauze.columns(frame: Frame, count: number): { number }
+	-- densité 1 + k / s près de la prise ; F, sa primitive, croît : on l'inverse par dichotomie
+	local k = 0.16 * math.clamp(frame.hold * 1.5, 0, 1)
+	local s = 0.06
+	local p = frame.pinch
+	local function F(x: number): number
+		return x + k * (math.tanh((x - p) / s) - math.tanh(-p / s))
+	end
+	local total = F(1)
+	local bounds = { 0 }
+	for i = 1, count - 1 do
+		local target = total * i / count
+		local lo, hi = 0, 1
+		for _ = 1, 24 do
+			local mid = (lo + hi) / 2
+			if F(mid) < target then
+				lo = mid
+			else
+				hi = mid
+			end
+		end
+		table.insert(bounds, (lo + hi) / 2)
+	end
+	table.insert(bounds, 1)
+	return bounds
 end
 
 -- Cette méthode permet de donner les fronces à l'abscisse `x` (0 à 1) lorsque la main tient l'ourlet : le tissu
@@ -116,7 +203,16 @@ end
 -- Cette méthode permet de savoir si une partie de la gaze est à l'écran lorsque l'image est rendue (ourlet sous les
 -- doigts ou sur les côtés plus bas que le haut de l'écran).
 function DeathGauze.visible(frame: Frame): boolean
-	return math.max(frame.hem, frame.hem + frame.sag) > 0
+	if math.max(frame.hem, frame.hem + frame.sag) + DeathGauze.RAGGED.amount <= 0 then
+		return false
+	end
+	-- bord irrégulier : au plus près du haut, seul le bruit dépasse peut-être (moins d'un pixel n'est rien)
+	for k = 0, 64 do
+		if DeathGauze.hemAt(frame, k / 64) > 0.002 then
+			return true
+		end
+	end
+	return false
 end
 
 return table.freeze(DeathGauze)

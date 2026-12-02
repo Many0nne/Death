@@ -122,6 +122,103 @@ return function(T, Loader)
 		end)
 	end)
 
+	-- Cette méthode permet de donner l'ourlet moyen loin de la prise (à plus de 0,3 écran des doigts) lorsqu'un test
+	-- compare la pointe au reste de l'ourlet.
+	local function restOfHem(frame): number
+		local sum, n = 0, 0
+		for k = 0, 40 do
+			local x = k / 40
+			if math.abs(x - frame.pinch) > 0.3 then
+				sum += G.hemAt(frame, x)
+				n += 1
+			end
+		end
+		return sum / n
+	end
+
+	T.describe("DeathGauze : ourlet pincé (itération 3)", function()
+		T.it("soulevée : pointe tirée vers la main, 15 à 20 % de l'écran au-dessus du reste, raide", function()
+			for _, age in { 0.4, 0.5 } do
+				local f = frameAt(Veil.Revealing, age)
+				local tip = G.hemAt(f, f.pinch)
+				local height = restOfHem(f) - tip
+				T.expect(height >= 0.14 and height <= 0.21, string.format("pointe de %.3f à %.2f s", height, age))
+				-- une pointe, pas une vague : à 0,05 écran des doigts, l'ourlet a déjà fait plus de 40 % du chemin
+				local near = G.hemAt(f, f.pinch + 0.05) - tip
+				T.expect(near > 0.4 * height, string.format("pointe raide : %.3f sur %.3f", near, height))
+			end
+		end)
+
+		T.it("ramenée sur le visage : pointe tirée vers la main, vers le bas cette fois", function()
+			local f = frameAt(Veil.Veiling, 1)
+			local height = G.hemAt(f, f.pinch) - restOfHem(f)
+			T.expect(height >= 0.14 and height <= 0.21, string.format("pointe de %.3f", height))
+		end)
+
+		T.it("ailleurs, un bord irrégulier de 2 à 3 % de la hauteur, pas une sinusoïde", function()
+			local flat = { hem = 0.5, pinch = 0.5, sag = 0, hold = 0, settle = 0, ripple = 0 }
+			local deviation = 0
+			local peaks = {}
+			local prev, before = G.hemAt(flat, 0), nil
+			for k = 1, 400 do
+				local y = G.hemAt(flat, k / 400)
+				if math.abs(k / 400 - 0.5) > 0.2 then
+					deviation = math.max(deviation, math.abs(y - 0.5))
+				end
+				if before and prev > before and prev >= y then
+					table.insert(peaks, (k - 1) / 400)
+				end
+				before, prev = prev, y
+			end
+			T.expect(deviation >= 0.015 and deviation <= 0.03, "amplitude " .. deviation)
+			T.expect(#peaks >= 3, "plusieurs bosses")
+			local spacing = {}
+			for i = 2, #peaks do
+				table.insert(spacing, peaks[i] - peaks[i - 1])
+			end
+			table.sort(spacing)
+			T.expect(spacing[#spacing] - spacing[1] > 0.03, "bosses inégales")
+			T.expectEqual(G.hemAt(flat, 0.5), 0.5, "net sous les doigts")
+		end)
+
+		T.it("2 ou 3 plis partent de la pointe en éventail, vers le haut, seulement quand la main tient", function()
+			local f = frameAt(Veil.Revealing, 0.45)
+			local folds = G.folds(f)
+			T.expect(#folds >= 2 and #folds <= 3, "plis : " .. #folds)
+			local low, high = math.huge, -math.huge
+			for _, fold in folds do
+				T.expectNear(fold.origin.X, f.pinch, 1e-6)
+				T.expectNear(fold.origin.Y, G.hemAt(f, f.pinch), 1e-6)
+				T.expect(math.abs(fold.angle) < 80, "vers le haut, dans le tissu")
+				T.expect(fold.strength > 0.5 and fold.length > 0.15)
+				low, high = math.min(low, fold.angle), math.max(high, fold.angle)
+			end
+			T.expect(high - low >= 60, "en éventail")
+			T.expectEqual(#G.folds(G.frame(Veil.Veiled, 0)), 0, "aucun pli au repos")
+			T.expectEqual(#G.folds(frameAt(Veil.Revealing, G.REVEAL.gone)), 0, "aucun pli une fois lancée")
+		end)
+
+		T.it("colonnes : couvrent la largeur, plus serrées sous les doigts", function()
+			local f = frameAt(Veil.Revealing, 0.45)
+			local b = G.columns(f, 80)
+			T.expectEqual(#b, 81)
+			T.expectEqual(b[1], 0)
+			T.expectEqual(b[81], 1)
+			local nearest, widest = math.huge, 0
+			for i = 1, 80 do
+				local width = b[i + 1] - b[i]
+				T.expect(width > 0, "colonne vide")
+				widest = math.max(widest, width)
+				if b[i] <= f.pinch and b[i + 1] >= f.pinch then
+					nearest = width
+				end
+			end
+			T.expect(nearest < 0.4 * widest, string.format("sous les doigts %.4f, au plus large %.4f", nearest, widest))
+			local even = G.columns(G.frame(Veil.Veiled, 0), 4)
+			T.expectNear(even[2], 0.25, 1e-4, "régulières au repos")
+		end)
+	end)
+
 	T.describe("DeathGauze : sans main posée", function()
 		T.it("révélation et voile se jouent quand même, prise au milieu", function()
 			local mid = G.frame(Veil.Revealing, 0.5)
