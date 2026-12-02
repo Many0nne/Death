@@ -45,6 +45,9 @@ local ATTACH = {
 }
 -- Pose du modèle (aucun geste) : les poses clés nommées ainsi sont vides
 local BIND = "Bind"
+-- Fondu du geste quand l'état de voile change (secondes) : un voile lancé juste après la faux dressée part de la faux
+-- encore levée, pas de la pose du modèle (revue de code, itération 4)
+local STATE_FADE = 0.3
 
 local CloakAnimator = {}
 
@@ -59,6 +62,10 @@ type CloakState = {
 	joints: { Joint },
 	chains: { [string]: any },
 	posed: boolean,
+	veil: string?, -- état de voile du dernier geste posé
+	shown: DeathViewmodelPose.Pose?, -- dernière pose du geste (sans les manches)
+	fadeFrom: DeathViewmodelPose.Pose?, -- pose de départ du fondu entre deux états
+	fadeAt: number, -- début de ce fondu (horloge du client)
 }
 
 -- Cette méthode permet de relever les os du corps (bras, mains, manches : ceux de DeathViewmodelPose) et les
@@ -149,6 +156,10 @@ local function collect(character: Model): CloakState?
 		joints = joints,
 		chains = chains,
 		posed = false,
+		veil = nil,
+		shown = nil,
+		fadeFrom = nil,
+		fadeAt = 0,
 	}
 end
 
@@ -187,9 +198,26 @@ end
 -- Cette méthode permet de poser les bras et les manches d'un corps lorsqu'une frame passe : geste de voile fondu
 -- (`frame`, vide hors transition), pan des manches qui suit l'avant-bras dans le monde, puis articulations des bras
 -- (Motor6D.Transform) et os sans pièce (Bone.Transform).
-local function poseArm(state: CloakState, frame: DeathLook.VeilFrame, dt: number, clock: number)
+local function poseArm(state: CloakState, frame: DeathLook.VeilFrame, veil: string?, dt: number, clock: number)
 	local gesture = frame.weight > 0 or frame.from ~= BIND
 	local pose = DeathViewmodelPose.blend(keyPose(frame.from), keyPose(frame.to), frame.weight)
+	-- changement d'état : fondu depuis la dernière pose montrée (pas de saut d'une frame à l'autre)
+	if veil ~= state.veil then
+		state.fadeFrom = if state.veil ~= nil then state.shown else nil
+		state.fadeAt = clock
+		state.veil = veil
+	end
+	local fadeFrom = state.fadeFrom
+	if fadeFrom then
+		local k = (clock - state.fadeAt) / STATE_FADE
+		if k < 1 then
+			pose = DeathViewmodelPose.blend(fadeFrom, pose, DeathLook.smooth(0, 1, k))
+			gesture = true
+		else
+			state.fadeFrom = nil
+		end
+	end
+	state.shown = table.clone(pose)
 	local rootFrame = state.root.CFrame
 	local deltas = DeathViewmodelPose.fk(pose)
 	for _, s in DeathViewmodelPose.SLEEVES do
@@ -252,7 +280,7 @@ function CloakAnimator.start()
 						b.bone.Transform = b.restInverse * rotation * b.rest
 					end
 					-- bras (geste de voile) et manches : le pan suit l'avant-bras dans le monde
-					poseArm(state, frame, dt, clock)
+					poseArm(state, frame, veil, dt, clock)
 				elseif state.posed then
 					-- sorti de la vue en plein geste : bras rendus au repos (ils ne restent pas figés)
 					for _, j in state.joints do
@@ -262,6 +290,7 @@ function CloakAnimator.start()
 						b.bone.Transform = CFrame.identity
 					end
 					state.posed = false
+					state.veil, state.shown, state.fadeFrom = nil, nil, nil
 				end
 			end
 		end

@@ -126,6 +126,7 @@ end
 -- Cette méthode permet de créer le halo d'une lumière lorsque la Mort voilée la voit pour la première fois : lueur
 -- large et cœur plus clair, centrés sur la lumière.
 local function newHalo(gui: ScreenGui): Halo
+	-- Cette méthode permet de créer une image du halo (cachée) lorsque le halo est construit.
 	local function blob(name: string, z: number): ImageLabel
 		local image = Instance.new("ImageLabel")
 		image.Name = name
@@ -237,14 +238,6 @@ function DeathSight.start()
 		end
 		depth.Parent = Lighting
 		focus = depth
-		local gui = Instance.new("ScreenGui")
-		gui.Name = "DeathHalos"
-		gui.IgnoreGuiInset = true
-		gui.ResetOnSpawn = false
-		-- juste sous la gaze (Client.DeathGauzeView, DisplayOrder -1) : la lumière passe à travers le tissu
-		gui.DisplayOrder = -2
-		gui.Parent = player:WaitForChild("PlayerGui")
-		haloGui = gui
 		veiled = -1
 	end
 
@@ -307,6 +300,10 @@ function DeathSight.start()
 		end
 		local start, finish = Sight.fogRange(level)
 		local atmosphere = memo.atmosphere
+		if atmosphere and not (start and finish) then
+			-- sous le seuil : la brume de la nuit s'épaissit, le brouillard prendra le relais sans saut
+			(atmosphere.instance :: any).Density = Sight.hazeAt(level)
+		end
 		if start and finish then
 			Lighting.FogStart = start
 			Lighting.FogEnd = finish
@@ -330,10 +327,26 @@ function DeathSight.start()
 	-- voilée de la vue, 0 : aucun halo) : une lumière allumée devant la caméra et à découvert a sa lueur, plus petite et
 	-- plus pâle au loin ; un faisceau de lampe torche tourné vers la Mort brille plus fort.
 	local function updateHalos(level: number, dt: number)
-		local gui = haloGui
 		local camera = workspace.CurrentCamera
-		if not gui or not camera then
+		local playerGui = player:FindFirstChildOfClass("PlayerGui")
+		if not camera or not playerGui then
 			return
+		end
+		local gui = haloGui
+		if not gui or gui.Parent ~= playerGui then
+			if gui then
+				gui:Destroy()
+			end
+			local made = Instance.new("ScreenGui")
+			made.Name = "DeathHalos"
+			made.IgnoreGuiInset = true
+			made.ResetOnSpawn = false
+			-- juste sous la gaze (Client.DeathGauzeView, DisplayOrder -1) : la lumière passe à travers le tissu
+			made.DisplayOrder = -2
+			made.Parent = playerGui
+			haloGui = made
+			table.clear(halos)
+			gui = made
 		end
 		local lights = if level > 0 then SceneLights.list() else {}
 		local from = camera.CFrame.Position
@@ -360,9 +373,14 @@ function DeathSight.start()
 			local at = lights[light]
 			local target, size = 0, 0
 			local screen
-			if at and light.Parent and light.Enabled and halo.clear then
+			if at then
+				-- la place suit la caméra même pendant que le halo s'efface (revue de code)
 				local point, _ = camera:WorldToViewportPoint(at)
 				screen = point
+				size = Sight.haloLook(math.max(point.Z, 0.5), light.Brightness, false)
+			end
+			if at and screen and light.Parent and light.Enabled and halo.clear then
+				local point = screen
 				if point.Z > 0 then
 					local facing = false
 					local holder = light.Parent
@@ -383,7 +401,7 @@ function DeathSight.start()
 				halo.glow.Visible = false
 				halo.core.Visible = false
 			else
-				if screen and size > 0 then
+				if screen and screen.Z > 0 and size > 0 then
 					local px = size * height
 					halo.glow.Position = UDim2.fromOffset(screen.X, screen.Y)
 					halo.glow.Size = UDim2.fromOffset(px, px)

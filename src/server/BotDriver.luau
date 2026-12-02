@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AgonyAttributes = require(Shared.AgonyAttributes)
 local BotBrain = require(Shared.BotBrain)
+local DeathRules = require(Shared.DeathRules)
 local LightAttributes = require(Shared.LightAttributes)
 local LineOfSight = require(Shared.LineOfSight)
 local MapTags = require(Shared.MapTags)
@@ -40,8 +41,9 @@ local REFUSED_TRAP_DELAY = 20
 -- Souffle refusé (piège hors de vue d'ici) : réessayé après ce délai (s)
 local REFUSED_BLOW_DELAY = 3
 -- Mort bot à portée d'agir mais pas dans le bon état de voile (#142) : elle attend la fin de sa transition ce temps-là
--- au plus, puis laisse cet objectif de côté (s) ; plus long que se voiler, puis la recharge
-local VEIL_WAIT = 8
+-- au plus, puis laisse cet objectif de côté (s) ; plus long que le pire cas : se voiler, la recharge, se révéler et la
+-- faux dressée, plus une marge (revue de code, itération 4 : à 8 s, la marge était nulle)
+local VEIL_WAIT = DeathRules.VEIL_TIME + DeathRules.REVEAL_COOLDOWN + DeathRules.REVEAL_TIME + DeathRules.RAISE_TIME + 1
 -- Hauteur des yeux d'un mortel bot au-dessus de sa racine, pour apercevoir une clé (studs)
 local EYE_HEIGHT = 1.5
 -- Cible déplacée de plus de cette distance : chemin recalculé

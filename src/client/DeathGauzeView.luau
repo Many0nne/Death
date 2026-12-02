@@ -39,7 +39,8 @@ local TILE = 112
 -- de l'ourlet (elle s'efface vers le haut dans la gaze) : plus dense, encore translucide, pas une ligne noire
 -- ; part de la bande qui déborde sous l'ourlet
 -- (itération 4 : au bord, aussi dense que la gaze, elle cache le bas en escalier des colonnes)
-local EDGE = table.freeze({ height = 0.05, edge = 0.3, middle = 0.75, below = 0.12 })
+-- ; part dense de la bande (au-dessus de l'ourlet) qui suffit à cacher un coin de colonne
+local EDGE = table.freeze({ height = 0.05, edge = 0.3, middle = 0.75, below = 0.12, dense = 0.45 })
 -- Fils effilochés sous l'ourlet : place dans le tissu (part de sa largeur), longueur (part de la hauteur de l'écran,
 -- 1,5 % au plus) et inclinaison (degrés) ; épais de 2 pixels, transparence au départ
 local THREADS = table.freeze({
@@ -319,6 +320,8 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 	local bounds = DeathGauze.columns(state, COLUMNS)
 	-- bas de l'écran plus la bande du bord : en dessous, rien du bord ne se voit
 	local hidden = h * (1 + EDGE.height)
+	-- hauteur couverte par la partie dense de la bande au-dessus de l'ourlet (pixels)
+	local cover = EDGE.height * h * (1 - EDGE.below) * EDGE.dense
 	-- valeurs communes arrondies (pixels, transparence au 1/200) : une propriété n'est écrite que si elle change
 	-- (mesuré dans Studio : à chaque image, les écritures des colonnes faisaient l'essentiel du coût de la gaze)
 	local sy = math.round(sheetY)
@@ -333,12 +336,14 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 		local last = c.last
 		-- la colonne s'arrête au plus haut de ses deux bords, jamais sous l'ourlet : le coin manquant est sous la bande du
 		-- bord, qui trace seule la ligne (itération 3 : arrêtée au milieu, la moitié de la marche dépassait sous la ligne,
-		-- en escalier sur la partie gauche, où les colonnes sont larges)
+		-- en escalier sur la partie gauche, où les colonnes sont larges) ; sur une marche plus haute que la partie dense de
+		-- la bande, elle descend d'autant (revue de code : on aurait vu à travers un coin au-dessus de l'ourlet)
 		if last.x0 ~= x0 then
 			last.x0 = x0
 			c.clip.Position = UDim2.fromOffset(x0, 0)
 		end
-		local cw, ch = x1 - x0, math.max(math.floor(math.min(y0, y1)), 0)
+		local top = math.max(math.min(y0, y1), math.max(y0, y1) - cover)
+		local cw, ch = x1 - x0, math.max(math.floor(top), 0)
 		if last.cw ~= cw or last.ch ~= ch then
 			last.cw, last.ch = cw, ch
 			c.clip.Size = UDim2.fromOffset(cw, ch)

@@ -78,13 +78,16 @@ DeathSight.focus = table.freeze({
 
 -- Brouillard de la gaze (itération 4, Lighting.FogStart / FogEnd / FogColor, posés par le seul client de la Mort ;
 -- Roblox les ignore tant qu'une Atmosphere est sous Lighting, Client.DeathSight la retire donc localement le temps du
--- voile) : début et fin (studs, voilée), couleur presque noire (celle du tissu) et fin au-delà de laquelle il ne
--- compte plus (studs, en se révélant)
+-- voile) : début et fin (studs, voilée), couleur presque noire (celle du tissu), fin au-delà de laquelle il ne compte
+-- plus (studs) et part voilée de la vue à partir de laquelle il remplace l'Atmosphere ; en deçà, l'Atmosphere de la
+-- nuit s'épaissit jusqu'à `haze` (Density), pour que le passage de l'une à l'autre ne saute pas (revue de code)
 DeathSight.fog = table.freeze({
 	start = 0.5,
 	finish = 5,
 	color = Color3.fromRGB(8, 7, 12),
 	far = 2000,
+	threshold = 0.3,
+	haze = 0.75,
 })
 
 -- Halos des lumières à travers la gaze (itération 4, Client.DeathSight) : diamètre apparent de la lueur (studs) et
@@ -155,15 +158,23 @@ function DeathSight.veiledAmount(state: string?, age: number): number
 	return 1
 end
 
--- Cette méthode permet de donner la fin du brouillard de la gaze (studs) lorsque la vue est voilée d'autant (0 à 1) :
--- FOG.finish voilée, qui s'éloigne vite pendant la révélation ; nil sans brouillard (révélée).
+-- Cette méthode permet de donner le début et la fin du brouillard de la gaze (studs) lorsque la vue est voilée d'autant
+-- (0 à 1) : fog.finish voilée, qui s'éloigne vite pendant la révélation ; nil sans brouillard (sous fog.threshold,
+-- l'Atmosphere de la nuit garde la main, épaissie : hazeAt).
 function DeathSight.fogRange(veiled: number): (number?, number?)
-	if veiled <= 0 then
+	if veiled < DeathSight.fog.threshold then
 		return nil, nil
 	end
 	local f = DeathSight.fog
 	local k = veiled * veiled
 	return math.min(f.start / k, f.far), math.min(f.finish / k, f.far)
+end
+
+-- Cette méthode permet de donner la densité de l'Atmosphere de la nuit vue par la Mort lorsque sa vue est voilée
+-- d'autant, sous le seuil du brouillard : de celle de la Mort révélée (`atmosphere.Density`) à fog.haze.
+function DeathSight.hazeAt(veiled: number): number
+	local k = math.clamp(veiled / DeathSight.fog.threshold, 0, 1)
+	return DeathSight.atmosphere.Density + (DeathSight.fog.haze - DeathSight.atmosphere.Density) * k
 end
 
 -- Cette méthode permet de donner la taille (part de la hauteur de l'écran) et l'opacité (0 à 1) du halo d'une lumière
