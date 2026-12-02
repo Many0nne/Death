@@ -170,7 +170,8 @@ function DeathLook.veilFrame(state: string?, age: number): VeilFrame
 	return { body = 0, trouble = 1, flare = 0, wrap = 0, from = "Bind", to = "Bind", weight = 0 }
 end
 
--- Cette méthode permet de poser une image du geste sur le corps : la garde du viewmodel devient la pose du modèle.
+-- Cette méthode permet de poser une image du geste sur le corps lorsqu'un mortel la regarde : la garde du viewmodel
+-- devient la pose du modèle.
 local function onBody(frame: ScytheGesture.Frame): ScytheGesture.Frame
 	if frame.from == "Rest" then
 		frame.from = DeathLook.BIND

@@ -44,8 +44,10 @@ ScytheGesture.TIMING = table.freeze({
 	overHold = 0.12,
 	regrip = 0.45,
 })
--- Instant du contact dans la frappe (secondes depuis la fin de l'armé)
+-- Instant du contact dans la frappe (secondes depuis la fin de l'armé) ; issue en retard (réseau) : le hitstop part à
+-- son arrivée, au plus tard LATE_STOP après la fin de l'armé
 ScytheGesture.CONTACT = ScytheGesture.TIMING.sweep * math.sqrt(0.5)
+ScytheGesture.LATE_STOP = 0.45
 
 -- Éblouie (#150, pour #145) : durée du geste, montée du bras, retour ; tremblement de recul au début (secondes)
 ScytheGesture.DAZZLE = table.freeze({ time = 1.5, rise = 0.15, fall = 0.35, flinch = 0.3 })
@@ -107,19 +109,19 @@ export type Frame = {
 	phase: string,
 }
 
--- Cette méthode permet de lisser une avancée de 0 à 1 (départ et arrivée en douceur).
+-- Cette méthode permet de lisser une avancée de 0 à 1 lorsqu'un geste part et arrive en douceur.
 local function ease(x: number): number
 	local t = math.clamp(x, 0, 1)
 	return t * t * (3 - 2 * t)
 end
 
--- Cette méthode permet de freiner une avancée de 0 à 1 (départ vif, arrivée en douceur).
+-- Cette méthode permet de freiner une avancée de 0 à 1 lorsqu'un geste part vite et arrive en douceur.
 local function easeOut(x: number): number
 	local t = math.clamp(x, 0, 1)
 	return 1 - (1 - t) * (1 - t)
 end
 
--- Cette méthode permet de mélanger deux écarts de la vue (part `w` du second).
+-- Cette méthode permet de mélanger deux écarts de la vue (part `w` du second) lorsque le geste passe de l'un à l'autre.
 local function mix(a: Kick, b: Kick, w: number): Kick
 	return {
 		pitch = a.pitch + (b.pitch - a.pitch) * w,
@@ -182,14 +184,13 @@ local function keyed(keys: { { at: number, pose: string } }, c: number): (string
 	return last, last, 0, #keys + 1
 end
 
--- Cette méthode permet de donner la fin du geste du coup selon son issue (nil : pas encore connue).
+-- Cette méthode permet de donner la fin du geste du coup lorsque son issue est connue (nil : pas encore).
 function ScytheGesture.duration(hit: boolean?): number
 	return if hit == true then ScytheGesture.HIT_TIME else ScytheGesture.MISS_TIME
 end
 
--- Cette méthode permet de donner l'image du geste du coup de faux `age` secondes après son début (DeathSwingAt) lorsque
--- son issue est `hit` (nil : pas encore connue), connue `known` secondes après le début (défaut : à l'instant où la
--- frappe tranche ; plus tard, le hitstop ou le dépassement partent de là où en est la lame, sans retour en arrière).
+-- Cette méthode permet de donner l'image du coup `age` secondes après son début lorsque son issue est `hit` (nil :
+-- inconnue), arrivée à l'âge `known` (défaut : à la frappe ; en retard, hitstop et dépassement partent de là).
 function ScytheGesture.swing(age: number, hit: boolean?, known: number?): Frame
 	local T = ScytheGesture.TIMING
 	local W = ScytheGesture.WINDUP
@@ -223,9 +224,11 @@ function ScytheGesture.swing(age: number, hit: boolean?, known: number?): Frame
 	local a = age - W
 	local knownAt = math.max((known or W) - W, 0)
 	if hit == true then
-		local stop = math.clamp(knownAt, ScytheGesture.CONTACT, T.sweep)
+		-- le hitstop part au contact, ou à l'arrivée de l'issue si elle est en retard (la lame attend au bout de la
+		-- frappe), jamais après LATE_STOP : l'essuie garde sa place
+		local stop = math.clamp(knownAt, ScytheGesture.CONTACT, ScytheGesture.LATE_STOP)
 		if a < stop then
-			return onPath(ScytheGesture.sweepPath(a), Phase.Strike)
+			return onPath(ScytheGesture.sweepPath(a), if a < T.sweep then Phase.Strike else Phase.Pending)
 		end
 		local pStop = ScytheGesture.sweepPath(stop)
 		if a < stop + T.hitstop then
@@ -283,7 +286,7 @@ function ScytheGesture.swing(age: number, hit: boolean?, known: number?): Frame
 		return onPath(2, Phase.Pending)
 	end
 	-- raté : la lame dépasse et entraîne le corps, puis la remise en garde lourde
-	local start = math.max(T.sweep, knownAt)
+	local start = math.max(T.sweep, math.min(knownAt, ScytheGesture.LATE_STOP))
 	if a < start then
 		return onPath(2, Phase.Pending)
 	end
@@ -354,16 +357,28 @@ function ScytheGesture.trails(frame: Frame): boolean
 	return TRAILING[frame.phase] == true and (frame.phase ~= Phase.Follow or frame.weight < 0.85)
 end
 
--- Cette méthode permet de donner le déplacement de la vue (repère de la caméra) pour une image du geste à l'horloge `t` :
--- recul, rotation, et le tremblement du hitstop ou du recul de l'éblouie.
-function ScytheGesture.viewOffset(frame: Frame, t: number): CFrame
+-- Cette méthode permet de donner l'écart de la vue (repère de la caméra) lorsqu'une image du geste est rendue : recul
+-- et rotation, sans le tremblement (lissé par le client).
+function ScytheGesture.viewKick(frame: Frame): CFrame
 	local k = frame.kick
-	local s = ScytheGesture.SHAKE * frame.shake
-	local pitch = k.pitch + s * math.sin(t * 91)
-	local yaw = k.yaw + s * math.sin(t * 77 + 1.3)
-	local roll = k.roll + s * 0.6 * math.sin(t * 63 + 2.1)
 	-- CFrame.Angles : un angle Y positif tourne à gauche, un angle Z positif penche à gauche
-	return CFrame.new(0, 0, k.back) * CFrame.Angles(pitch, -yaw, -roll)
+	return CFrame.new(0, 0, k.back) * CFrame.Angles(k.pitch, -k.yaw, -k.roll)
+end
+
+-- Cette méthode permet de donner le tremblement de la vue à l'horloge `t` lorsque le geste en a un (hitstop, recul de
+-- l'éblouie), posé après l'écart lissé.
+function ScytheGesture.viewShake(frame: Frame, t: number): CFrame
+	local s = ScytheGesture.SHAKE * frame.shake
+	if s <= 0 then
+		return CFrame.identity
+	end
+	return CFrame.Angles(s * math.sin(t * 91), -s * math.sin(t * 77 + 1.3), -s * 0.6 * math.sin(t * 63 + 2.1))
+end
+
+-- Cette méthode permet de donner le déplacement complet de la vue (écart puis tremblement) lorsqu'une image du geste
+-- est rendue à l'horloge `t`.
+function ScytheGesture.viewOffset(frame: Frame, t: number): CFrame
+	return ScytheGesture.viewKick(frame) * ScytheGesture.viewShake(frame, t)
 end
 
 return ScytheGesture

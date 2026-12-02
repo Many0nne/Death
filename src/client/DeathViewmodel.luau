@@ -96,7 +96,9 @@ local CONFIRM_TIME = 0.6
 -- Constante de temps du lissage de l'écart de la vue (secondes) : un geste annulé ne la fait pas sauter
 local KICK_TAU = 0.04
 -- Pas de rendu : l'écart de la vue est retiré avant la caméra de Roblox et reposé après elle (comme Client.MarkView),
--- le viewmodel est posé après lui, sur la vue écartée
+-- le viewmodel est posé après lui, sur la vue écartée ; il est aussi retiré avant la physique (PreSimulation) : en
+-- première personne verrouillée, le corps se tourne vers le regard, et le coup du serveur vise le devant du corps
+-- (revue de code : la vue tournée de 5° à l'armé faisait viser le coup 5° à côté)
 local STEP_UNDO = "DeathViewmodelUndo"
 local STEP_RENDER = "DeathViewmodel"
 -- État de voile que joue un geste imposé par le debug (la gaze suit le même état)
@@ -433,19 +435,20 @@ function DeathViewmodel.start()
 		debugSetAt = os.clock()
 	end)
 
-	-- Cette méthode permet de retirer l'écart de la vue posé à l'image précédente lorsque la caméra de Roblox va se mettre
-	-- à jour.
-	RunService:BindToRenderStep(STEP_UNDO, Enum.RenderPriority.Camera.Value - 1, function()
+	-- Cette méthode permet de retirer l'écart de la vue posé sur la caméra lorsque l'image est rendue (avant la physique
+	-- et avant la caméra de Roblox).
+	local function undoKick()
 		local camera = workspace.CurrentCamera
 		if camera and applied ~= CFrame.identity then
 			camera.CFrame = camera.CFrame * applied:Inverse()
 		end
 		applied = CFrame.identity
-	end)
+	end
+	RunService.PreSimulation:Connect(undoKick)
+	RunService:BindToRenderStep(STEP_UNDO, Enum.RenderPriority.Camera.Value - 1, undoKick)
 
-	-- Cette méthode permet de suivre le coup de faux du joueur lorsque l'image est rendue : appui local en attente du coup
-	-- publié (annulé au-delà de CONFIRM_TIME), âge du geste (l'armé part du clic, puis le serveur), issue et instant où
-	-- elle est arrivée.
+	-- Cette méthode permet de suivre le coup de faux lorsque l'image est rendue : âge du geste (armé parti du clic, annulé
+	-- sans coup publié en CONFIRM_TIME, puis calé sur le serveur), issue et instant où elle est arrivée.
 	local function swingNow(now: number, serverNow: number): (number?, boolean?, number?)
 		local press = ScytheControl.pressedAt()
 		local swingAt = player:GetAttribute(ScytheAttributes.SwingAt)
@@ -506,6 +509,9 @@ function DeathViewmodel.start()
 		if not active then
 			holding, lastLook, strikeAt, blowAt = nil, nil, nil, nil
 			pending, localStart, kickShown = nil, nil, CFrame.identity
+			-- coupé en plein geste : traînée éteinte, plus de phase
+			ScytheTrail.set(mount.trail, nil)
+			mount.model:SetAttribute(PHASE_ATTRIBUTE, nil)
 			return
 		end
 		local started = os.clock()
@@ -624,10 +630,12 @@ function DeathViewmodel.start()
 		if mount.model:GetAttribute(PHASE_ATTRIBUTE) ~= phase then
 			mount.model:SetAttribute(PHASE_ATTRIBUTE, phase)
 		end
-		local kick = if gesture then ScytheGesture.viewOffset(gesture, now) else CFrame.identity
+		-- seul l'écart lissé : le tremblement, rapide, est ajouté après (lissé, il perdait les deux tiers de son ampleur)
+		local kick = if gesture then ScytheGesture.viewKick(gesture) else CFrame.identity
 		kickShown = kickShown:Lerp(kick, ViewmodelMotion.smoothing(dt, KICK_TAU))
-		camera.CFrame = cameraCFrame * kickShown
-		applied = kickShown
+		local offset = kickShown * (if gesture then ScytheGesture.viewShake(gesture, now) else CFrame.identity)
+		camera.CFrame = cameraCFrame * offset
+		applied = offset
 		cameraCFrame = camera.CFrame
 		local rootFrame = cameraCFrame * CFrame.new(sway) * DeathViewmodelPose.VIEW
 		-- manches : le pan suit le mouvement de l'avant-bras dans le monde (marche, caméra, gestes)

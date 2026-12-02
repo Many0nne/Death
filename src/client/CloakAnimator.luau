@@ -224,9 +224,8 @@ local function keyPose(name: string): DeathViewmodelPose.Pose
 	return pose
 end
 
--- Cette méthode permet de tourner tous les os des bras autour de l'axe du corps (tête de l'os Spine, axe vertical de la
--- racine) lorsque le buste tourne : l'os Spine (pièce UpperTorso, qui ne bouge pas) reste en place, les articulations
--- des épaules portent la rotation.
+-- Cette méthode permet de tourner les os des bras autour de l'axe du corps (tête de Spine, verticale) lorsque le buste
+-- tourne : Spine (pièce UpperTorso, immobile) reste en place, les articulations des épaules portent la rotation.
 local function twisted(deltas: { [string]: CFrame }, angle: number): { [string]: CFrame }
 	if math.abs(angle) < 1e-4 then
 		return deltas
@@ -310,9 +309,30 @@ local function poseArm(
 	end
 end
 
--- Cette méthode permet de donner le geste du coup de faux ou de l'éblouie d'un corps lorsqu'une frame passe : celui
--- imposé par le debug (Studio), sinon le coup publié par le serveur (début, issue et instant où elle est arrivée) ; nil
--- hors geste.
+-- Cette méthode permet de suivre le coup publié par le serveur lorsqu'une frame passe, même corps caché ou lointain :
+-- âge du coup, issue et âge où elle est arrivée (revue de code : relevée seulement à vue, elle arrivait en retard).
+local function trackSwing(state: CloakState, subject: Instance, now: number): (number?, boolean?)
+	local swingAt = subject:GetAttribute(ScytheAttributes.SwingAt)
+	if swingAt ~= state.swingAt then
+		state.swingAt, state.known = swingAt, nil
+	end
+	if type(swingAt) ~= "number" then
+		return nil, nil
+	end
+	local age = now - swingAt
+	local hit = subject:GetAttribute(ScytheAttributes.SwingHit)
+	-- une issue lue pendant l'armé est celle du coup précédent (elle arrive au plus tôt quand la frappe tranche)
+	if type(hit) ~= "boolean" or age < ScytheGesture.WINDUP - 0.05 then
+		return age, nil
+	end
+	if state.known == nil then
+		state.known = age
+	end
+	return age, hit
+end
+
+-- Cette méthode permet de donner le geste du coup ou de l'éblouie d'un corps lorsqu'une frame passe : imposé par le
+-- debug (Studio), sinon le coup publié par le serveur ; nil hors geste.
 local function gestureOf(state: CloakState, subject: Instance, now: number, clock: number, studio: boolean)
 	if studio then
 		local value = subject:GetAttribute(DEBUG_ATTRIBUTE)
@@ -329,21 +349,7 @@ local function gestureOf(state: CloakState, subject: Instance, now: number, cloc
 			return DeathLook.swingFrame(amount or math.min((clock - state.debugAt) % loop, length - 1e-3), hit)
 		end
 	end
-	local swingAt = subject:GetAttribute(ScytheAttributes.SwingAt)
-	if swingAt ~= state.swingAt then
-		state.swingAt, state.known = swingAt, nil
-	end
-	if type(swingAt) ~= "number" then
-		return nil
-	end
-	local age = now - swingAt
-	local hit = subject:GetAttribute(ScytheAttributes.SwingHit)
-	-- une issue lue pendant l'armé est celle du coup précédent (elle arrive au plus tôt quand la frappe tranche)
-	if type(hit) ~= "boolean" or age < ScytheGesture.WINDUP - 0.05 then
-		hit = nil
-	elseif state.known == nil then
-		state.known = age
-	end
+	local age, hit = trackSwing(state, subject, now)
 	return DeathLook.swingFrame(age, hit, state.known)
 end
 
@@ -377,6 +383,10 @@ function CloakAnimator.start()
 					-- coup de faux et éblouie (#150) : le geste passe avant celui du voile, le temps du geste ; la cape se
 					-- déploie avec lui
 					local gesture = gestureOf(state, subject, now, clock, studio)
+					if gesture and not state.trail then
+						-- lame pas encore arrivée quand le corps a été relevé : nouvelle tentative
+						state.trail = ScytheTrail.attach(character:FindFirstChild("Scythe"))
+					end
 					ScytheTrail.set(state.trail, gesture)
 					local gestureKey = veil
 					if gesture then
@@ -395,18 +405,22 @@ function CloakAnimator.start()
 					end
 					-- bras (geste de voile) et manches : le pan suit l'avant-bras dans le monde
 					poseArm(state, frame, gestureKey, dt, clock, gesture)
-				elseif state.posed then
-					ScytheTrail.set(state.trail, nil)
-					-- sorti de la vue en plein geste : bras rendus au repos (ils ne restent pas figés)
-					for _, j in state.joints do
-						j.motor.Transform = CFrame.identity
+				else
+					-- caché ou lointain : l'issue du coup reste relevée à son arrivée
+					trackSwing(state, subject, now)
+					if state.posed then
+						ScytheTrail.set(state.trail, nil)
+						-- sorti de la vue en plein geste : bras rendus au repos (ils ne restent pas figés)
+						for _, j in state.joints do
+							j.motor.Transform = CFrame.identity
+						end
+						for _, b in state.arm do
+							b.bone.Transform = CFrame.identity
+						end
+						state.posed = false
+						state.veil, state.shown, state.fadeFrom = nil, nil, nil
+						state.twist = 0
 					end
-					for _, b in state.arm do
-						b.bone.Transform = CFrame.identity
-					end
-					state.posed = false
-					state.veil, state.shown, state.fadeFrom = nil, nil, nil
-					state.twist = 0
 				end
 			end
 		end

@@ -89,6 +89,21 @@ return function(T, Loader)
 			T.expectEqual(before.to, after.to)
 			T.expect(after.weight >= before.weight - 1e-6, "la lame recule")
 		end)
+		T.it(
+			"issue arrivée après la frappe (ping élevé) : le hitstop et le tremblement jouent quand même",
+			function()
+				local known = W + 0.25
+				local f = G.swing(known + 0.02, true, known)
+				T.expectEqual(f.phase, Phase.HitStop)
+				T.expect(f.shake > 0, "tremblement")
+				T.expectEqual(G.swing(known - 0.02, true, known).phase, Phase.Pending, "la lame attend l'issue")
+				-- très en retard : borné, l'essuie garde sa place et finit à la garde
+				local last = G.swing(G.HIT_TIME - 1e-4, true, W + 1.5)
+				T.expectEqual(last.to, "Rest")
+				local miss = G.swing(G.MISS_TIME - 1e-4, false, W + 1.5)
+				T.expectEqual(miss.to, "Rest")
+			end
+		)
 		T.it("aucun saut de la pointe hors de la frappe (touché, raté, issue en retard)", function()
 			for _, case in { { true, nil }, { false, nil }, { true, W + 0.1 }, { false, W + 0.2 } } do
 				local hit, known = case[1], case[2]
