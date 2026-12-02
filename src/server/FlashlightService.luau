@@ -569,8 +569,9 @@ function FlashlightService:_stepDeath(player, dt: number)
 		PrivateState.write(private, LA.DispelProgress, published)
 	end
 	-- Public (#80) : voilée comprise (#142, itération 2 : un léger trouble se voit là où elle se tient, Shared.DeathLook
-	-- .beamSight ; c'est l'outil des mortels pour la chercher). Le faisceau réel, pas le cumul : ni la coupure tolérée ni
-	-- le répit d'après dissipation ne comptent (le client lisse)
+	-- .beamSight ; c'est l'outil des mortels pour la chercher). Lisible par tout client, à toute distance : rien de plus
+	-- que sa position, déjà répliquée (son corps n'est caché que localement, Client.DeathView). Le faisceau réel, pas le
+	-- cumul : ni la coupure tolérée ni le répit d'après dissipation ne comptent (le client lisse)
 	local inBeam = if hit then true else nil
 	if player:GetAttribute(LA.InBeam) ~= inBeam then
 		player:SetAttribute(LA.InBeam, inBeam)

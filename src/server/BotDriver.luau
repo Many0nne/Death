@@ -618,13 +618,20 @@ function BotDriver.start(services)
 		end
 		for _, bot in bots do
 			if not idle(bot) then
+				local st = brains[bot]
+				if st then
+					st.idle = nil
+				end
 				move(bot, dt)
 			else
 				-- mis en pause : plus de chemin ni de bruit de préparation (relâché, il repart de là où on l'a posé),
 				-- immobile : traîne et cape au repos
 				local st = brains[bot]
 				local root, humanoid = bodyOf(bot)
-				if st then
+				if st and not st.idle then
+					-- une seule fois à la mise en pause (relâché, il réfléchit de nouveau avant d'avancer)
+					st.idle = true
+					st.action = "idle"
 					setNoise(st, nil)
 					if root and humanoid then
 						halt(st, root, humanoid)

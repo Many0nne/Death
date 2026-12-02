@@ -155,15 +155,30 @@ local function makeBreath(parent: Attachment, name: string, transparency: number
 	return emitter
 end
 
--- Cette méthode permet de jouer un son local sur la Mort lorsqu'elle se révèle ou qu'elle laisse des traces.
+-- Attache qui porte les sons des traces et du signal sur la Mort : pas directement sous la racine, où Client.DeathView
+-- coupe chaque son à chaque image (les pas de Roblox ; constaté en revue : le souffle grave était coupé dès l'image
+-- suivante)
+local SOUND_HOLDER = "DeathCueSounds"
+-- Fraîcheur d'une révélation (secondes depuis DeathVeilAt) en deçà de laquelle elle se signale : une révélation déjà
+-- avancée (mortel qui réapparaît, rôle qui change) ne relance pas le signal
+local SIGNAL_FRESH = 0.5
+
+-- Cette méthode permet de jouer un son local sur la Mort lorsqu'elle se révèle ou qu'elle laisse des traces (dans une
+-- attache sous sa racine, créée au besoin).
 local function makeSound(root: BasePart, name: string, id: string, speed: number, maxDistance: number): Sound
+	local holder = root:FindFirstChild(SOUND_HOLDER)
+	if not holder then
+		holder = Instance.new("Attachment")
+		holder.Name = SOUND_HOLDER
+		holder.Parent = root
+	end
 	local sound = Instance.new("Sound")
 	sound.Name = name
 	sound.SoundId = id
 	sound.PlaybackSpeed = speed
 	sound.RollOffMode = Enum.RollOffMode.Linear
 	sound.RollOffMaxDistance = maxDistance
-	sound.Parent = root
+	sound.Parent = holder
 	return sound
 end
 
@@ -274,7 +289,9 @@ function DeathCues.start()
 			touched[light] = nil
 			return
 		end
-		light:SetAttribute(LA.CueBase, entry.base)
+		if light:GetAttribute(LA.CueBase) ~= entry.base then
+			light:SetAttribute(LA.CueBase, entry.base)
+		end
 		light.Brightness = entry.base * factor
 		entry.written = light.Brightness
 	end
@@ -329,7 +346,9 @@ function DeathCues.start()
 			local distance = if ownPosition then (ownPosition - s.root.Position).Magnitude else math.huge
 			if veil ~= seen[subject] then
 				seen[subject] = veil
-				if veil == DeathRules.Veil.Revealing and distance <= DeathRules.REVEAL_SIGNAL_RADIUS then
+				local veilAt = subject:GetAttribute(LA.VeilAt)
+				local fresh = type(veilAt) == "number" and workspace:GetServerTimeNow() - veilAt <= SIGNAL_FRESH
+				if veil == DeathRules.Veil.Revealing and fresh and distance <= DeathRules.REVEAL_SIGNAL_RADIUS then
 					-- signal de révélation : buée épaisse, lampes proches qui vacillent fort, souffle grave
 					revealBreathUntil = now + SIGNAL.breathTime
 					nextRevealPuff = now
@@ -360,7 +379,7 @@ function DeathCues.start()
 				else
 					steps[subject] = nil
 				end
-				if not rustle or rustle.Parent ~= s.root then
+				if not rustle or not rustle:IsDescendantOf(s.root) then
 					if rustle then
 						rustle:Destroy()
 					end

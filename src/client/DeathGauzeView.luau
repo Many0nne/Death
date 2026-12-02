@@ -140,6 +140,10 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 	end
 	local size = view.gui.AbsoluteSize
 	local w, h = size.X, size.Y
+	if w <= 0 or h <= 0 then
+		-- interface pas encore mesurée (première image après l'avoir montrée)
+		return
+	end
 	if view.size ~= size then
 		-- écran redimensionné : colonnes jointives au pixel près, gaze à la largeur de l'écran plus ses marges
 		view.size = size

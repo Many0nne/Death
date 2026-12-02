@@ -78,6 +78,8 @@ local DEBUG_LOOP = {
 }
 -- État de voile que joue un geste imposé par le debug (la gaze suit le même état)
 local DEBUG_VEIL = { [State.Reveal] = DeathRules.Veil.Revealing, [State.Veil] = DeathRules.Veil.Veiling }
+-- Bornes du point de prise à l'écran (part de la hauteur) : au-delà, l'ourlet sort de toute façon du cadre
+local GRIP_TOP, GRIP_BOTTOM = -0.6, 1.3
 -- Studio : attribut du Player qui reçoit le coût moyen par image du viewmodel (microsecondes, mesures #111)
 local COST_ATTRIBUTE = "DebugViewmodelCost"
 
@@ -345,6 +347,8 @@ function DeathViewmodel.start()
 	local debugValue: any = nil
 	local debugSetAt = 0
 	local cost, costFrames = 0, 0
+	-- dernier point de prise de la main gauche à l'écran (gaze), gardé si la projection manque une image
+	local lastGrip: Vector2? = nil
 
 	ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt)
 		if prompt:GetAttribute(LightAttributes.PromptRole) == DeathRules.Role.Death then
@@ -527,11 +531,20 @@ function DeathViewmodel.start()
 				camera.FieldOfView,
 				viewport.X / math.max(viewport.Y, 1)
 			)
-			grip = if screen then Vector2.new((screen.X + 1) / 2, (1 - screen.Y) / 2) else nil
+			if screen then
+				-- bornée près des bords (main tout près de l'œil : la projection s'emballe), gardée si elle manque
+				lastGrip = Vector2.new(
+					math.clamp((screen.X + 1) / 2, -0.2, 1.2),
+					math.clamp((1 - screen.Y) / 2, GRIP_TOP, GRIP_BOTTOM)
+				)
+			end
+			grip = lastGrip
+		else
+			lastGrip = nil
 		end
 		DeathGauzeView.render(mount.gauze, DeathGauze.frame(veil, veilAge, grip), now, info.moving, sway)
 
-		-- voilée : bras voilés de noir, à demi transparents ; révélée : pleins (calé sur le geste, Shared.DeathLook)
+		-- voilée : bras un peu assombris, vus à travers la gaze ; révélée : pleins (calé sur le geste, Shared.DeathLook)
 		revealed = DeathLook.approach(
 			revealed,
 			DeathLook.veilFrame(veil, veilAge).body,
