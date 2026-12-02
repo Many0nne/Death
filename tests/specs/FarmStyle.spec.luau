@@ -47,6 +47,12 @@ return function(T, Loader)
 			T.expectNear(pts[4][2], pts[2][2], 1e-9)
 		end)
 
+		T.it("replie un toit brisé trop étroit en deux pans (aucun segment nul)", function()
+			local pts = Envelope.profile({ shape = "Gambrel", gambrel = { lowerRun = 7, lower = 56, upper = 22 } }, 12)
+			T.expectEqual(#pts, 3)
+			T.expect(pts[2][1] > pts[1][1] and pts[3][1] > pts[2][1], "points distincts")
+		end)
+
 		T.it("pose l'appentis bas du côté de sa pente", function()
 			local north = Envelope.profile({ shape = "LeanTo", pitch = 10, fall = "North" }, 20)
 			T.expect(north[1][2] > 0 and north[2][2] == 0, "bas au nord (u = largeur)")

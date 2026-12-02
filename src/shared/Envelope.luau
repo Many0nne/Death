@@ -89,7 +89,11 @@ function Envelope.profile(def, width: number): { { number } }
 		return if lowAtEnd then { { 0, rise }, { width, 0 } } else { { 0, 0 }, { width, rise } }
 	elseif def.shape == "Gambrel" then
 		local g = def.gambrel
-		local a = math.min(g.lowerRun, width / 2)
+		-- Bâtiment trop étroit pour le brisis : un toit à deux pans de la pente basse (aucun segment de longueur nulle)
+		if g.lowerRun >= width / 2 then
+			return { { 0, 0 }, { width / 2, width / 2 * tan(g.lower) }, { width, 0 } }
+		end
+		local a = g.lowerRun
 		local knee = a * tan(g.lower)
 		local top = knee + (width / 2 - a) * tan(g.upper)
 		return { { 0, 0 }, { a, knee }, { width / 2, top }, { width - a, knee }, { width, 0 } }
@@ -407,7 +411,12 @@ local function infillPieces(layout, geometry, r: Roof, surface: string, out)
 				return stackTop(layout, geometry, line + offset, mid)
 			end
 			local inside, outside = sample(0.25 * inward), sample(-0.25 * inward)
-			local gap = if inside < r.base - EPS and outside < r.base - EPS then inside else nil
+			-- Rehausse au-dessus de la plus haute des deux pièces (rien sous le mur d'un voisin plus haut)
+			local gap = if inside < r.base - EPS
+					and outside < r.base - EPS
+					and outside < inside + EPS
+				then inside
+				else nil
 			local last = runs[#runs]
 			if gap and last and math.abs(last.y - gap) < EPS and math.abs(last.u1 - u) < EPS then
 				last.u1 = nextU

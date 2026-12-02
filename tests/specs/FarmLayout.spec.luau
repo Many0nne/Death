@@ -559,7 +559,7 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"ne fait gêner le joueur par aucun habillage, les meubles habillés arrêtent la vue comme en gris",
+			"ne fait gêner le joueur par aucun habillage, les meubles habillés arrêtent la vue par leur volume gris",
 			function()
 				local roofs, trims = 0, 0
 				for _, d in farm:GetDescendants() do
@@ -575,14 +575,18 @@ return function(T, Loader)
 					end
 				end
 				T.expect(roofs > 20 and trims > 40, string.format("toits %d, habillages %d", roofs, trims))
-				-- Meuble habillé : volume plein et invisible (les rayons du jeu le sautent), blocs visibles qui arrêtent la vue
+				-- Meuble habillé : volume plein, invisible, qui arrête joueur et rayons de vue ; blocs visibles qui ne gênent rien
 				local heap = farm:FindFirstChild("ManureHeap", true)
 				T.expect(heap and heap:IsA("Model"), "fumier habillé en modèle")
 				local volume = (heap :: Model).PrimaryPart :: BasePart
 				T.expect(volume.CanCollide and volume.CanQuery and volume.Transparency == 1, "volume plein invisible")
+				T.expect(volume:GetAttribute(MapTags.Attributes.SightBlocker) == true, "volume qui arrête la vue")
 				for _, d in (heap :: Model):GetChildren() do
 					if d ~= volume and d:IsA("BasePart") then
-						T.expect(not d.CanCollide and d.CanQuery and d.Transparency == 0, d.Name .. " : bloc visible")
+						T.expect(
+							not d.CanCollide and not d.CanQuery and d.Transparency == 0,
+							d.Name .. " : bloc visible"
+						)
 					end
 				end
 			end
