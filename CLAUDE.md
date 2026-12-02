@@ -75,10 +75,10 @@ toujours avec lui.
   traces de près : `Client.DeathCues` ; faisceau : `DebugFlashlight = "beam"`
   sur le mannequin), de quoi capturer la vue d'un mortel en Play Solo.
 - **Voilée / révélée (#142, Studio seulement)** : `DebugDeathVeil = "Veiled" | "Revealed"` (sur le Player Mort ou le
-  mannequin d'un bot Mort) impose l'état ; `"Revealing"` ou `"Veiling"` lance la transition, `"Revealing:0.5"` la fige à
-  cette avancée (captures, vue d'un mortel). Viewmodel seul : `DebugViewmodel = "Reveal:<secondes>"` ou
-  `"Veil:<secondes>"` (sans valeur : en boucle). En jeu, la bascule est sur V (clavier), L1 (manette), bouton « Voile »
-  (tactile) ; via MCP, `Server.DeathController.get():toggleVeil(player)`. `DebugBotIdle = true` sur le mannequin d'un bot
+  mannequin d'un bot Mort) impose l'état ; `"Revealing"`, `"Raised"` (faux dressée, 0,8 s après la révélation) ou
+  `"Veiling"` lance la transition, `"Revealing:0.5"` la fige à cette avancée (captures, vue d'un mortel). Viewmodel
+  seul : `DebugViewmodel = "Reveal:<secondes>"`, `"Raise:<secondes>"` ou `"Veil:<secondes>"` (sans valeur : en
+  boucle). En jeu, la bascule est sur V (clavier), L1 (manette), bouton « Voile » (tactile) ; via MCP, `Server.DeathController.get():toggleVeil(player)`. `DebugBotIdle = true` sur le mannequin d'un bot
   le sort du pilote (`Server.BotDriver` : immobile, ne décide plus rien ; on le place par `PivotTo`) : captures et
   vidéos sous des angles fixes. Caméra d'un joueur en première personne : l'orienter côté client
   (`workspace.CurrentCamera.CFrame`), tourner sa racine côté serveur ne suffit pas.

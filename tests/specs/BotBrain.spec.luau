@@ -132,6 +132,8 @@ return function(T, Loader)
 			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Reap)
 			view.veil = "Revealing"
 			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Reap)
+			view.veil = "Raised"
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Reap, "faux dressée : elle attend de pouvoir faucher")
 			-- agonisant hors de REVEAL_RANGE : elle se voilerait en chemin (wantedVeil), le souffle passe d'abord
 			view.agonizing = { { id = 7, position = Vector3.new(40, 0, 0) } }
 			view.veil = "Revealed"
@@ -142,6 +144,7 @@ return function(T, Loader)
 			T.expect(BotBrain.shouldToggleVeil("Veiled", "Revealed"))
 			T.expect(BotBrain.shouldToggleVeil("Revealed", "Veiled"))
 			T.expect(not BotBrain.shouldToggleVeil("Revealing", "Veiled"), "transition en cours")
+			T.expect(not BotBrain.shouldToggleVeil("Raised", "Veiled"), "faux dressée : pas de voile")
 			T.expect(not BotBrain.shouldToggleVeil("Veiling", "Revealed"))
 			T.expect(not BotBrain.shouldToggleVeil("Veiled", "Veiled"))
 		end)
@@ -149,6 +152,7 @@ return function(T, Loader)
 		T.it("fauche révélée, souffle voilée", function()
 			T.expect(BotBrain.veilAllows(reap, "Revealed"))
 			T.expect(not BotBrain.veilAllows(reap, "Revealing"), "pas pendant la révélation")
+			T.expect(not BotBrain.veilAllows(reap, "Raised"), "pas pendant la faux dressée")
 			T.expect(not BotBrain.veilAllows(reap, "Veiled"))
 			T.expect(BotBrain.veilAllows(blow, "Veiled"))
 			T.expect(not BotBrain.veilAllows(blow, "Revealed"))

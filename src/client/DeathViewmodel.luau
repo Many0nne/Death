@@ -74,10 +74,15 @@ local DEBUG_LOOP = {
 	[State.Reap] = DeathViewmodelPose.REAP_TIME + 1,
 	[State.Strike] = DeathViewmodelPose.STRIKE_TIME + 1,
 	[State.Reveal] = DeathRules.REVEAL_TIME + 1,
+	[State.Raise] = DeathRules.RAISE_TIME + 1,
 	[State.Veil] = DeathRules.VEIL_TIME + 1,
 }
 -- État de voile que joue un geste imposé par le debug (la gaze suit le même état)
-local DEBUG_VEIL = { [State.Reveal] = DeathRules.Veil.Revealing, [State.Veil] = DeathRules.Veil.Veiling }
+local DEBUG_VEIL = {
+	[State.Reveal] = DeathRules.Veil.Revealing,
+	[State.Raise] = DeathRules.Veil.Raised,
+	[State.Veil] = DeathRules.Veil.Veiling,
+}
 -- Bornes du point de prise à l'écran (part de la hauteur) : au-delà, l'ourlet sort de toute façon du cadre
 local GRIP_TOP, GRIP_BOTTOM = -0.6, 1.3
 -- Studio : attribut du Player qui reçoit le coût moyen par image du viewmodel (microsecondes, mesures #111)

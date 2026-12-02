@@ -61,26 +61,55 @@ return function(T, Loader)
 				T.expectEqual(DeathRules.speedOf(Veil.Revealed), 18.5)
 				T.expect(DeathRules.speedOf(Veil.Revealed) > DeathRules.MORTAL_SPEED)
 				T.expect(DeathRules.speedOf(Veil.Revealing) < DeathRules.MORTAL_SPEED / 2, "au pas")
+				T.expectEqual(
+					DeathRules.speedOf(Veil.Raised),
+					DeathRules.speedOf(Veil.Revealing),
+					"faux dressée : au pas"
+				)
 				T.expectEqual(DeathRules.speedOf(Veil.Veiling), 0, "immobile en se voilant")
 			end
 		)
 
-		T.it("se révèle en REVEAL_TIME, sans pouvoir frapper pendant la révélation", function()
+		T.it(
+			"se révèle en REVEAL_TIME, puis faux dressée RAISE_TIME : premier coup possible au bout de 2 s",
+			function()
+				T.expectNear(DeathRules.REVEAL_TIME + DeathRules.RAISE_TIME, 2, 1e-9)
+				local v = DeathRules.newVeil(0)
+				T.expectEqual(DeathRules.toggleVeil(v, 1), true)
+				T.expectEqual(v.state, Veil.Revealing)
+				T.expectEqual(DeathRules.canStrike(v.state), false)
+				T.expectEqual(DeathRules.isShown(v.state), false, "en fondu pendant la révélation")
+				T.expectEqual(DeathRules.stepVeil(v, 1 + DeathRules.REVEAL_TIME - 0.01), false)
+				T.expectNear(DeathRules.veilProgress(v, 1 + DeathRules.REVEAL_TIME / 2), 0.5, 1e-9)
+				T.expectEqual(DeathRules.stepVeil(v, 1 + DeathRules.REVEAL_TIME), true)
+				T.expectEqual(v.state, Veil.Raised)
+				T.expectEqual(DeathRules.isShown(v.state), true, "faux dressée : pleinement visible")
+				T.expectEqual(DeathRules.canStrike(v.state), false, "faux dressée : pas encore de coup")
+				T.expectEqual(DeathRules.canBlow(v.state), false)
+				local ok, err = DeathRules.toggleVeil(v, 1 + DeathRules.REVEAL_TIME + 0.1)
+				T.expectEqual(ok, false, "pas de voile pendant la faux dressée")
+				T.expectEqual(err, "transition en cours")
+				local ready = 1 + DeathRules.REVEAL_TIME + DeathRules.RAISE_TIME
+				T.expectEqual(DeathRules.stepVeil(v, ready - 0.01), false)
+				T.expectEqual(DeathRules.stepVeil(v, ready + 1e-9), true)
+				T.expectEqual(v.state, Veil.Revealed)
+				T.expectNear(v.since, 3, 1e-9)
+				T.expectEqual(DeathRules.canStrike(v.state), true)
+			end
+		)
+
+		T.it("une frame très en retard enchaîne révélation et faux dressée d'un coup", function()
 			local v = DeathRules.newVeil(0)
-			T.expectEqual(DeathRules.toggleVeil(v, 1), true)
-			T.expectEqual(v.state, Veil.Revealing)
-			T.expectEqual(DeathRules.canStrike(v.state), false)
-			T.expectEqual(DeathRules.stepVeil(v, 1 + DeathRules.REVEAL_TIME - 0.01), false)
-			T.expectNear(DeathRules.veilProgress(v, 1 + DeathRules.REVEAL_TIME / 2), 0.5, 1e-9)
-			T.expectEqual(DeathRules.stepVeil(v, 1 + DeathRules.REVEAL_TIME), true)
+			DeathRules.toggleVeil(v, 0)
+			T.expectEqual(DeathRules.stepVeil(v, 2.5), true)
 			T.expectEqual(v.state, Veil.Revealed)
-			T.expectEqual(DeathRules.canStrike(v.state), true)
+			T.expectNear(v.since, 2, 1e-9)
 		end)
 
 		T.it("se voile en VEIL_TIME, puis recharge avant la révélation suivante", function()
 			local v = DeathRules.newVeil(0)
 			DeathRules.toggleVeil(v, 0)
-			DeathRules.stepVeil(v, DeathRules.REVEAL_TIME)
+			DeathRules.stepVeil(v, DeathRules.REVEAL_TIME + DeathRules.RAISE_TIME)
 			T.expectEqual(DeathRules.toggleVeil(v, 5), true)
 			T.expectEqual(v.state, Veil.Veiling)
 			local done = 5 + DeathRules.VEIL_TIME
@@ -114,11 +143,11 @@ return function(T, Loader)
 
 		T.it("souffle voilée seulement, fauche révélée seulement", function()
 			T.expectEqual(DeathRules.canBlow(Veil.Veiled), true)
-			for _, state in { Veil.Revealing, Veil.Revealed, Veil.Veiling } do
+			for _, state in { Veil.Revealing, Veil.Raised, Veil.Revealed, Veil.Veiling } do
 				T.expectEqual(DeathRules.canBlow(state), false, state)
 			end
 			T.expectEqual(DeathRules.canStrike(Veil.Revealed), true)
-			for _, state in { Veil.Veiled, Veil.Revealing, Veil.Veiling } do
+			for _, state in { Veil.Veiled, Veil.Revealing, Veil.Raised, Veil.Veiling } do
 				T.expectEqual(DeathRules.canStrike(state), false, state)
 			end
 		end)
@@ -137,6 +166,8 @@ return function(T, Loader)
 			T.expectEqual(DeathRules.forceVeil(v, "Revealing:0.25", 4), true)
 			T.expectEqual(DeathRules.veilProgress(v, 100), 0.25, "figée")
 			T.expectEqual(DeathRules.stepVeil(v, 100), false, "une transition figée ne finit pas")
+			T.expectEqual(DeathRules.forceVeil(v, "Raised:0.5", 5), true)
+			T.expectNear(DeathRules.veilAge(v.state, v.since, v.hold, 50), DeathRules.RAISE_TIME / 2, 1e-9)
 			T.expectEqual(DeathRules.forceVeil(v, "Veiling", 10), true)
 			T.expectEqual(v.hold, nil)
 			T.expectEqual(DeathRules.stepVeil(v, 10 + DeathRules.VEIL_TIME), true)

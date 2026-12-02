@@ -49,7 +49,8 @@ BotBrain.CAR_APPROACH = table.freeze({ 4.5, 6.5 })
 -- Lampe : délai minimal entre deux bascules (s), contre le clignotement sur un seuil de porte
 BotBrain.LIGHT_SWITCH_DELAY = 2
 -- Mort bot (#142) : distance horizontale à un agonisant en deçà de laquelle elle se révèle (studs) ; elle avance au pas
--- pendant la révélation (DeathRules.REVEAL_TIME), d'où un peu de marge sur la portée du fauchage
+-- pendant la révélation puis la faux dressée (DeathRules.REVEAL_TIME + RAISE_TIME, 2 s à 6 studs/s : 12 studs), d'où un
+-- peu de marge sur la portée du fauchage
 BotBrain.REVEAL_RANGE = 14
 
 export type Goal = {
@@ -160,7 +161,7 @@ end
 -- avant de souffler : se voiler puis se révéler à nouveau coûterait plus de 7 s à l'agonisant (#142).
 function BotBrain.deathGoal(view): Goal?
 	local dying = BotBrain.nearest(view.agonizing or {}, view.position)
-	local shown = view.veil == DeathRules.Veil.Revealed or view.veil == DeathRules.Veil.Revealing
+	local shown = DeathRules.isShown(view.veil) or view.veil == DeathRules.Veil.Revealing
 	local close = dying ~= nil and BotBrain.flatDistance(dying.position, view.position) <= BotBrain.REVEAL_RANGE
 	local blow = BotBrain.nearest(view.blowable or {}, view.position)
 	if blow and not (shown and close) then
@@ -214,7 +215,7 @@ function BotBrain.shouldToggleVeil(current: string?, wanted: string): boolean
 end
 
 -- Cette méthode permet de savoir si un bot Mort peut agir sur son objectif dans son état de voile lorsqu'il est à
--- portée (#142) : faucher révélée, souffler ou préparer voilée ; les autres objectifs ne dépendent pas du voile.
+-- portée (#142) : faucher révélée (pas pendant la révélation ni la faux dressée), souffler ou préparer voilée ; les autres objectifs ne dépendent pas du voile.
 function BotBrain.veilAllows(goal: Goal?, current: string?): boolean
 	if not goal then
 		return true

@@ -22,7 +22,13 @@ return function(T, Loader)
 	end
 
 	T.describe("DeathLook.veilFrame : voilée / révélée calées sur le geste (#142)", function()
-		local Veil = { Veiled = "Veiled", Revealing = "Revealing", Revealed = "Revealed", Veiling = "Veiling" }
+		local Veil = {
+			Veiled = "Veiled",
+			Revealing = "Revealing",
+			Raised = "Raised",
+			Revealed = "Revealed",
+			Veiling = "Veiling",
+		}
 
 		T.it("voilée : rien du vrai modèle ; révélée : vrai modèle seul", function()
 			local veiled = DeathLook.veilFrame(Veil.Veiled, 0)
@@ -45,8 +51,27 @@ return function(T, Loader)
 			T.expectNear(done.body, 1, 1e-6)
 			T.expectNear(done.trouble, 0, 1e-6)
 			T.expectNear(done.flare, 0, 1e-6, "pas de saut vers la Mort révélée")
-			T.expectEqual(done.to, "Bind", "le geste revient à la pose du modèle")
+			T.expectEqual(done.to, "ScytheRaise", "le geste s'achève sur la faux levée")
 		end)
+
+		T.it(
+			"faux dressée (itération 4) : vrai modèle plein, faux levée tenue, puis retour au repos une fois révélée",
+			function()
+				for _, age in { 0, 0.4, 0.8 } do
+					local f = DeathLook.veilFrame(Veil.Raised, age)
+					T.expectEqual(f.body, 1)
+					T.expectEqual(f.trouble, 0)
+					T.expectEqual(f.from, "ScytheRaise")
+					T.expectEqual(f.to, "ScytheRaise")
+				end
+				local start = DeathLook.veilFrame(Veil.Revealed, 0)
+				T.expectEqual(start.from, "ScytheRaise", "pas de saut depuis la faux dressée")
+				T.expectEqual(start.weight, 0)
+				local later = DeathLook.veilFrame(Veil.Revealed, 5)
+				T.expectEqual(later.to, "Bind")
+				T.expectEqual(later.from, "Bind")
+			end
+		)
 
 		T.it("voile : la cape s'enroule puis le corps se dissout jusqu'à disparaître", function()
 			local start = DeathLook.veilFrame(Veil.Veiling, 0)
@@ -70,8 +95,8 @@ return function(T, Loader)
 			T.expectEqual(a, "HoodThrow")
 			T.expectEqual(b, "ScytheRaise")
 			local last, same, w2 = DeathLook.keyAt(DeathLook.REVEAL_KEYS, 5)
-			T.expectEqual(last, "Bind")
-			T.expectEqual(same, "Bind")
+			T.expectEqual(last, "ScytheRaise")
+			T.expectEqual(same, "ScytheRaise")
 			T.expectEqual(w2, 0)
 		end)
 

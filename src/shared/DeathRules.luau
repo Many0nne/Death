@@ -3,8 +3,9 @@
 -- ampoules (v1, gardés jusqu'à leur remplacement).
 -- Voilée : invisible (seules des traces de près et un trouble dans le faisceau d'une lampe la trahissent,
 -- Shared.DeathLook), rapide, souffle sur les pièges, ne frappe pas. Révélée : le vrai
--- modèle et la faux, vitesse normale, fauche, ne souffle plus. Se révéler prend REVEAL_TIME (au pas, sans frapper) ;
--- se voiler VEIL_TIME (immobile), suivi d'une recharge avant la révélation suivante. La lumière ne ralentit plus la
+-- modèle et la faux, vitesse normale, fauche, ne souffle plus. Se révéler prend REVEAL_TIME (au pas, sans frapper),
+-- suivi de RAISE_TIME de faux dressée (révélée, toujours au pas, sans frapper : itération 4, premier coup possible au
+-- bout de 2 s) ; se voiler VEIL_TIME (immobile), suivi d'une recharge avant la révélation suivante. La lumière ne ralentit plus la
 -- Mort et ne lui retire aucun pouvoir (règle v1 « exposée » retirée, #142).
 -- Bac à sable (Studio, hors manche) : le joueur DebugDeath joue la Mort, les autres des mortels ; jeu publié hors
 -- manche : personne n'agit sur la lumière.
@@ -17,6 +18,7 @@ DeathRules.MORTAL_SPEED = 16
 DeathRules.Veil = table.freeze({
 	Veiled = "Veiled", -- voilée : invisible, rapide, souffle
 	Revealing = "Revealing", -- se révèle : capuche rabattue, cape qui se déploie, au pas, sans frapper
+	Raised = "Raised", -- faux dressée : révélée (vrai modèle), la faux se met en garde, au pas, sans frapper
 	Revealed = "Revealed", -- révélée : vrai modèle, faux, fauche
 	Veiling = "Veiling", -- se voile : immobile, la cape se referme et se dissout
 })
@@ -27,12 +29,14 @@ local Veil = DeathRules.Veil
 DeathRules.SPEED = table.freeze({
 	[Veil.Veiled] = 22,
 	[Veil.Revealing] = 6, -- au pas
+	[Veil.Raised] = 6, -- au pas
 	[Veil.Revealed] = 18.5,
 	[Veil.Veiling] = 0, -- immobile
 })
 DeathRules.SPEED_VEILED = DeathRules.SPEED[Veil.Veiled]
 DeathRules.SPEED_REVEALED = DeathRules.SPEED[Veil.Revealed]
 DeathRules.REVEAL_TIME = 1.2
+DeathRules.RAISE_TIME = 0.8
 DeathRules.VEIL_TIME = 2
 DeathRules.REVEAL_COOLDOWN = 4
 DeathRules.REVEAL_SIGNAL_RADIUS = 25
@@ -112,6 +116,8 @@ end
 function DeathRules.veilDuration(state: string): number
 	if state == Veil.Revealing then
 		return DeathRules.REVEAL_TIME
+	elseif state == Veil.Raised then
+		return DeathRules.RAISE_TIME
 	elseif state == Veil.Veiling then
 		return DeathRules.VEIL_TIME
 	end
@@ -151,25 +157,29 @@ function DeathRules.toggleVeil(v: VeilState, now: number, rooted: boolean?): (bo
 	return false, "transition en cours"
 end
 
--- Cette méthode permet d'avancer l'état de voile lorsque le temps passe : une transition finie donne l'état stable
--- (révélée, ou voilée avec la recharge) ; une transition figée (debug) ne finit pas. Renvoie si l'état a changé.
+-- Cette méthode permet d'avancer l'état de voile lorsque le temps passe : une transition finie donne l'état suivant
+-- (révélation -> faux dressée -> révélée, ou voilée avec la recharge), plusieurs d'un coup si une frame a sauté ; une
+-- transition figée (debug) ne finit pas. Renvoie si l'état a changé.
 function DeathRules.stepVeil(v: VeilState, now: number): boolean
-	if v.hold or DeathRules.veilProgress(v, now) < 1 then
-		return false
+	local changed = false
+	while not v.hold and DeathRules.veilProgress(v, now) >= 1 do
+		if v.state == Veil.Revealing then
+			v.state, v.since = Veil.Raised, v.since + DeathRules.REVEAL_TIME
+		elseif v.state == Veil.Raised then
+			v.state, v.since = Veil.Revealed, v.since + DeathRules.RAISE_TIME
+		elseif v.state == Veil.Veiling then
+			v.state, v.since = Veil.Veiled, v.since + DeathRules.VEIL_TIME
+			v.readyAt = v.since + DeathRules.REVEAL_COOLDOWN
+		else
+			break
+		end
+		changed = true
 	end
-	if v.state == Veil.Revealing then
-		v.state, v.since = Veil.Revealed, v.since + DeathRules.REVEAL_TIME
-		return true
-	elseif v.state == Veil.Veiling then
-		v.state, v.since = Veil.Veiled, v.since + DeathRules.VEIL_TIME
-		v.readyAt = v.since + DeathRules.REVEAL_COOLDOWN
-		return true
-	end
-	return false
+	return changed
 end
 
 -- Cette méthode permet d'imposer un état lorsque le debug le demande (Studio, attribut DebugDeathVeil) : "Veiled",
--- "Revealed" (stables, sans recharge), "Revealing" ou "Veiling" (transition depuis maintenant), suivis de
+-- "Revealed" (stables, sans recharge), "Revealing", "Raised" ou "Veiling" (transition depuis maintenant), suivis de
 -- ":<avancée 0..1>" pour figer la transition (captures). Renvoie false si la valeur n'est pas comprise.
 function DeathRules.forceVeil(v: VeilState, value: any, now: number): boolean
 	if type(value) ~= "string" then
@@ -213,9 +223,15 @@ function DeathRules.canBlow(state: string?): boolean
 end
 
 -- Cette méthode permet de savoir si la Mort peut frapper ou faucher dans cet état : révélée seulement (pas pendant
--- la révélation).
+-- la révélation ni la faux dressée).
 function DeathRules.canStrike(state: string?): boolean
 	return state == Veil.Revealed
+end
+
+-- Cette méthode permet de savoir si le vrai modèle de la Mort est pleinement montré dans cet état : faux dressée ou
+-- révélée (la révélation et le voile sont des fondus, Shared.DeathLook).
+function DeathRules.isShown(state: string?): boolean
+	return state == Veil.Raised or state == Veil.Revealed
 end
 
 -- Changement de corps à faire sur un personnage (#73) : revêtir le modèle de la Mort ou rendre l'avatar du joueur

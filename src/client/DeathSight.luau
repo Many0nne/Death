@@ -3,12 +3,18 @@
 --   quand le joueur quitte le rôle ; rien n'est écrit côté serveur, les mortels gardent Shared.NightLighting ;
 -- - correction colorimétrique propre (« DeathSight » sous Lighting, locale) à la place de celle de la nuit,
 --   désactivée localement le temps du rôle : violet de nuit voilée, neutre révélée ;
--- - vue voilée : nette jusqu'à 15 studs, brouillée au-delà (« DeathSightFocus », DepthOfFieldEffect local), retirée
---   révélée ; le passage suit le geste (Shared.DeathSight.veiledAmount, calé sur DeathVeilAt) ;
+-- - vue voilée (itération 4 : elle ne voit presque rien) : brouillard sombre local (Lighting.Fog*, l'Atmosphere de la
+--   nuit retirée localement le temps du voile, sinon Roblox l'ignore) qui avale tout au-delà de 5 studs, masses
+--   proches floues (« DeathSightFocus », DepthOfFieldEffect local), retirés révélée ; le passage suit le geste
+--   (Shared.DeathSight.veiledAmount, calé sur DeathVeilAt) ;
+-- - halos des lumières (lampes, lampes torche : Client.SceneLights) à travers la gaze, une interface locale juste sous
+--   elle (« DeathHalos », DisplayOrder -2 : la gaze, à -1, passe devant et y pose sa trame), cachés derrière un mur
+--   (un rayon par image, à tour de rôle) ;
 -- - lampes de la maison (PointLight) rougies et renforcées localement : là où l'on peut la voir ;
--- - voilée, silhouette pâle (Highlight caché derrière les murs) sur chaque mortel en jeu, joueurs et, en Studio, faux
---   joueurs (mannequins tagués MatchAttributes.BotTag, attributs sur le mannequin). Un mortel déjà surligné par
---   l'agonie (Client.AgonyClient, « AgonyReveal ») garde ce seul surlignage.
+-- - voilée, silhouette pâle (Highlight caché derrière les murs) sur chaque mortel en jeu de tout près
+--   (Shared.DeathSight.silhouetteAt), joueurs et, en Studio, faux joueurs (mannequins tagués MatchAttributes.BotTag,
+--   attributs sur le mannequin). Un mortel déjà surligné par l'agonie (Client.AgonyClient, « AgonyReveal ») garde ce
+--   seul surlignage.
 local CollectionService = game:GetService("CollectionService")
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -22,6 +28,8 @@ local MapTags = require(Shared:WaitForChild("MapTags"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
 local Sight = require(Shared:WaitForChild("DeathSight"))
 
+local SceneLights = require(script.Parent:WaitForChild("SceneLights"))
+
 local LA = LightAttributes
 
 local EFFECT_NAME = "DeathSight"
@@ -31,9 +39,22 @@ local OUTLINE_NAME = "DeathSightPrey"
 local REVEAL_NAME = "AgonyReveal"
 -- Attribut des corps de la Mort (Server.DeathBody.ATTRIBUTE) : un faux joueur Mort hors manche a le rôle Mortal
 local BODY_ATTRIBUTE = "DeathBody"
+-- Halos : texture de bouffée ronde au bord vaporeux (celle de la fumée de l'ombre, #98, docs/assets.md), cœur plus
+-- clair au milieu (part de la taille, part de blanc), vitesse d'apparition et de disparition (1/s), rayon arrêté avant
+-- la lumière (studs : l'abat-jour ne la cache pas), pièces traversées au plus (vitres, voiles)
+local HALO_TEXTURE = "rbxassetid://105518246295498"
+local HALO_CORE = table.freeze({ size = 0.4, white = 0.55, opacity = 0.8 })
+local HALO_FADE = 6
+local HALO_SHORT = 1.5
+local HALO_PASSES = 3
+-- Propriétés du brouillard de Lighting, rendues quand le joueur quitte le rôle
+local FOG_PROPS = { "FogStart", "FogEnd", "FogColor" }
+
+type Halo = { glow: ImageLabel, core: ImageLabel, shown: number, clear: boolean }
 
 type Saved = {
 	lighting: { [string]: any },
+	fog: { [string]: any },
 	atmosphere: { instance: Instance, props: { [string]: any } }?,
 	colors: { ColorCorrectionEffect },
 	lamps: { [Light]: { color: Color3, brightness: number } },
@@ -102,6 +123,53 @@ local function newOutline(model: Model): Highlight
 	return highlight
 end
 
+-- Cette méthode permet de créer le halo d'une lumière lorsque la Mort voilée la voit pour la première fois : lueur
+-- large et cœur plus clair, centrés sur la lumière.
+local function newHalo(gui: ScreenGui): Halo
+	local function blob(name: string, z: number): ImageLabel
+		local image = Instance.new("ImageLabel")
+		image.Name = name
+		image.BackgroundTransparency = 1
+		image.Image = HALO_TEXTURE
+		image.ImageTransparency = 1
+		image.AnchorPoint = Vector2.new(0.5, 0.5)
+		image.ZIndex = z
+		image.Parent = gui
+		return image
+	end
+	return { glow = blob("Glow", 1), core = blob("Core", 2), shown = 0, clear = false }
+end
+
+-- Cette méthode permet de savoir si rien de solide ne cache une lumière à la caméra lorsque son tour de vérification
+-- vient : personnages, viewmodel (sous la caméra) et pièce de la lampe exclus, vitres et voiles traversés.
+local function inSight(from: Vector3, light: Light, at: Vector3): boolean
+	local toward = at - from
+	local length = toward.Magnitude - HALO_SHORT
+	if length <= 0 then
+		return true
+	end
+	local exclude = SceneLights.bodies()
+	table.insert(exclude, workspace.CurrentCamera)
+	if light.Parent and light.Parent:IsA("BasePart") then
+		table.insert(exclude, light.Parent)
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
+	for _ = 1, HALO_PASSES do
+		params.FilterDescendantsInstances = exclude
+		local hit = workspace:Raycast(from, toward.Unit * length, params)
+		if not hit then
+			return true
+		end
+		if hit.Instance.Transparency < 0.5 then
+			return false
+		end
+		table.insert(exclude, hit.Instance)
+	end
+	return false
+end
+
 -- Cette méthode permet de démarrer la vue de la Mort lorsque le client se lance.
 function DeathSight.start()
 	local player = Players.LocalPlayer
@@ -110,6 +178,13 @@ function DeathSight.start()
 	local focus: DepthOfFieldEffect? = nil
 	local veiled = -1
 	local outlines: { [Model]: Highlight } = {}
+	local halos: { [Light]: Halo } = {}
+	local haloGui: ScreenGui? = nil
+	-- lumières vérifiées à tour de rôle (une par image) : liste et place dans la liste
+	local checkOrder: { Light } = {}
+	local checkIndex = 0
+	-- brouillard posé (l'Atmosphere de la nuit est alors retirée localement)
+	local fogged = false
 
 	CollectionService:GetInstanceAddedSignal(MapTags.Lamp):Connect(function(part)
 		if saved then
@@ -121,11 +196,16 @@ function DeathSight.start()
 	local function enable()
 		-- Table forte : en clés faibles, le ramasse-miettes peut perdre la poignée Lua d'une lampe encore en place, qui ne
 		-- serait plus rétablie (et serait renforcée deux fois). Les lampes sont posées une fois, au démarrage du serveur.
-		local memo: Saved = { lighting = {}, atmosphere = nil, colors = {}, lamps = {} }
+		local memo: Saved = { lighting = {}, fog = {}, atmosphere = nil, colors = {}, lamps = {} }
 		for property, value in Sight.lighting do
 			memo.lighting[property] = (Lighting :: any)[property];
 			(Lighting :: any)[property] = value
 		end
+		for _, property in FOG_PROPS do
+			memo.fog[property] = (Lighting :: any)[property]
+		end
+		Lighting.FogColor = Sight.fog.color
+		fogged = false
 		local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere")
 		if atmosphere then
 			local props = {}
@@ -157,6 +237,14 @@ function DeathSight.start()
 		end
 		depth.Parent = Lighting
 		focus = depth
+		local gui = Instance.new("ScreenGui")
+		gui.Name = "DeathHalos"
+		gui.IgnoreGuiInset = true
+		gui.ResetOnSpawn = false
+		-- juste sous la gaze (Client.DeathGauzeView, DisplayOrder -1) : la lumière passe à travers le tissu
+		gui.DisplayOrder = -2
+		gui.Parent = player:WaitForChild("PlayerGui")
+		haloGui = gui
 		veiled = -1
 	end
 
@@ -167,7 +255,14 @@ function DeathSight.start()
 			for property, value in memo.lighting do
 				(Lighting :: any)[property] = value
 			end
+			for property, value in memo.fog do
+				(Lighting :: any)[property] = value
+			end
 			local atmosphere = memo.atmosphere
+			if atmosphere and fogged and atmosphere.instance.Parent == nil then
+				atmosphere.instance.Parent = Lighting
+			end
+			fogged = false
 			if atmosphere and atmosphere.instance.Parent then
 				for property, value in atmosphere.props do
 					(atmosphere.instance :: any)[property] = value
@@ -194,19 +289,138 @@ function DeathSight.start()
 			highlight:Destroy()
 			outlines[model] = nil
 		end
+		if haloGui then
+			haloGui:Destroy()
+			haloGui = nil
+		end
+		table.clear(halos)
+		table.clear(checkOrder)
+	end
+
+	-- Cette méthode permet de poser le brouillard de la gaze lorsque la vue voilée change (`level` 0 à 1) : l'Atmosphere
+	-- de la nuit est retirée localement tant qu'il y a du brouillard (Roblox ignorerait sinon Lighting.Fog*), remise
+	-- une fois révélée.
+	local function applyFog(level: number)
+		local memo = saved
+		if not memo then
+			return
+		end
+		local start, finish = Sight.fogRange(level)
+		local atmosphere = memo.atmosphere
+		if start and finish then
+			Lighting.FogStart = start
+			Lighting.FogEnd = finish
+			if not fogged then
+				fogged = true
+				if atmosphere then
+					atmosphere.instance.Parent = nil
+				end
+			end
+		elseif fogged then
+			fogged = false
+			Lighting.FogStart = memo.fog.FogStart
+			Lighting.FogEnd = memo.fog.FogEnd
+			if atmosphere and atmosphere.instance.Parent == nil then
+				atmosphere.instance.Parent = Lighting
+			end
+		end
+	end
+
+	-- Cette méthode permet de dessiner les halos des lumières à travers la gaze lorsque la frame commence (`level` : part
+	-- voilée de la vue, 0 : aucun halo) : une lumière allumée devant la caméra et à découvert a sa lueur, plus petite et
+	-- plus pâle au loin ; un faisceau de lampe torche tourné vers la Mort brille plus fort.
+	local function updateHalos(level: number, dt: number)
+		local gui = haloGui
+		local camera = workspace.CurrentCamera
+		if not gui or not camera then
+			return
+		end
+		local lights = if level > 0 then SceneLights.list() else {}
+		local from = camera.CFrame.Position
+		-- une lumière vérifiée par image, à tour de rôle (la liste est refaite à chaque tour complet)
+		if level > 0 then
+			if checkIndex >= #checkOrder then
+				table.clear(checkOrder)
+				for light in lights do
+					table.insert(checkOrder, light)
+				end
+				checkIndex = 0
+			end
+			checkIndex += 1
+			local light = checkOrder[checkIndex]
+			local at = light and lights[light]
+			if light and at then
+				local halo = halos[light] or newHalo(gui)
+				halos[light] = halo
+				halo.clear = inSight(from, light, at)
+			end
+		end
+		local height = gui.AbsoluteSize.Y
+		for light, halo in halos do
+			local at = lights[light]
+			local target, size = 0, 0
+			local screen
+			if at and light.Parent and light.Enabled and halo.clear then
+				local point, _ = camera:WorldToViewportPoint(at)
+				screen = point
+				if point.Z > 0 then
+					local facing = false
+					local holder = light.Parent
+					if light:IsA("SpotLight") and holder and holder:IsA("Attachment") then
+						local toward = (from - at).Unit
+						facing = holder.WorldCFrame.LookVector:Dot(toward) > math.cos(math.rad(light.Angle / 2))
+					end
+					size, target = Sight.haloLook(point.Z, light.Brightness, facing)
+					target *= level
+				end
+			end
+			halo.shown += math.clamp(target - halo.shown, -HALO_FADE * dt, HALO_FADE * dt)
+			if halo.shown <= 0.005 and not at then
+				halo.glow:Destroy()
+				halo.core:Destroy()
+				halos[light] = nil
+			elseif halo.shown <= 0.005 then
+				halo.glow.Visible = false
+				halo.core.Visible = false
+			else
+				if screen and size > 0 then
+					local px = size * height
+					halo.glow.Position = UDim2.fromOffset(screen.X, screen.Y)
+					halo.glow.Size = UDim2.fromOffset(px, px)
+					halo.core.Position = halo.glow.Position
+					halo.core.Size = UDim2.fromOffset(px * HALO_CORE.size, px * HALO_CORE.size)
+					halo.glow.ImageColor3 = light.Color
+					halo.core.ImageColor3 = light.Color:Lerp(Color3.new(1, 1, 1), HALO_CORE.white)
+				end
+				halo.glow.Visible = true
+				halo.core.Visible = true
+				halo.glow.ImageTransparency = 1 - halo.shown
+				halo.core.ImageTransparency = 1 - halo.shown * HALO_CORE.opacity
+			end
+		end
 	end
 
 	-- Cette méthode permet de suivre les silhouettes des mortels lorsque la frame commence (créées, masquées sous le
-	-- surlignage de l'agonie ou la Mort révélée, retirées quand le mortel sort du jeu).
+	-- surlignage de l'agonie ou la Mort révélée, de tout près seulement à travers la gaze, retirées quand le mortel sort
+	-- du jeu).
 	local function updateOutlines(shown: boolean)
 		local seen = preys(player)
+		local camera = workspace.CurrentCamera
+		local from = if camera then camera.CFrame.Position else nil
 		for model in seen do
 			local highlight = outlines[model]
 			if not highlight or not highlight.Parent then
 				highlight = newOutline(model)
 				outlines[model] = highlight
 			end
-			highlight.Enabled = shown and model:FindFirstChild(REVEAL_NAME) == nil
+			local pivot = model:GetPivot().Position
+			local near = if from then Sight.silhouetteAt((pivot - from).Magnitude) else 0
+			highlight.Enabled = shown and near > 0 and model:FindFirstChild(REVEAL_NAME) == nil
+			if highlight.Enabled then
+				local base = Sight.silhouette
+				highlight.FillTransparency = 1 - (1 - base.FillTransparency) * near
+				highlight.OutlineTransparency = 1 - (1 - base.OutlineTransparency) * near
+			end
 		end
 		for model, highlight in outlines do
 			if not seen[model] then
@@ -216,7 +430,7 @@ function DeathSight.start()
 		end
 	end
 
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(dt)
 		local active = Sight.active(player:GetAttribute(LA.LightRole))
 		if active ~= (saved ~= nil) then
 			if active then
@@ -248,7 +462,9 @@ function DeathSight.start()
 				focus.FarIntensity = Sight.focus.FarIntensity * level
 				focus.Enabled = level > 0
 			end
+			applyFog(level)
 		end
+		updateHalos(level, dt)
 		updateOutlines(Sight.seesPrey(level))
 	end)
 end

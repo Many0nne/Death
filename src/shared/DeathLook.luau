@@ -76,7 +76,8 @@ DeathLook.smooth = smooth
 
 -- Gestes du corps vus d'un mortel (poses clés du viewmodel, Shared.DeathViewmodelKeys, posées sur le corps ; "Bind" :
 -- pose du modèle), aux instants (secondes depuis le début de la transition) : la révélation (DeathRules.REVEAL_TIME)
--- monte la main gauche à la capuche, la rabat en arrière, ouvre le bras pendant que la faux se dresse, puis revient ;
+-- monte la main gauche à la capuche, la rabat en arrière, ouvre le bras pendant que la faux se dresse ; la faux dressée
+-- (DeathRules.RAISE_TIME, itération 4) la tient levée, et le geste ne revient au repos qu'une fois révélée (RELEASE_KEYS) ;
 -- le voile (DeathRules.VEIL_TIME) referme la cape de la main gauche devant le corps, puis revient pendant que la
 -- silhouette se dissout.
 DeathLook.REVEAL_KEYS = table.freeze({
@@ -84,7 +85,13 @@ DeathLook.REVEAL_KEYS = table.freeze({
 	{ at = 0.3, pose = "HoodGrab" },
 	{ at = 0.55, pose = "HoodThrow" },
 	{ at = 0.85, pose = "ScytheRaise" },
-	{ at = 1.2, pose = "Bind" },
+})
+DeathLook.RAISE_KEYS = table.freeze({
+	{ at = 0, pose = "ScytheRaise" },
+})
+DeathLook.RELEASE_KEYS = table.freeze({
+	{ at = 0, pose = "ScytheRaise" },
+	{ at = 0.5, pose = "Bind" },
 })
 DeathLook.VEIL_KEYS = table.freeze({
 	{ at = 0, pose = "Bind" },
@@ -149,8 +156,10 @@ function DeathLook.veilFrame(state: string?, age: number): VeilFrame
 			to = to,
 			weight = w,
 		}
-	elseif state == Veil.Revealed then
-		return { body = 1, trouble = 0, flare = 0, wrap = 0, from = "Bind", to = "Bind", weight = 0 }
+	elseif state == Veil.Raised or state == Veil.Revealed then
+		local from, to, w =
+			DeathLook.keyAt(if state == Veil.Raised then DeathLook.RAISE_KEYS else DeathLook.RELEASE_KEYS, age)
+		return { body = 1, trouble = 0, flare = 0, wrap = 0, from = from, to = to, weight = w }
 	end
 	return { body = 0, trouble = 1, flare = 0, wrap = 0, from = "Bind", to = "Bind", weight = 0 }
 end

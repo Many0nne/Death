@@ -2,11 +2,13 @@
 -- joueur Mort. La nuit est son milieu : elle y lit les lieux au-dessus de l'ambiance commune (Shared.NightLighting,
 -- inchangée pour les mortels). Les lampes, rougies et renforcées pour elle seule, se lisent comme les endroits où l'on
 -- peut la voir.
--- - Voilée : elle voit à travers la gaze de son voile (Shared.DeathGauze, qui assombrit et porte la trame), avec une
---   teinte froide légère propre au rôle (violet de nuit), nette jusqu'à 15 studs et brouillée au-delà (profondeur de
---   champ) ; les mortels encore en jeu gardent une silhouette pâle (âme), cachée derrière les murs, en attendant la
---   perception des cœurs (#143).
--- - Révélée : vue normale, nette et sans teinte, plus de silhouettes.
+-- - Voilée (itération 4 : elle ne voit presque rien) : la gaze de son voile (Shared.DeathGauze) est presque opaque.
+--   Un brouillard sombre propre à son client (`fog`) avale tout au-delà de 4 à 5 studs ; en deçà, murs, sol et
+--   obstacles ne sont que des masses sombres, juste de quoi ne pas foncer dedans. Les sources de lumière (lampes,
+--   lampadaires, lampes torche) transparaissent en halos flous à travers le tissu, à toute distance, sauf derrière un
+--   mur (`halo`) : ce sont ses repères. Les mortels n'ont plus qu'une silhouette pâle de tout près (`silhouetteAt`),
+--   en attendant la perception des cœurs (#143), qui se dessinera par-dessus la gaze.
+-- - Révélée : vue normale, nette et sans teinte, plus de brouillard, de halos ni de silhouettes.
 -- Le passage de l'une à l'autre suit la gaze (veiledAmount) : la vue s'éclaircit pendant que la main la soulève, se
 -- voile pendant qu'elle la ramène sur le visage.
 local DeathRules = require(script.Parent.DeathRules)
@@ -65,14 +67,42 @@ DeathSight.grade = table.freeze({
 	}) :: Grade,
 })
 
--- Vue voilée (#142) : nette jusqu'à `InFocusRadius` studs, brouillée au-delà (DepthOfFieldEffect de Lighting, local à
--- la Mort, intensité au loin pleine voilée, nulle révélée)
+-- Vue voilée (#142) : les masses proches sont floues (DepthOfFieldEffect de Lighting, local à la Mort, intensité au
+-- loin pleine voilée, nulle révélée ; itération 4 : nette à 1,5 stud seulement, le brouillard fait le reste)
 DeathSight.focus = table.freeze({
 	FocusDistance = 0,
-	InFocusRadius = 15,
-	FarIntensity = 0.8,
+	InFocusRadius = 1.5,
+	FarIntensity = 0.6,
 	NearIntensity = 0,
 })
+
+-- Brouillard de la gaze (itération 4, Lighting.FogStart / FogEnd / FogColor, posés par le seul client de la Mort ;
+-- Roblox les ignore tant qu'une Atmosphere est sous Lighting, Client.DeathSight la retire donc localement le temps du
+-- voile) : début et fin (studs, voilée), couleur presque noire (celle du tissu) et fin au-delà de laquelle il ne
+-- compte plus (studs, en se révélant)
+DeathSight.fog = table.freeze({
+	start = 0.5,
+	finish = 5,
+	color = Color3.fromRGB(8, 7, 12),
+	far = 2000,
+})
+
+-- Halos des lumières à travers la gaze (itération 4, Client.DeathSight) : diamètre apparent de la lueur (studs) et
+-- bornes (part de la hauteur de l'écran), opacité à pleine force, distance à laquelle elle est divisée par deux
+-- (studs), éclat de référence (un lampadaire vu par la Mort : 1,5 x lamp.brightnessFactor) et renfort d'un faisceau
+-- de lampe torche tourné vers elle
+DeathSight.halo = table.freeze({
+	size = 7,
+	minSize = 0.07,
+	maxSize = 0.55,
+	opacity = 1,
+	falloff = 70,
+	reference = 2.4,
+	beam = 1.5,
+})
+
+-- Silhouettes des mortels à travers la gaze (itération 4) : pleines jusqu'à `near` studs, plus rien au-delà de `far`
+DeathSight.prey = table.freeze({ near = 3.5, far = 6 })
 
 -- Lampes (PointLight « Light » des parts MapTags.Lamp) vues par la Mort : couleur rouge-orangé et éclat multiplié,
 -- pour que la lumière ressorte sur une ombre devenue claire. Le serveur ne réécrit ni l'une ni l'autre après la
@@ -119,10 +149,42 @@ function DeathSight.veiledAmount(state: string?, age: number): number
 		return 1 - smooth(0.3, 0.8, age)
 	elseif state == Veil.Veiling then
 		return smooth(0.7, 1.3, age)
-	elseif state == Veil.Revealed then
+	elseif DeathRules.isShown(state) then
 		return 0
 	end
 	return 1
+end
+
+-- Cette méthode permet de donner la fin du brouillard de la gaze (studs) lorsque la vue est voilée d'autant (0 à 1) :
+-- FOG.finish voilée, qui s'éloigne vite pendant la révélation ; nil sans brouillard (révélée).
+function DeathSight.fogRange(veiled: number): (number?, number?)
+	if veiled <= 0 then
+		return nil, nil
+	end
+	local f = DeathSight.fog
+	local k = veiled * veiled
+	return math.min(f.start / k, f.far), math.min(f.finish / k, f.far)
+end
+
+-- Cette méthode permet de donner la taille (part de la hauteur de l'écran) et l'opacité (0 à 1) du halo d'une lumière
+-- vue à travers la gaze lorsqu'elle est à `distance` studs, d'éclat `brightness` ; `facing` : faisceau de lampe torche
+-- tourné vers la Mort. Visible à toute distance, plus petit et plus pâle au loin.
+function DeathSight.haloLook(distance: number, brightness: number, facing: boolean): (number, number)
+	local h = DeathSight.halo
+	local k = math.clamp(brightness / h.reference, 0, 1.5) * (if facing then h.beam else 1)
+	if k <= 0 then
+		return 0, 0
+	end
+	local size = math.clamp(h.size / math.max(distance, 0.5), h.minSize, h.maxSize) * (0.7 + 0.3 * math.min(k, 1))
+	local opacity = math.clamp(h.opacity * math.min(k, 1.2) / (1 + distance / h.falloff), 0, 1)
+	return size, opacity
+end
+
+-- Cette méthode permet de donner la part visible de la silhouette d'un mortel à `distance` studs lorsque la Mort est
+-- voilée : pleine de tout près, plus rien au-delà de prey.far.
+function DeathSight.silhouetteAt(distance: number): number
+	local p = DeathSight.prey
+	return 1 - smooth(p.near, p.far, distance)
 end
 
 -- Cette méthode permet de savoir si la Mort voit les silhouettes des mortels lorsque sa vue est voilée d'autant.

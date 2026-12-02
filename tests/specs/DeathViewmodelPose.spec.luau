@@ -49,6 +49,7 @@ return function(T, Loader)
 			function()
 				T.expectEqual(P.choose({ reaping = false, reaching = false, veil = "Revealing" }), State.Reveal)
 				T.expectEqual(P.choose({ pull = 0.5, reaping = true, reaching = false, veil = "Veiling" }), State.Veil)
+				T.expectEqual(P.choose({ reaping = false, reaching = false, veil = "Raised" }), State.Raise)
 				T.expectEqual(P.choose({ reaping = false, reaching = false, veil = "Revealed" }), State.Rest)
 				T.expectEqual(P.choose({ reaping = false, reaching = false, veil = "Veiled" }), State.Rest)
 				T.expectEqual(
@@ -384,8 +385,26 @@ return function(T, Loader)
 			T.expect(low.Y > 0.6 and F.onScreen(low), string.format("ramenée en bas du cadre (y %.2f)", low.Y))
 		end)
 
+		T.it(
+			"faux dressée (itération 4) : part de la faux dressée de la révélation, finit en garde, main sur le manche",
+			function()
+				for _, bone in { "R_Hand", "L_Hand" } do
+					T.expect(
+						(at(State.Reveal, P.REVEAL_TIME, bone) - at(State.Raise, 0, bone)).Magnitude < 1e-3,
+						"pas de saut : " .. bone
+					)
+				end
+				local d = P.fk(P.pose(State.Raise, { t = 0, moving = 0, veilAge = P.RAISE_TIME }))
+				local armed = P.fk(P.pose(State.Reap, { t = 0, moving = 0, progress = 1 }))
+				T.expect(
+					(d.R_Hand.Position - armed.R_Hand.Position).Magnitude < 0.15,
+					"en garde comme la faux armée du fauchage"
+				)
+			end
+		)
+
 		T.it("aucun saut : la main gauche avance sans à-coup d'une image à l'autre", function()
-			for _, s in { { State.Reveal, P.REVEAL_TIME }, { State.Veil, P.VEIL_TIME } } do
+			for _, s in { { State.Reveal, P.REVEAL_TIME }, { State.Raise, P.RAISE_TIME }, { State.Veil, P.VEIL_TIME } } do
 				local prev = at(s[1], 0, "L_Hand")
 				for i = 1, math.floor(s[2] * 60) do
 					local p = at(s[1], i / 60, "L_Hand")

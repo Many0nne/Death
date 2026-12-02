@@ -31,6 +31,7 @@ DeathViewmodelPose.State = table.freeze({
 	Strike = "Strike", -- frappe : fauchage accompli, la faux s'abat d'un coup puis revient (STRIKE_TIME)
 	Pull = "Pull", -- lutte pour l'âme : les deux mains sur le manche, la lame crochetée tire vers soi
 	Reveal = "Reveal", -- se révèle (#142) : la main gauche soulève la gaze et la rejette en arrière, la faux se dresse
+	Raise = "Raise", -- faux dressée (#142, itération 4) : la main gauche rejoint le manche, la faux se met en garde
 	Veil = "Veil", -- se voile (#142) : la main gauche reprend la gaze au-dessus de la tête et la ramène sur le visage
 })
 local State = DeathViewmodelPose.State
@@ -59,7 +60,16 @@ DeathViewmodelPose.VEIL_KEYS = table.freeze({
 	{ at = 1.28, pose = "GauzeLow" },
 	{ at = 1.85, pose = "Rest" },
 })
+-- Faux dressée (itération 4, DeathRules.RAISE_TIME) : la faux dressée de la révélation (ScytheRaise), la main gauche
+-- vient sur le manche (Reap0), puis la faux se met en garde, armée haut à droite (Reap1), et se tend en tremblant :
+-- la menace visible avant le premier coup. Révélée, elle repart au repos par un fondu.
+DeathViewmodelPose.RAISE_KEYS = table.freeze({
+	{ at = 0, pose = "ScytheRaise" },
+	{ at = 0.3, pose = "Reap0" },
+	{ at = 0.62, pose = "Reap1" },
+})
 DeathViewmodelPose.REVEAL_TIME = DeathRules.REVEAL_TIME
+DeathViewmodelPose.RAISE_TIME = DeathRules.RAISE_TIME
 DeathViewmodelPose.VEIL_TIME = DeathRules.VEIL_TIME
 
 -- Fondu entre deux états (secondes, Shared.ViewmodelMotion.crossfade) : un changement d'état ne saute jamais
@@ -158,8 +168,8 @@ DeathViewmodelPose.FADE_TIME = 0.3
 
 -- Attribut de debug (Studio seulement), sur le Player : impose un état pour les captures, "Rest", "Reach", "Blow",
 -- "Blow:<secondes depuis le souffle>", "Reap:<avancée 0..1>",
--- "Strike:<secondes depuis la fin de l'invite>", "Pull:<part 0..1>", "Reveal:<secondes>" ou "Veil:<secondes>" (sans
--- valeur : geste en boucle) ; nil rend la main aux événements du jeu
+-- "Strike:<secondes depuis la fin de l'invite>", "Pull:<part 0..1>", "Reveal:<secondes>", "Raise:<secondes>" ou
+-- "Veil:<secondes>" (sans valeur : geste en boucle) ; nil rend la main aux événements du jeu
 DeathViewmodelPose.DEBUG_ATTRIBUTE = "DebugViewmodel"
 
 export type Input = {
@@ -185,6 +195,8 @@ function DeathViewmodelPose.choose(input: Input): string
 	end
 	if input.veil == DeathRules.Veil.Revealing then
 		return State.Reveal
+	elseif input.veil == DeathRules.Veil.Raised then
+		return State.Raise
 	elseif input.veil == DeathRules.Veil.Veiling then
 		return State.Veil
 	end
@@ -493,7 +505,7 @@ export type Info = {
 	pull: number?, -- Pull : part de l'âme sortie 0 à 1
 	blowAge: number?, -- Blow : secondes depuis le souffle
 	strikeAge: number?, -- Strike : secondes depuis la fin de l'invite
-	veilAge: number?, -- Reveal, Veil : secondes depuis le début de la transition
+	veilAge: number?, -- Reveal, Raise, Veil : secondes depuis le début de la transition
 }
 
 -- Cette méthode permet de calculer la pose voulue du rig lorsque le viewmodel est rendu dans un état : poses clés de
@@ -531,6 +543,16 @@ function DeathViewmodelPose.pose(state: string, info: Info): Pose
 		hold = ViewmodelMotion.ease((p - 0.05) / (DeathViewmodelPose.REAP_KEYS[2].at - 0.05))
 	elseif state == State.Reveal then
 		pose = DeathViewmodelPose.keyed(DeathViewmodelPose.REVEAL_KEYS, info.veilAge or 0)
+	elseif state == State.Raise then
+		local age = info.veilAge or 0
+		pose = DeathViewmodelPose.keyed(DeathViewmodelPose.RAISE_KEYS, age)
+		local keys = DeathViewmodelPose.RAISE_KEYS
+		-- en garde : la tension de l'armé monte une fois la faux armée, à moitié (la frappe n'est pas lancée)
+		local armed = keys[#keys].at
+		tense(pose, 0.5 * ViewmodelMotion.ease((age - armed) / (DeathViewmodelPose.RAISE_TIME - armed)), info.t)
+		-- la main gauche se pose sur le manche avec la pose Reap0, puis ne le quitte plus ; les deux bras flottent ensemble
+		hold = ViewmodelMotion.ease(age / keys[2].at)
+		together = age > keys[2].at / 2
 	elseif state == State.Veil then
 		pose = DeathViewmodelPose.keyed(DeathViewmodelPose.VEIL_KEYS, info.veilAge or 0)
 	elseif state == State.Pull then

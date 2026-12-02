@@ -414,6 +414,11 @@ function Framing.samples(): { { label: string, state: string, info: any } }
 			info = { t = 0, moving = 0, veilAge = i * P.REVEAL_TIME / 12 },
 		})
 		table.insert(out, {
+			label = string.format("faux dressée %.2f s", i * P.RAISE_TIME / 12),
+			state = P.State.Raise,
+			info = { t = i * 0.13, moving = 0, veilAge = i * P.RAISE_TIME / 12 },
+		})
+		table.insert(out, {
 			label = string.format("voile %.2f s", i * P.VEIL_TIME / 12),
 			state = P.State.Veil,
 			info = { t = 0, moving = 0, veilAge = i * P.VEIL_TIME / 12 },

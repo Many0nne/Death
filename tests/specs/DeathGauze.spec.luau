@@ -35,10 +35,12 @@ return function(T, Loader)
 			T.expectEqual(G.frame(nil, 0).hem, f.hem, "sans état : voilée")
 		end)
 
-		T.it("révélée : plus rien à l'écran", function()
-			local f = G.frame(Veil.Revealed, 0)
-			T.expect(not G.visible(f), "cachée")
-			T.expectEqual(covered(f), 0)
+		T.it("révélée et faux dressée : plus rien à l'écran", function()
+			for _, state in { Veil.Revealed, "Raised" } do
+				local f = G.frame(state, 0)
+				T.expect(not G.visible(f), "cachée : " .. state)
+				T.expectEqual(covered(f), 0)
+			end
 		end)
 	end)
 

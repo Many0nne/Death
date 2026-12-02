@@ -119,7 +119,7 @@ function DeathGauze.frame(state: string?, age: number, grip: Vector2?): Frame
 			settle = if since > 0 then math.exp(-S.damping * since) * math.sin(S.speed * since) else 0,
 			ripple = -DeathGauze.RAGGED.drift * age,
 		}
-	elseif state == Veil.Revealed then
+	elseif DeathRules.isShown(state) then
 		return { hem = DeathGauze.GONE_HEM, pinch = pinch, sag = 0, hold = 0, settle = 0, ripple = 0 }
 	end
 	return { hem = DeathGauze.REST_HEM, pinch = pinch, sag = 0, hold = 0, settle = 0, ripple = 0 }

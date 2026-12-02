@@ -8,6 +8,12 @@
 -- de la pointe en éventail tant que la main tient le tissu (DeathGauze.folds). La gaze bouge avec la marche (elle
 -- sautille), le souffle (elle s'épaissit et s'éclaircit lentement), le regard qui tourne (elle traîne un peu) et se
 -- balance après avoir été lâchée. Tout ce qui est en 3D (bras, faux, décor) est derrière elle.
+-- Itération 4 : la gaze est presque opaque (le tissu remplit l'écran, Client.DeathSight assombrit la scène au-delà de
+-- 5 studs et dessine les halos des lumières juste dessous) ; la trame est plus claire que le fond, pour se lire sur une
+-- scène noire. Le bas de chaque colonne s'arrête au plus haut de ses deux bords (jamais sous l'ourlet) et la bande du
+-- bord, aussi dense que la gaze à l'ourlet, trace seule la ligne de l'ourlet : plus de marches.
+-- Ordre d'affichage : halos (DisplayOrder -2), gaze (-1), HUD et tout le reste (0 et plus). Les pulsations des cœurs
+-- (#143) se dessineront dans une interface à 0 ou plus, donc par-dessus la gaze (docs/assets.md).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -18,17 +24,22 @@ local TEXTURE = table.freeze({
 	weave = "rbxassetid://112650272428871",
 	folds = "rbxassetid://116888791796769",
 })
--- Teinte du tissu (presque noir, un peu violet : la couleur de la cape) et transparences de base : fond uni, trame,
--- plis
+-- Teinte du tissu (presque noir, un peu violet : la couleur de la cape), du fond de la gaze (un peu plus clair : les
+-- plis s'y lisent en creux) et des fils (plus clairs encore : la trame se lit sur une scène noire), et transparences de
+-- base : fond uni, trame, plis
+-- (itération 2, réglé dans Studio : à 0,6 / 0,3 / 0,1, la trame faisait une grille nette et la vue était trop sombre
+-- pour chasser ; itération 4 : la Mort voilée ne voit presque rien, voulu)
 local COLOR = Color3.fromRGB(10, 9, 14)
--- (réglé dans Studio : à 0,6 / 0,3 / 0,1, la trame faisait une grille nette et la vue était trop sombre pour chasser)
-local LOOK = table.freeze({ tint = 0.72, weave = 0.62, folds = 0.2 })
+local SHEET_COLOR = Color3.fromRGB(20, 17, 27)
+local THREAD_COLOR = Color3.fromRGB(58, 52, 72)
+local LOOK = table.freeze({ tint = 0.3, weave = 0.55, folds = 0.25 })
 -- Taille d'un carreau de trame (pixels : 16 fils, un fil tous les 7 pixels ; plus gros, elle faisait une grille)
 local TILE = 112
 -- Bord épaissi (itération 3) : hauteur de la bande (part de la hauteur de l'écran) et transparence de la bande au bord
 -- de l'ourlet (elle s'efface vers le haut dans la gaze) : plus dense, encore translucide, pas une ligne noire
 -- ; part de la bande qui déborde sous l'ourlet
-local EDGE = table.freeze({ height = 0.05, edge = 0.58, middle = 0.86, below = 0.12 })
+-- (itération 4 : au bord, aussi dense que la gaze, elle cache le bas en escalier des colonnes)
+local EDGE = table.freeze({ height = 0.05, edge = 0.3, middle = 0.75, below = 0.12 })
 -- Fils effilochés sous l'ourlet : place dans le tissu (part de sa largeur), longueur (part de la hauteur de l'écran,
 -- 1,5 % au plus) et inclinaison (degrés) ; épais de 2 pixels, transparence au départ
 local THREADS = table.freeze({
@@ -147,9 +158,10 @@ function DeathGauzeView.new(playerGui: Instance): View
 		clip.ClipsDescendants = true
 		-- la gaze entière, décalée pour que trame et plis tombent au même endroit dans toutes les colonnes
 		local sheet = frame("Sheet", clip)
-		sheet.BackgroundColor3 = COLOR
+		sheet.BackgroundColor3 = SHEET_COLOR
 		sheet.BackgroundTransparency = LOOK.tint
 		local weave = image("Weave", TEXTURE.weave, LOOK.weave, sheet)
+		weave.ImageColor3 = THREAD_COLOR
 		weave.ScaleType = Enum.ScaleType.Tile
 		weave.TileSize = UDim2.fromOffset(TILE, TILE)
 		weave.Size = UDim2.fromScale(1, 1)
@@ -319,13 +331,14 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 		x1 = math.floor(bounds[k + 1] * w)
 		y1 = h * DeathGauze.hemAt(state, x1 / w) + bob
 		local last = c.last
-		-- la colonne s'arrête au milieu de ses deux bords : la marche se partage en deux demi-coins d'un ou deux pixels,
-		-- l'un sous la ligne, l'autre couvert par la bande du bord
+		-- la colonne s'arrête au plus haut de ses deux bords, jamais sous l'ourlet : le coin manquant est sous la bande du
+		-- bord, qui trace seule la ligne (itération 3 : arrêtée au milieu, la moitié de la marche dépassait sous la ligne,
+		-- en escalier sur la partie gauche, où les colonnes sont larges)
 		if last.x0 ~= x0 then
 			last.x0 = x0
 			c.clip.Position = UDim2.fromOffset(x0, 0)
 		end
-		local cw, ch = x1 - x0, math.max(math.round((y0 + y1) / 2), 0)
+		local cw, ch = x1 - x0, math.max(math.floor(math.min(y0, y1)), 0)
 		if last.cw ~= cw or last.ch ~= ch then
 			last.cw, last.ch = cw, ch
 			c.clip.Size = UDim2.fromOffset(cw, ch)

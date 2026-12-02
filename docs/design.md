@@ -42,8 +42,8 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
 |---|---|---|
 | Vue des mortels | **invisible**, quel que soit l'éclairage ; seules des **traces discrètes, de près**, la trahissent (voir sous le tableau), et un léger trouble dans le faisceau d'une lampe torche | le vrai modèle et la faux, pleinement visibles |
 | Vitesse | 22 studs/s | 18,5 studs/s (un peu plus qu'un mortel qui court) |
-| Frapper | non | oui (faux) |
-| Ce qu'elle voit | à travers la **gaze** de son voile : nette à 15 studs, brouillée au-delà ; **perçoit les cœurs** à travers les murs | vue normale ; ne perçoit plus les cœurs |
+| Frapper | non | oui (faux), 2 s après le début de la révélation (faux dressée) |
+| Ce qu'elle voit | presque rien à travers la **gaze** de son voile : plus rien au-delà de 4 à 5 studs, des masses sombres en deçà ; les **lumières en halos** à toute distance (sauf derrière un mur) ; **perçoit les cœurs** à travers les murs, dessinés par-dessus la gaze | vue normale ; ne perçoit plus les cœurs |
 | Souffle (pièges) | oui | non |
 
 - **Traces de la Mort voilée** (#142, itération 2 ; valeurs de départ, `Shared.DeathLook.TRACES`) : lampes et lampes
@@ -57,16 +57,21 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   l'outil des mortels pour la chercher ; il disparaît hors du faisceau.
 - **Se révéler** : elle **retire le voile de son visage** (vue de la Mort : la main gauche soulève la gaze et la rejette
   par-dessus la tête) ; son vrai modèle apparaît à partir de rien, la capuche rabattue et la cape déployée, en
-  **1,2 s**, sans pouvoir frapper pendant ce temps (elle avance au pas). Signal pour les mortels proches (25 studs) :
-  l'air se glace (bouffées de buée plus fortes et plus serrées), les lumières vacillent fort avec des coupures, un souffle grave. Un mortel attentif a
-  le temps de partir.
+  **1,2 s**, sans pouvoir frapper pendant ce temps (elle avance au pas). Suit la **faux dressée** (itération 4,
+  **0,8 s**) : révélée et pleinement visible, elle avance toujours au pas (6 studs/s) et ne peut pas frapper ; la faux
+  se lève et se met en garde (la menace visible). Ensuite seulement, 18,5 studs/s et la faux : **premier coup possible
+  au bout de 2 s**. Signal pour les mortels proches (25 studs) : l'air se glace (bouffées de buée plus fortes et plus
+  serrées), les lumières vacillent fort avec des coupures, un souffle grave. Un mortel attentif a le temps de partir :
+  en fuyant dès le signal (16 studs/s), il gagne environ 20 studs sur elle.
 - **Se voiler** : **2 s** immobile, elle remet le voile sur son visage (vue de la Mort : la main reprend la gaze
   au-dessus de la tête et la ramène) ; vue d'un mortel, la cape s'enroule et le corps se dissout jusqu'à disparaître.
   Recharge de 4 s avant de pouvoir se révéler à nouveau.
 - **Touche** (#142) : une seule bascule, **V** au clavier, **L1** à la manette, bouton « Voile » à l'écran tactile ; le
-  HUD dit l'état, la recharge et la touche. La Mort commence la manche voilée.
+  HUD dit l'état (« Se révèle… », « Faux dressée… », puis « Faux prête » quand elle peut frapper), la recharge et la
+  touche. La Mort commence la manche voilée.
 - **Codé (#142)** : `Shared.DeathRules` (état, durées, vitesses, droits), `Server.DeathController` (attributs
-  `DeathVeil`, `DeathVeilAt`, `DeathVeilReadyAt`), gestes et rendu côté client (`Client.DeathView`,
+  `DeathVeil` : `Veiled`, `Revealing`, `Raised` (faux dressée), `Revealed`, `Veiling` ; `DeathVeilAt`,
+  `DeathVeilReadyAt`), gestes et rendu côté client (`Client.DeathView`,
   `Client.CloakAnimator`, `Client.DeathViewmodel`, `Shared.DeathGauze`, `Client.DeathGauzeView`, `Client.DeathSight`),
   traces et signal aux mortels (`Client.DeathCues`, sons provisoires), faisceau sur la Mort voilée (`DeathInBeam`,
   `Server.FlashlightService`). La lumière ne ralentit plus la Mort et ne lui retire plus rien.
@@ -114,16 +119,20 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
 - **Vue** (#91) : première personne verrouillée aux yeux du spectre (6,3 studs). Son corps lui est caché.
 - **Bras, mains et faux en première personne** (#74, #111, `Shared.DeathViewmodelPose`, `Client.DeathViewmodel`) :
   états repos, main tendue, souffle, fauchage, traction gardés ; **retirer le voile** (révélation : la main gauche
-  saisit l'ourlet de la gaze en bas du cadre, la soulève, la rejette par-dessus la tête, la faux se dresse) et
+  saisit l'ourlet de la gaze en bas du cadre, la soulève, la rejette par-dessus la tête, la faux se dresse ; faux
+  dressée : la main gauche rejoint le manche, la faux se met en garde, armée haut à droite, et tremble) et
   **remettre le voile** (voile : la main reprend la gaze au-dessus de la tête et la ramène sur le visage, la gaze tombe
   et se balance) faits en #142 ; à ajouter : **coup de faux** (#144) et **éblouie** (#145).
-- **Gaze du voile** (#142, itération 2, `Shared.DeathGauze`, `Client.DeathGauzeView`) : voilée, la Mort voit à travers
-  le voile de sa tête, une gaze translucide sur tout l'écran (trame visible, plus épaisse et plus sombre aux bords et
-  dans les plis, qui bouge avec la marche et le souffle) ; on voit à travers, assombri : elle se déplace et chasse sans
-  être aveugle. L'ourlet suit les doigts de la main qui le tient.
-- **Vue voilée** (#69, #142, `Shared.DeathSight`) : la gaze, une teinte violette légère, nette jusqu'à 15 studs et
-  brouillée au-delà (profondeur de champ), le tout calé sur la gaze qui se lève ou retombe ; révélée, vue normale (sans
-  teinte ni flou) ; la teinte « brûlée » est gardée pour l'éblouissement (#145).
+- **Gaze du voile** (#142, `Shared.DeathGauze`, `Client.DeathGauzeView`) : voilée, la Mort voit à travers le voile de
+  sa tête, une gaze **presque opaque** sur tout l'écran (itération 4 : c'est le tissu qui remplit l'écran, plus la
+  scène ; trame visible, plus épaisse et plus sombre aux bords et dans les plis, qui bouge avec la marche et le
+  souffle). L'ourlet suit les doigts de la main qui le tient.
+- **Vue voilée** (#69, #142, `Shared.DeathSight`, `Client.DeathSight`) : elle ne voit presque rien. Un brouillard
+  sombre propre à son client avale tout au-delà de 5 studs ; en deçà, murs, sol, obstacles et mortels ne sont que des
+  masses sombres et floues, de quoi ne pas foncer dedans. Les lumières (lampes, lampadaires, lampes torche) passent à
+  travers le tissu en **halos** flous, à toute distance, sauf derrière un mur : ce sont ses repères. Le tout est calé
+  sur la gaze qui se lève ou retombe ; révélée, vue normale (sans teinte, brouillard ni halo) ; la teinte « brûlée »
+  est gardée pour l'éblouissement (#145). La perception des cœurs (#143) se dessinera **par-dessus** la gaze.
 - **Ce que voit un mortel** (#80, #142, `Shared.DeathLook`, `Client.DeathView`, `Client.DeathCues`) : la colonne
   d'ombre de la v1 est retirée ; voilée, **rien** (itération 2 de #142 : le trouble en verre, la fumée et les braises
   de l'itération 1 restaient trop visibles), seulement les traces et, dans un faisceau, un léger trouble (volumes en

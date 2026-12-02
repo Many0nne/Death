@@ -15,21 +15,18 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local SceneLights = require(script.Parent:WaitForChild("SceneLights"))
+
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeathLook = require(Shared:WaitForChild("DeathLook"))
 local DeathRules = require(Shared:WaitForChild("DeathRules"))
 local LightAttributes = require(Shared:WaitForChild("LightAttributes"))
-local MapTags = require(Shared:WaitForChild("MapTags"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
 
 local LA = LightAttributes
 local TRACES = DeathLook.TRACES
 local SIGNAL = DeathLook.REVEAL_SIGNAL
 
--- Faisceaux des lampes torche (Server.FlashlightService : Attachment sur la tête ; Client.Flashlight : celui du
--- porteur local, sous Terrain)
-local SERVER_BEAM = "FlashlightBeam"
-local LOCAL_BEAM = "LocalFlashlightBeam"
 -- Buée du mortel (itération 3) : petites bouffées dessinées à l'écran (une interface locale sous le HUD), qui montent
 -- du bas et se dispersent (itération 2 : des particules devant la caméra restaient en tache blanche fixe au centre bas
 -- de l'écran) ; texture de bouffée ronde au bord vaporeux (celle de la fumée de l'ombre, #98, docs/assets.md), volutes
@@ -83,63 +80,6 @@ local function deaths(): { [Instance]: Subject }
 		then
 			list[mannequin] = { root = root }
 		end
-	end
-	return list
-end
-
--- Cette méthode permet de lister les lumières qui peuvent vaciller lorsque la frame commence, avec leur position :
--- lampes de la maison (PointLight « Light » des parts MapTags.Lamp) et faisceaux des lampes torche (celui du porteur
--- local et ceux posés sur la tête des autres, joueurs et, en Studio, mortels bots).
-local function lights(): { [Light]: Vector3 }
-	local list = {}
-	for _, part in CollectionService:GetTagged(MapTags.Lamp) do
-		local light = part:FindFirstChild("Light")
-		if light and light:IsA("Light") and part:IsA("BasePart") then
-			list[light] = part.Position
-		end
-	end
-	local own = workspace.Terrain:FindFirstChild(LOCAL_BEAM)
-	if own and own:IsA("Attachment") then
-		for _, light in own:GetChildren() do
-			if light:IsA("Light") then
-				list[light] = own.WorldPosition
-			end
-		end
-	end
-	local bodies: { Instance } = {}
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(bodies, player.Character)
-		end
-	end
-	for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
-		table.insert(bodies, mannequin)
-	end
-	for _, body in bodies do
-		local head = body:FindFirstChild("Head")
-		local beam = head and head:FindFirstChild(SERVER_BEAM)
-		if beam and beam:IsA("Attachment") then
-			for _, light in beam:GetChildren() do
-				if light:IsA("Light") then
-					list[light] = beam.WorldPosition
-				end
-			end
-		end
-	end
-	return list
-end
-
--- Cette méthode permet de lister les personnages (joueurs et mannequins des bots) lorsque le rayon du givre doit les
--- traverser : la Mort passe à travers les mortels, le givre ne doit pas se poser sur eux.
-local function characters(): { Instance }
-	local list = {}
-	for _, player in Players:GetPlayers() do
-		if player.Character then
-			table.insert(list, player.Character)
-		end
-	end
-	for _, mannequin in CollectionService:GetTagged(MatchAttributes.BotTag) do
-		table.insert(list, mannequin)
 	end
 	return list
 end
@@ -289,7 +229,7 @@ function DeathCues.start()
 		local across = ahead:Cross(Vector3.yAxis) * step.side * TRACES.frost.side
 		step.at = position
 		step.side = -step.side
-		local exclude = characters()
+		local exclude = SceneLights.bodies()
 		table.insert(exclude, frostFolder)
 		frostParams.FilterDescendantsInstances = exclude
 		local hit = workspace:Raycast(position + across, Vector3.new(0, -12, 0), frostParams)
@@ -420,7 +360,7 @@ function DeathCues.start()
 					-- signal de révélation : buée épaisse, lampes proches qui vacillent fort, souffle grave
 					revealBreathUntil = now + SIGNAL.breathTime
 					nextRevealPuff = now
-					for light, at in lights() do
+					for light, at in SceneLights.list() do
 						if (at - s.root.Position).Magnitude <= DeathRules.REVEAL_SIGNAL_RADIUS then
 							revealFlicker[light] = math.max(revealFlicker[light] or 0, now + DeathRules.REVEAL_TIME)
 						end
@@ -502,7 +442,7 @@ function DeathCues.start()
 		end
 
 		-- lumières : vacillement fort du signal (coupures franches) ou faible des traces (en douceur), le plus fort des deux
-		local listed = lights()
+		local listed = SceneLights.list()
 		for light, at in listed do
 			local factor = 1
 			local revealUntil = revealFlicker[light]
