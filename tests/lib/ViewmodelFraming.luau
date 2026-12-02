@@ -406,6 +406,24 @@ function Framing.samples(): { { label: string, state: string, info: any } }
 	for i = 0, 6 do
 		table.insert(out, { label = "flottement " .. i, state = P.State.Rest, info = { t = i * 0.7, moving = 1 } })
 	end
+	-- révélation et voile (#142), d'un bout à l'autre du geste
+	for i = 0, 12 do
+		table.insert(out, {
+			label = string.format("révélation %.2f s", i * P.REVEAL_TIME / 12),
+			state = P.State.Reveal,
+			info = { t = 0, moving = 0, veilAge = i * P.REVEAL_TIME / 12 },
+		})
+		table.insert(out, {
+			label = string.format("faux dressée %.2f s", i * P.RAISE_TIME / 12),
+			state = P.State.Raise,
+			info = { t = i * 0.13, moving = 0, veilAge = i * P.RAISE_TIME / 12 },
+		})
+		table.insert(out, {
+			label = string.format("voile %.2f s", i * P.VEIL_TIME / 12),
+			state = P.State.Veil,
+			info = { t = 0, moving = 0, veilAge = i * P.VEIL_TIME / 12 },
+		})
+	end
 	return out
 end
 

@@ -1,10 +1,13 @@
 -- Contrôleur de la Mort (serveur) : décide qui agit comme la Mort ou comme mortel sur la lumière (attribut LightRole),
--- règle la vitesse de la Mort selon la lumière et publie son exposition (attribut DeathExposed), que chaque client
--- traduit en silhouette ou en invisibilité (Client.DeathView). Pas d'attaque directe : la Mort n'a ni arme ni
--- collision avec les mortels (groupes de collision), elle ne peut même pas leur barrer le passage.
+-- tient son état voilée / révélée (#142, règles Shared.DeathRules : bascule demandée par son client, transitions,
+-- recharge) et règle sa vitesse selon cet état. Il publie l'état et ses instants (attributs DeathVeil, DeathVeilAt,
+-- DeathVeilReadyAt, DeathVeilHold), que chaque client traduit en trouble ou en vrai modèle (Client.DeathView), en
+-- gestes (Client.CloakAnimator, Client.DeathViewmodel) et en vue (Client.DeathSight). La lumière ne la gêne en rien.
+-- Pas de collision avec les mortels (groupes de collision) : elle ne peut pas leur barrer le passage.
 --
--- API, via `DeathController.get()` : :roleOf(player), :getDeath(), :isExposed(), :setRooted(player, rooted) (la Mort
--- immobile pendant la lutte pour une âme, #6).
+-- API, via `DeathController.get()` : :roleOf(player), :getDeath(), :veilOf(player), :isRevealed(player),
+-- :toggleVeil(player), :veilNow(player) (dissipée), :setRooted(player, rooted) (la Mort immobile pendant la lutte pour
+-- une âme, #6).
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeathRules = require(Shared.DeathRules)
 local LightAttributes = require(Shared.LightAttributes)
 local MapTags = require(Shared.MapTags)
+local TrapAttributes = require(Shared.TrapAttributes)
 local Match = require(Shared.Match)
 
 local LA = LightAttributes
@@ -32,9 +36,29 @@ local function defaultDeps()
 		-- Joueurs et faux joueurs de debug (Server.Roster) : un bot reçoit son rôle de lumière comme un joueur
 		players = match:roster(),
 		match = match,
-		lights = require(script.Parent.LightService).get(),
 		heartbeat = RunService.Heartbeat,
 		isStudio = RunService:IsStudio(),
+		-- Cette méthode permet de lire l'horloge partagée avec les clients lorsque l'état de voile change (ils calent les
+		-- animations sur l'instant publié).
+		serverTime = function()
+			return workspace:GetServerTimeNow()
+		end,
+		-- Cette méthode permet de dire au joueur pourquoi sa bascule est refusée lorsqu'il appuie trop tôt (bandeau des
+		-- messages de Client.TrapCues, événement de Server.TrapService).
+		notify = function(player, text)
+			local event = ReplicatedStorage:FindFirstChild(TrapAttributes.NoticeEvent)
+			if event and event:IsA("RemoteEvent") and typeof(player) == "Instance" and player:IsA("Player") then
+				event:FireClient(player, text)
+			end
+		end,
+		-- Cette méthode permet de recevoir les demandes de bascule voilée / révélée lorsque le client de la Mort appuie sur
+		-- sa touche (RemoteEvent LightAttributes.VeilEvent).
+		listenToggle = function(handler)
+			local event = Instance.new("RemoteEvent")
+			event.Name = LA.VeilEvent
+			event.Parent = ReplicatedStorage
+			event.OnServerEvent:Connect(handler)
+		end,
 		-- Corps de la Mort (#73) : modèle revêtu par le joueur Mort, avatar rendu ensuite
 		body = require(script.Parent.DeathBody),
 		defer = task.defer,
@@ -52,8 +76,10 @@ function DeathController.new(deps)
 		started = false,
 		roles = {} :: { [any]: string }, -- Player -> rôle effectif publié
 		characters = {} :: { [any]: Model }, -- Player -> personnage auquel le rôle a été appliqué
-		-- Player -> exposition, pour chaque joueur Mort (une seule en manche ; plusieurs possibles en bac à sable)
-		exposures = {} :: { [any]: DeathRules.Exposure },
+		-- Player -> état de voile, pour chaque joueur Mort (une seule en manche ; plusieurs possibles en bac à sable)
+		veils = {} :: { [any]: DeathRules.VeilState },
+		-- Player -> valeurs publiées (état, instants, lumière), pour ne réécrire un attribut que s'il change
+		published = {} :: { [any]: { [string]: any } },
 		-- Player immobilisé (lutte pour une âme) -> saut d'origine à rendre
 		rooted = {} :: { [any]: { jumpHeight: number, jumpPower: number } },
 		bodyPending = {} :: { [any]: boolean }, -- Player dont le changement de corps attend la frame suivante
@@ -90,13 +116,22 @@ function DeathController:start()
 	players.PlayerRemoving:Connect(function(player)
 		self.roles[player] = nil
 		self.characters[player] = nil
-		self.exposures[player] = nil
+		self.veils[player] = nil
+		self.published[player] = nil
 		self.rooted[player] = nil
 		self.bodyPending[player] = nil
 	end)
 	self.deps.heartbeat:Connect(function(dt)
 		self:_step(dt)
 	end)
+	if self.deps.listenToggle then
+		self.deps.listenToggle(function(player)
+			local ok, err = self:toggleVeil(player)
+			if not ok and err and self.deps.notify then
+				self.deps.notify(player, err)
+			end
+		end)
+	end
 end
 
 -- Lecture ------------------------------------------------------------------------------------------------------
@@ -110,13 +145,58 @@ end
 -- Cette méthode permet de trouver le joueur qui joue la Mort lorsqu'un système agit sur elle (nil sinon ; en bac à
 -- sable avec plusieurs Morts, la première trouvée).
 function DeathController:getDeath(): any
-	return next(self.exposures)
+	return next(self.veils)
 end
 
--- Cette méthode permet de savoir si un joueur Mort est éclairé lorsqu'un système en dépend (silhouette, préparation).
-function DeathController:isExposed(player): boolean
-	local exposure = self.exposures[player]
-	return exposure ~= nil and exposure.exposed
+-- Cette méthode permet de lire l'heure du contrôleur lorsque l'état de voile avance : l'horloge partagée avec les
+-- clients (os.clock dans un contrôleur isolé qui ne la fournit pas).
+function DeathController:_now(): number
+	local serverTime = self.deps.serverTime
+	return if serverTime then serverTime() else os.clock()
+end
+
+-- Cette méthode permet de lire l'état de voile d'un joueur Mort lorsqu'un système en dépend (DeathRules.Veil, nil
+-- s'il n'est pas la Mort).
+function DeathController:veilOf(player): string?
+	local veil = self.veils[player]
+	return if veil then veil.state else nil
+end
+
+-- Cette méthode permet de savoir si un joueur Mort est révélée lorsqu'il veut frapper ou faucher.
+function DeathController:isRevealed(player): boolean
+	return DeathRules.canStrike(self:veilOf(player))
+end
+
+-- Cette méthode permet de remettre un joueur Mort voilée sur-le-champ lorsqu'un faisceau l'a dissipée (elle se reforme
+-- ailleurs, Server.FlashlightService) : son vrai corps ne doit pas apparaître là où elle reparaît ; recharge avant la
+-- révélation suivante (#145 refera le faisceau).
+function DeathController:veilNow(player)
+	local veil = self.veils[player]
+	if not veil then
+		return
+	end
+	local now = self:_now()
+	if veil.state ~= DeathRules.Veil.Veiled then
+		DeathRules.forceVeil(veil, DeathRules.Veil.Veiled, now)
+		veil.readyAt = now + DeathRules.REVEAL_COOLDOWN
+		self:_publishVeil(player)
+		self.deps.log(string.format("%s : voilée (dissipée)", player.Name))
+	end
+end
+
+-- Cette méthode permet de basculer un joueur Mort entre voilée et révélée lorsqu'il le demande (touche, bot) ; renvoie
+-- si la bascule a eu lieu et la raison d'un refus (pas la Mort, transition, recharge, lutte en cours).
+function DeathController:toggleVeil(player): (boolean, string?)
+	local veil = self.veils[player]
+	if not veil then
+		return false, "pas la Mort"
+	end
+	local ok, err = DeathRules.toggleVeil(veil, self:_now(), self.rooted[player] ~= nil)
+	if ok then
+		self:_publishVeil(player)
+		self.deps.log(string.format("%s : %s", player.Name, veil.state))
+	end
+	return ok, err
 end
 
 -- Cette méthode permet d'immobiliser la Mort ou de lui rendre sa vitesse lorsque sa faux tire une âme (lutte pendant
@@ -155,8 +235,8 @@ function DeathController:_computeRole(player): string?
 	})
 end
 
--- Cette méthode permet d'avancer d'une frame lorsque le Heartbeat tombe : rôles publiés, puis vitesse et exposition
--- de chaque joueur Mort selon la lumière à sa position.
+-- Cette méthode permet d'avancer d'une frame lorsque le Heartbeat tombe : rôles publiés, puis état de voile, vitesse
+-- et lumière de chaque joueur Mort.
 function DeathController:_step(dt: number)
 	for _, player in self.deps.players:GetPlayers() do
 		local role = self:_computeRole(player)
@@ -170,26 +250,57 @@ function DeathController:_step(dt: number)
 	end
 end
 
--- Cette méthode permet de régler vitesse et exposition d'un joueur Mort lorsqu'une frame passe : silhouette dès
--- qu'il est éclairé, invisible après un court délai d'ombre.
-function DeathController:_stepDeath(player, dt: number)
+-- Cette méthode permet d'écrire un attribut de voile d'un joueur Mort lorsqu'il change (nil : retiré).
+function DeathController:_set(player, name: string, value: any)
+	local published = self.published[player]
+	if not published then
+		published = {}
+		self.published[player] = published
+	end
+	if published[name] ~= value or player:GetAttribute(name) ~= value then
+		published[name] = value
+		player:SetAttribute(name, value)
+	end
+end
+
+-- Cette méthode permet de publier l'état de voile d'un joueur Mort lorsqu'il change : état, instant de début, fin de
+-- la recharge, avancée figée (debug).
+function DeathController:_publishVeil(player)
+	local veil = self.veils[player]
+	self:_set(player, LA.Veil, if veil then veil.state else nil)
+	self:_set(player, LA.VeilAt, if veil then veil.since else nil)
+	self:_set(player, LA.VeilReadyAt, if veil then veil.readyAt else nil)
+	self:_set(player, LA.VeilHold, if veil then veil.hold else nil)
+end
+
+-- Cette méthode permet d'avancer l'état de voile d'un joueur Mort lorsqu'une frame passe (fin de transition, debug),
+-- puis de régler sa vitesse selon cet état.
+function DeathController:_stepDeath(player, _dt: number)
+	local veil = self.veils[player]
+	local now = self:_now()
+	if self.deps.isStudio then
+		local forced = player:GetAttribute(LA.DebugDeathVeil)
+		if forced ~= nil then
+			player:SetAttribute(LA.DebugDeathVeil, nil)
+			if DeathRules.forceVeil(veil, forced, now) then
+				self:_publishVeil(player)
+				self.deps.log(string.format("%s : %s (debug)", player.Name, tostring(forced)))
+			end
+		end
+	end
+	if DeathRules.stepVeil(veil, now) then
+		self:_publishVeil(player)
+	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	if not root or not humanoid then
 		return
 	end
-	local exposure = self.exposures[player]
-	-- CFrame.Position : lisible aussi sous Lune (tests), comme dans les autres services
-	local lit = self.deps.lights:isLit(root.CFrame.Position)
-	local was = exposure.exposed
-	local exposed = DeathRules.updateExposure(exposure, lit, dt)
-	if exposed ~= was or player:GetAttribute(LA.Exposed) == nil then
-		player:SetAttribute(LA.Exposed, exposed)
-	end
-	-- Réécrite à chaque frame : un autre script (ou un reset du personnage) ne peut pas la faire dériver
+	-- Réécrite à chaque frame : un autre script (ou un reset du personnage) ne peut pas la faire dériver ; une transition
+	-- figée par le debug fige aussi la Mort (captures sous des angles fixes)
 	local rooted = self.rooted[player] ~= nil
-	humanoid.WalkSpeed = if rooted then 0 else DeathRules.speed(exposed)
+	humanoid.WalkSpeed = if rooted or veil.hold then 0 else DeathRules.speedOf(veil.state)
 	if rooted and humanoid.JumpHeight ~= 0 then
 		humanoid.JumpHeight = 0
 		humanoid.JumpPower = 0
@@ -204,10 +315,15 @@ function DeathController:_applyRole(player, role: string?, character: Model?)
 	self.characters[player] = character
 	player:SetAttribute(LA.LightRole, role)
 	if role ~= Role.Death then
-		self.exposures[player] = nil
-		player:SetAttribute(LA.Exposed, nil)
+		if self.veils[player] then
+			self.veils[player] = nil
+			self:_publishVeil(player)
+		end
+		self.published[player] = nil
 	elseif previous ~= role then
-		self.exposures[player] = DeathRules.newExposure()
+		-- la Mort commence voilée
+		self.veils[player] = DeathRules.newVeil(self:_now())
+		self:_publishVeil(player)
 	end
 	if previous ~= role then
 		self.deps.log(string.format("%s : rôle lumière %s", player.Name, tostring(role)))
@@ -225,7 +341,7 @@ function DeathController:_applyRole(player, role: string?, character: Model?)
 	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		-- Le nom au-dessus de la tête trahirait la Mort cachée dans l'ombre
+		-- Le nom au-dessus de la tête trahirait la Mort voilée
 		humanoid.DisplayDistanceType = if isDeath
 			then Enum.HumanoidDisplayDistanceType.None
 			else Enum.HumanoidDisplayDistanceType.Viewer

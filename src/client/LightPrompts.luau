@@ -8,6 +8,7 @@
 --   prompt:SetAttribute(LightAttributes.PromptState, "Alive")             -- état de mortel requis (nil : aucun)
 --   prompt:SetAttribute(LightAttributes.PromptAvailable, true | false)    -- action possible maintenant (à tenir à jour)
 --   prompt:SetAttribute(LightAttributes.PromptSight, true)                -- optionnel : cible visible depuis le personnage
+--   prompt:SetAttribute(LightAttributes.PromptVeil, "Veiled" | "Revealed") -- optionnel : voile requis de la Mort (#142)
 -- Le client active ensuite l'invite pour le joueur local seulement (Shared.PromptVisibility, règle pure testée). Le
 -- serveur ne réécrit jamais Enabled (Triggered arrive quand même) et revérifie toute action : le client n'est qu'un
 -- affichage.
@@ -48,11 +49,13 @@ function LightPrompts.start()
 			role = prompt:GetAttribute(LA.PromptRole),
 			state = prompt:GetAttribute(LA.PromptState),
 			available = prompt:GetAttribute(LA.PromptAvailable) == true,
+			veil = prompt:GetAttribute(LA.PromptVeil),
 		}
 		prompt.Enabled = PromptVisibility.visible(
 			spec,
 			player:GetAttribute(LA.LightRole),
-			player:GetAttribute(MatchAttributes.MortalState)
+			player:GetAttribute(MatchAttributes.MortalState),
+			player:GetAttribute(LA.Veil)
 		) and (prompt:GetAttribute(LA.PromptSight) ~= true or inSight[prompt] == true) and (not firstPerson or inView[prompt] == true or holding[prompt] == true)
 	end
 
@@ -153,6 +156,7 @@ function LightPrompts.start()
 	end
 	player:GetAttributeChangedSignal(LA.LightRole):Connect(refreshAll)
 	player:GetAttributeChangedSignal(MatchAttributes.MortalState):Connect(refreshAll)
+	player:GetAttributeChangedSignal(LA.Veil):Connect(refreshAll)
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt

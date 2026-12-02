@@ -9,8 +9,12 @@
 -- - souffle : une charge de souffle dépensée (conteneur privé, Shared.TrapAttributes.BreathCharges) ;
 -- - fauchage : l'invite « Faucher » tenue (avancée = temps tenu / durée de l'invite) ;
 -- - frappe : l'invite « Faucher » accomplie (PromptTriggered), jouée en entier en temps réel ;
--- - traction : une lutte pour l'âme en cours (attribut SoulPull sur l'agonisant, joueur ou faux joueur de debug).
--- Dans l'ombre, bras, manches et faux sont voilés de noir et à demi transparents ; à la lumière, pleins.
+-- - traction : une lutte pour l'âme en cours (attribut SoulPull sur l'agonisant, joueur ou faux joueur de debug) ;
+-- - révélation et voile (#142) : l'état de voile publié par le serveur (attributs DeathVeil, DeathVeilAt), le geste
+--   calé sur son instant de début ; avec la gaze du voile sur l'écran (Shared.DeathGauze, Client.DeathGauzeView) :
+--   voilée, elle couvre tout ; la main gauche la soulève par l'ourlet et la rejette par-dessus la tête pour se révéler,
+--   la reprend au-dessus de la tête et la ramène sur le visage pour se voiler (l'ourlet suit ses doigts).
+-- Voilée, bras et faux sont un peu assombris (vus à travers la gaze) ; révélée, pleins.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ProximityPromptService = game:GetService("ProximityPromptService")
@@ -20,6 +24,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AgonyAttributes = require(Shared:WaitForChild("AgonyAttributes"))
 local CameraRules = require(Shared:WaitForChild("CameraRules"))
+local DeathGauze = require(Shared:WaitForChild("DeathGauze"))
 local DeathLook = require(Shared:WaitForChild("DeathLook"))
 local DeathRules = require(Shared:WaitForChild("DeathRules"))
 local DeathViewmodelPose = require(Shared:WaitForChild("DeathViewmodelPose"))
@@ -30,6 +35,8 @@ local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
 local SleeveMotion = require(Shared:WaitForChild("SleeveMotion"))
 local TrapAttributes = require(Shared:WaitForChild("TrapAttributes"))
 local ViewmodelMotion = require(Shared:WaitForChild("ViewmodelMotion"))
+
+local DeathGauzeView = require(script.Parent:WaitForChild("DeathGauzeView"))
 
 local State = DeathViewmodelPose.State
 
@@ -66,7 +73,18 @@ local DEBUG_LOOP = {
 	[State.Blow] = 1.5,
 	[State.Reap] = DeathViewmodelPose.REAP_TIME + 1,
 	[State.Strike] = DeathViewmodelPose.STRIKE_TIME + 1,
+	[State.Reveal] = DeathRules.REVEAL_TIME + 1,
+	[State.Raise] = DeathRules.RAISE_TIME + 1,
+	[State.Veil] = DeathRules.VEIL_TIME + 1,
 }
+-- État de voile que joue un geste imposé par le debug (la gaze suit le même état)
+local DEBUG_VEIL = {
+	[State.Reveal] = DeathRules.Veil.Revealing,
+	[State.Raise] = DeathRules.Veil.Raised,
+	[State.Veil] = DeathRules.Veil.Veiling,
+}
+-- Bornes du point de prise à l'écran (part de la hauteur) : au-delà, l'ourlet sort de toute façon du cadre
+local GRIP_TOP, GRIP_BOTTOM = -0.6, 1.3
 -- Studio : attribut du Player qui reçoit le coût moyen par image du viewmodel (microsecondes, mesures #111)
 local COST_ATTRIBUTE = "DebugViewmodelCost"
 
@@ -88,6 +106,7 @@ type Mount = {
 	chains: { [string]: any },
 	shown: boolean,
 	look: number?,
+	gauze: DeathGauzeView.View,
 }
 
 -- Cette méthode permet de rendre une pièce du viewmodel inerte lorsqu'il est monté : ancrée, sans collision, ni
@@ -217,6 +236,8 @@ local function build(): Mount?
 	local frames = table.create(#parts + #blade)
 	local all = table.clone(parts)
 	table.move(blade, 1, #blade, #parts + 1, all)
+	-- gaze du voile sur l'écran (Client.DeathGauzeView), cachée tant que le viewmodel ne la montre pas
+	local gauze = DeathGauzeView.new(Players.LocalPlayer:WaitForChild("PlayerGui"))
 	return {
 		model = model,
 		root = root,
@@ -232,6 +253,7 @@ local function build(): Mount?
 		chains = chains,
 		shown = false,
 		look = nil,
+		gauze = gauze,
 	}
 end
 
@@ -244,6 +266,7 @@ local function show(mount: Mount, visible: boolean)
 	mount.shown = visible
 	mount.model.Parent = if visible then workspace.CurrentCamera else nil
 	if not visible then
+		DeathGauzeView.show(mount.gauze, false)
 		for _, chain in mount.chains do
 			chain.points = nil
 		end
@@ -273,8 +296,8 @@ local function render(mount: Mount, rootFrame: CFrame, deltas: { [string]: CFram
 	end
 end
 
--- Cette méthode permet de régler l'aspect du viewmodel lorsque la lumière change : transparence ajoutée aux pièces
--- dessinées et transparence du voile noir (1 : pas de voile).
+-- Cette méthode permet de régler l'aspect du viewmodel lorsque la Mort se voile ou se révèle : transparence ajoutée
+-- aux pièces dessinées et transparence du voile noir (1 : pas de voile).
 local function setLook(mount: Mount, transparency: number, fill: number)
 	local key = transparency * 1e3 + fill
 	if mount.look == key then
@@ -323,12 +346,14 @@ function DeathViewmodel.start()
 	local fadeFrom: { [string]: CFrame } = {}
 	local changedAt = -math.huge
 	local fadeTime = DeathViewmodelPose.BLEND_TIME
-	local light = 0
+	local revealed = 0
 	local sway = Vector3.zero
 	local lastLook: Vector3? = nil
 	local debugValue: any = nil
 	local debugSetAt = 0
 	local cost, costFrames = 0, 0
+	-- dernier point de prise de la main gauche à l'écran (gaze), gardé si la projection manque une image
+	local lastGrip: Vector2? = nil
 
 	ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt)
 		if prompt:GetAttribute(LightAttributes.PromptRole) == DeathRules.Role.Death then
@@ -402,6 +427,8 @@ function DeathViewmodel.start()
 			holding = nil
 		end
 		local pull = soulPull()
+		-- voilée / révélée (#142) : état publié par le serveur, geste calé sur son instant de début
+		local veil = player:GetAttribute(LightAttributes.Veil)
 		local info = {
 			t = now,
 			moving = 0,
@@ -409,6 +436,12 @@ function DeathViewmodel.start()
 			pull = pull,
 			blowAge = if blowAt then now - blowAt else nil,
 			strikeAge = if strikeAt then now - strikeAt else nil,
+			veilAge = DeathRules.veilAge(
+				veil,
+				player:GetAttribute(LightAttributes.VeilAt),
+				player:GetAttribute(LightAttributes.VeilHold),
+				workspace:GetServerTimeNow()
+			),
 		}
 		local wanted = DeathViewmodelPose.choose({
 			pull = pull,
@@ -416,6 +449,7 @@ function DeathViewmodel.start()
 			reaching = holding ~= nil and not holding.reap,
 			blowAge = info.blowAge,
 			strikeAge = info.strikeAge,
+			veil = veil,
 		})
 		if holding then
 			local hold = math.max(holding.prompt.HoldDuration, 1e-3)
@@ -438,6 +472,9 @@ function DeathViewmodel.start()
 				info.strikeAge = amount or math.min(age % loop, DeathViewmodelPose.STRIKE_TIME - 1e-3)
 			elseif forced == State.Pull then
 				info.pull = amount or (0.5 + 0.5 * math.sin(age))
+			elseif DEBUG_VEIL[forced] then
+				veil = DEBUG_VEIL[forced]
+				info.veilAge = amount or age % loop
 			end
 		end
 
@@ -445,7 +482,7 @@ function DeathViewmodel.start()
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if root and root:IsA("BasePart") then
 			local v = root.AssemblyLinearVelocity
-			info.moving = math.clamp(Vector3.new(v.X, 0, v.Z).Magnitude / DeathRules.SPEED_SHADOW, 0, 1)
+			info.moving = math.clamp(Vector3.new(v.X, 0, v.Z).Magnitude / DeathRules.SPEED_VEILED, 0, 1)
 		end
 
 		-- Balancement : les bras traînent quand le regard tourne
@@ -487,15 +524,40 @@ function DeathViewmodel.start()
 		end
 		render(mount, rootFrame, DeathViewmodelPose.fk(posed))
 
-		local exposed = player:GetAttribute(LightAttributes.Exposed) == true
-		light = DeathLook.approach(
-			light,
-			if exposed then 1 else 0,
+		-- gaze du voile : l'ourlet suit les doigts de la main gauche (point de prise projeté à l'écran, balancement compris,
+		-- comme la main dessinée), seulement quand le geste de la gaze est joué (une frappe en cours passe avant : la
+		-- gaze suit alors son minutage seul, revue de code)
+		local veilAge = info.veilAge or 0
+		local viewport = camera.ViewportSize
+		local grip: Vector2? = nil
+		if state == State.Reveal or state == State.Veil then
+			local screen = ViewmodelMotion.project(
+				sway + DeathViewmodelPose.gripPoint(deltas),
+				camera.FieldOfView,
+				viewport.X / math.max(viewport.Y, 1)
+			)
+			if screen then
+				-- bornée près des bords (main tout près de l'œil : la projection s'emballe), gardée si elle manque
+				lastGrip = Vector2.new(
+					math.clamp((screen.X + 1) / 2, -0.2, 1.2),
+					math.clamp((1 - screen.Y) / 2, GRIP_TOP, GRIP_BOTTOM)
+				)
+			end
+			grip = lastGrip
+		else
+			lastGrip = nil
+		end
+		DeathGauzeView.render(mount.gauze, DeathGauze.frame(veil, veilAge, grip), now, info.moving, sway)
+
+		-- voilée : bras un peu assombris, vus à travers la gaze ; révélée : pleins (calé sur le geste, Shared.DeathLook)
+		revealed = DeathLook.approach(
+			revealed,
+			DeathLook.veilFrame(veil, veilAge).body,
 			DeathViewmodelPose.FADE_TIME,
 			DeathViewmodelPose.FADE_TIME,
 			dt
 		)
-		setLook(mount, DeathViewmodelPose.look(light))
+		setLook(mount, DeathViewmodelPose.look(revealed))
 
 		if studio then
 			cost += os.clock() - started

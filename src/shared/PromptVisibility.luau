@@ -6,16 +6,20 @@ local Match = require(script.Parent.Match)
 local PromptVisibility = {}
 
 -- Exigences d'une invite, lues sur ses attributs : `role` (PromptRole, nil = tous), `state` (PromptState : état de
--- mortel requis, nil = aucun), `available` (PromptAvailable : l'action est possible maintenant).
-export type Spec = { role: string?, state: string?, available: boolean }
+-- mortel requis, nil = aucun), `available` (PromptAvailable : l'action est possible maintenant), `veil` (PromptVeil :
+-- état de voile requis de la Mort, #142, nil = aucun).
+export type Spec = { role: string?, state: string?, available: boolean, veil: string? }
 
--- Cette méthode permet de savoir si une invite est visible pour un joueur lorsque son rôle ou son état change : rôle
--- connu et conforme, état conforme s'il est exigé, action disponible.
-function PromptVisibility.visible(spec: Spec, role: string?, state: string?): boolean
+-- Cette méthode permet de savoir si une invite est visible pour un joueur lorsque son rôle, son état ou son voile
+-- change : rôle connu et conforme, état et voile conformes s'ils sont exigés, action disponible.
+function PromptVisibility.visible(spec: Spec, role: string?, state: string?, veil: string?): boolean
 	if role == nil or not spec.available then
 		return false
 	end
 	if spec.role ~= nil and spec.role ~= role then
+		return false
+	end
+	if spec.veil ~= nil and spec.veil ~= veil then
 		return false
 	end
 	return spec.state == nil or spec.state == state

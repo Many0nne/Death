@@ -1,5 +1,5 @@
--- Disposition des panneaux du HUD qui bordent l'écran, en points d'interface : panneau du rôle en bas à droite (ombre /
--- lumière, souffle, pièges armés de la Mort ; batterie du mortel), liste des mortels en haut à gauche. Partagée par
+-- Disposition des panneaux du HUD qui bordent l'écran, en points d'interface : panneau du rôle en bas à droite (voilée /
+-- révélée, souffle, pièges armés de la Mort ; batterie du mortel), liste des mortels en haut à gauche. Partagée par
 -- Client.Hud, qui les construit, et par les contrôles de cadrage du viewmodel (Shared.DeathViewmodelPose, tests Lune),
 -- qui doivent les laisser dégagés.
 local HudLayout = {}
@@ -12,7 +12,7 @@ HudLayout.ROLE_PANEL = table.freeze({
 	lineExtra = 6, -- hauteur d'une ligne : taille du texte + lineExtra
 })
 
--- Tailles de texte des lignes du panneau de la Mort, dans l'ordre (lumière, souffle, pièges armés)
+-- Tailles de texte des lignes du panneau de la Mort, dans l'ordre (voilée / révélée, souffle, pièges armés)
 HudLayout.DEATH_LINES = table.freeze({ 17, 16, 16 })
 
 -- Liste des mortels, en haut à gauche (sous la barre de Roblox) : écart aux bords gauche et haut, largeur, taille du

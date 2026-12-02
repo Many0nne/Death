@@ -3,11 +3,24 @@
 return table.freeze({
 	-- Sur chaque Player : rôle effectif pour la lumière ("Death", "Mortal" ou nil), écrit par DeathController
 	LightRole = "LightRole",
-	-- Sur le Player qui joue la Mort : true quand elle est éclairée (silhouette visible, ralentie)
-	Exposed = "DeathExposed",
-	-- Sur le Player qui joue la Mort, public : true quand un faisceau de lampe la touche alors qu'elle est exposée (les
-	-- mortels voient alors son vrai corps et sa faux, Shared.DeathLook, #80), nil sinon. Écrit par FlashlightService ;
-	-- la progression de la dissipation reste privée (DispelProgress). Pour un faux joueur Mort de debug, sur son mannequin.
+	-- Voilée / révélée (#142, Shared.DeathRules.Veil), sur le Player qui joue la Mort (pour un faux joueur Mort de
+	-- debug, sur son mannequin), écrits par Server.DeathController : état ("Veiled", "Revealing", "Revealed",
+	-- "Veiling"), instant où il a commencé (horloge du serveur, workspace:GetServerTimeNow : les clients calent les
+	-- animations dessus), instant où la révélation suivante sera possible (recharge, pour le HUD) et avancée figée d'une
+	-- transition (debug, captures ; nil sinon)
+	Veil = "DeathVeil",
+	VeilAt = "DeathVeilAt",
+	VeilReadyAt = "DeathVeilReadyAt",
+	VeilHold = "DeathVeilHold",
+	-- Sur une lumière, local au client d'un mortel : son éclat d'origine pendant que Client.DeathCues la fait vaciller
+	-- (Client.DeathSight le relit s'il prend la lumière en main à ce moment-là : passage direct de mortel à Mort)
+	CueBase = "DeathCueBase",
+	-- RemoteEvent (enfant de ReplicatedStorage) : le client de la Mort demande la bascule voilée / révélée
+	VeilEvent = "DeathVeilToggle",
+	-- Sur le Player qui joue la Mort, public : true quand un faisceau de lampe la touche, voilée comprise, nil sinon.
+	-- Écrit par FlashlightService ; la progression de la dissipation reste privée (DispelProgress). Pour un faux joueur
+	-- Mort de debug, sur son mannequin. Voilée, un mortel voit alors un léger trouble là où elle se tient, de près
+	-- (Client.DeathView, Shared.DeathLook.beamSight, #142).
 	InBeam = "DeathInBeam",
 
 	-- Sur chaque lampe (MapTags.Lamp) : false quand elle est éteinte (aile coupée ou ampoule grillée)
@@ -24,6 +37,9 @@ return table.freeze({
 	PromptAvailable = "PromptAvailable",
 	-- true : l'invite n'apparaît que si rien ne cache sa cible depuis le personnage (Shared.LineOfSight)
 	PromptSight = "PromptSight",
+	-- État de voile requis de la Mort (#142, Shared.DeathRules.Veil : "Veiled" pour souffler, "Revealed" pour faucher),
+	-- nil : aucun
+	PromptVeil = "PromptVeil",
 
 	-- Lampe torche (#8, Server.FlashlightService, règles Shared.Flashlight). Sur chaque mortel (LightRole "Mortal") :
 	-- batterie de 0 à 1 (1 = Flashlight.BATTERY_DURATION secondes d'usage), au centième près, pour le HUD (#9), et
@@ -47,6 +63,10 @@ return table.freeze({
 
 	-- Debug, sur un Player, en contexte serveur, Studio seulement
 	DebugDeath = "DebugDeath", -- true : ce joueur joue la Mort hors manche (téléporté à une apparition de la Mort)
+	-- Impose l'état de voile de la Mort (#142), remis à nil une fois lu : "Veiled", "Revealed", "Revealing" ou "Veiling"
+	-- (transition depuis maintenant), suivi de ":<avancée 0..1>" pour figer la transition (captures). Sur le Player Mort,
+	-- ou sur le mannequin d'un faux joueur Mort.
+	DebugDeathVeil = "DebugDeathVeil",
 	-- Commande de lumière, remise à nil une fois lue : "cut:<WingId>", "restore", "burn:<RoomId>" ou "reset". Les
 	-- recharges s'appliquent, pas les contrôles de rôle ni de distance.
 	DebugLight = "DebugLight",

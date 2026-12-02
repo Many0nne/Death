@@ -180,6 +180,132 @@
   },
   "jointGapMax": 0.0
  },
+ "HoodGrab": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 93.9,
+   "pronation": 35.7,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.683
+  },
+  "jointGapMax": 0.0
+ },
+ "HoodThrow": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 85.0,
+   "pronation": -85.0,
+   "wristTurn": 16.2,
+   "wristError": 0.0,
+   "reach": 0.736
+  },
+  "jointGapMax": 0.0
+ },
+ "VeilStart": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 109.0,
+   "pronation": -85.0,
+   "wristTurn": 12.3,
+   "wristError": 0.0001,
+   "reach": 0.58
+  },
+  "jointGapMax": 0.0
+ },
+ "VeilSweep": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 93.6,
+   "pronation": -82.6,
+   "wristTurn": 0.0,
+   "wristError": 0.0001,
+   "reach": 0.684
+  },
+  "jointGapMax": 0.0
+ },
+ "GauzeLow": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 88.1,
+   "pronation": -85.0,
+   "wristTurn": 47.9,
+   "wristError": 0.0,
+   "reach": 0.718
+  },
+  "jointGapMax": 0.0
+ },
+ "GauzeHigh": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 93.3,
+   "pronation": -85.0,
+   "wristTurn": 48.5,
+   "wristError": 0.0001,
+   "reach": 0.685
+  },
+  "jointGapMax": 0.0
+ },
+ "ScytheRaise": {
+  "right": {
+   "elbowFlex": 80.3,
+   "pronation": 76.4,
+   "wristTurn": 0.5,
+   "wristError": 0.0001,
+   "reach": 0.763,
+   "roll": -20
+  },
+  "left": {
+   "elbowFlex": 95.7,
+   "pronation": -41.8,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.67
+  },
+  "jointGapMax": 0.0
+ },
  "_bones": [
   "Spine",
   "R_UpperArm",

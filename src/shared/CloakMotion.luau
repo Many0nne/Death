@@ -4,7 +4,9 @@
 -- CHAINS / 4 à droite). Deux mouvements s'additionnent :
 -- - ondulation : même immobile, chaque lambeau ondule (vers l'extérieur et sur le côté), une vague qui descend la
 --   chaîne : la Mort n'est jamais figée, comme une ombre ;
--- - traîne : en glissant, la robe part vers l'arrière du mouvement, surtout du côté qui traîne, et ondule plus vite.
+-- - traîne : en glissant, la robe part vers l'arrière du mouvement, surtout du côté qui traîne, et ondule plus vite ;
+-- - forme (#142) : la cape se déploie quand la Mort se révèle (les lambeaux s'écartent du corps) et s'enroule quand
+--   elle se voile (ils se referment et tournent autour d'elle), selon Shared.DeathLook.veilFrame.
 -- Les angles sont donnés dans le repère de la racine (HumanoidRootPart), autour du point d'attache de chaque os.
 local DeathRules = require(script.Parent.DeathRules)
 
@@ -12,8 +14,8 @@ local CloakMotion = {}
 
 CloakMotion.CHAINS = 16
 CloakMotion.BONES = 4
--- Vitesse (studs/s) à laquelle la traîne est complète : la Mort dans l'ombre
-CloakMotion.FULL_SPEED = DeathRules.SPEED_SHADOW
+-- Vitesse (studs/s) à laquelle la traîne est complète : la Mort voilée
+CloakMotion.FULL_SPEED = DeathRules.SPEED_VEILED
 -- Ondulation au repos, par os, au bas de la chaîne (radians) ; s'y ajoute FLAP_MOVING à pleine vitesse
 CloakMotion.FLAP_IDLE = math.rad(4)
 CloakMotion.FLAP_MOVING = math.rad(5)
@@ -21,6 +23,11 @@ CloakMotion.FLAP_MOVING = math.rad(5)
 CloakMotion.FREQUENCY = 0.45
 -- Traîne par os à pleine vitesse, côté qui traîne (radians) : 4 os -> 36° au bas de la robe
 CloakMotion.TRAIL = math.rad(9)
+-- Forme (#142), par os, à plein (radians, cumulés le long de la chaîne) : cape déployée (vers l'extérieur : 4 os -> 44°
+-- au bas, plus large derrière où pend la traîne), enroulée (vers le corps) et tournée autour de lui (en spirale)
+CloakMotion.FLARE = math.rad(11)
+CloakMotion.WRAP_IN = math.rad(6)
+CloakMotion.WRAP_TWIST = math.rad(8)
 
 local DOWN = Vector3.new(0, -1, 0)
 
@@ -63,6 +70,21 @@ function CloakMotion.boneRotation(t: number, chain: number, bone: number, veloci
 		rotation = CFrame.fromAxisAngle(DOWN:Cross(back), trail) * rotation
 	end
 	return rotation
+end
+
+-- Cette méthode permet de calculer la forme de la cape pour un os lorsque la Mort se révèle ou se voile : `flare`
+-- (0 à 1) l'écarte du corps, `wrap` (0 à 1) la referme contre lui en la tournant autour ; rotation pure exprimée dans
+-- le repère de la racine (identité sans forme).
+function CloakMotion.shapeRotation(chain: number, flare: number, wrap: number): CFrame
+	if flare <= 0 and wrap <= 0 then
+		return CFrame.identity
+	end
+	local out = CloakMotion.outward(chain)
+	-- derrière (chaîne CHAINS / 2), la traîne s'ouvre plus large : la cape se déploie surtout sur les côtés et l'arrière
+	local behind = 0.5 + 0.5 * out.Z
+	local open = CloakMotion.FLARE * flare * (0.75 + 0.5 * behind) - CloakMotion.WRAP_IN * wrap
+	return CFrame.fromAxisAngle(Vector3.yAxis, CloakMotion.WRAP_TWIST * wrap)
+		* CFrame.fromAxisAngle(DOWN:Cross(out), open)
 end
 
 return CloakMotion

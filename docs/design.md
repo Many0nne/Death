@@ -16,7 +16,7 @@ pour frapper (faux). Les pièges deviennent un outil pour couper la route. La ca
 dehors, moitié bâtiments.
 
 ## Le jeu en une phrase
-Horreur asymétrique (1 contre 4) : la Mort, voilée et presque invisible, traque les mortels au bruit de leur cœur, se
+Horreur asymétrique (1 contre 4) : la Mort, voilée et invisible, traque les mortels au bruit de leur cœur, se
 révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme avant la fin de la nuit.
 
 ## Intentions
@@ -37,23 +37,47 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
 
 ## La Mort
 
-### Voilée / révélée (cœur de la v2)
+### Voilée / révélée (cœur de la v2, codé #142 sauf cœurs et faisceau)
 | | Voilée | Révélée |
 |---|---|---|
-| Vue des mortels | un **trouble** dans l'air (l'air ondule, un filet de fumée au ras du sol) ; dans le noir presque rien, à la lumière lisible de près | le vrai modèle et la faux, pleinement visibles |
+| Vue des mortels | **invisible**, quel que soit l'éclairage ; seules des **traces discrètes, de près**, la trahissent (voir sous le tableau), et un léger trouble dans le faisceau d'une lampe torche | le vrai modèle et la faux, pleinement visibles |
 | Vitesse | 22 studs/s | 18,5 studs/s (un peu plus qu'un mortel qui court) |
-| Frapper | non | oui (faux) |
-| Ce qu'elle voit | vue voilée : nette à 15 studs, brouillée au-delà ; **perçoit les cœurs** à travers les murs | vue normale ; ne perçoit plus les cœurs |
+| Frapper | non | oui (faux), 2 s après le début de la révélation (faux dressée) |
+| Ce qu'elle voit | presque rien à travers la **gaze** de son voile : plus rien au-delà de 4 à 5 studs, des masses sombres en deçà ; les **lumières en halos** à toute distance (sauf derrière un mur) ; **perçoit les cœurs** à travers les murs, dessinés par-dessus la gaze | vue normale ; ne perçoit plus les cœurs |
 | Souffle (pièges) | oui | non |
 
-- **Se révéler** : elle **rabat sa capuche** et la cape se déploie, en **1,2 s**, sans pouvoir frapper pendant ce
-  temps (elle avance au pas). Signal pour les mortels proches (25 studs) : l'air se glace (buée de respiration), les
-  lumières vacillent, un souffle grave. Un mortel attentif a le temps de partir.
-- **Se voiler** : **2 s** immobile, la cape se referme et se dissout. Recharge de 4 s avant de pouvoir se révéler à
-  nouveau.
+- **Traces de la Mort voilée** (#142, itération 2 ; valeurs de départ, `Shared.DeathLook.TRACES`) : lampes et lampes
+  torche qui **vacillent faiblement** à moins de 15 studs d'elle (baisse d'éclat jusqu'à 30 %, plus forte de près, sans
+  coupure) ; **buée de respiration** du mortel à moins de 12 studs (une petite bouffée brève qui monte du bas de l'écran
+  toutes les 2,5 s environ, 13 % d'opacité au plus) ; **givre au sol** à chacun de ses pas (un tous les 2,6 studs
+  glissés : trace cristalline pâle, 40 % d'opacité au plus, invisible dans le noir), qui s'efface en 3,5 s ; **frôlement** de tissu très bas
+  (son provisoire) qui porte à 12 studs. Toutes nettement plus faibles que le signal de révélation, qui reste le moment
+  fort. Dans le **faisceau d'une lampe torche**, l'air ondule légèrement là où elle se tient (pleinement jusqu'à 12 studs
+  du regard, plus rien au-delà de 18) :
+  l'outil des mortels pour la chercher ; il disparaît hors du faisceau.
+- **Se révéler** : elle **retire le voile de son visage** (vue de la Mort : la main gauche soulève la gaze et la rejette
+  par-dessus la tête) ; son vrai modèle apparaît à partir de rien, la capuche rabattue et la cape déployée, en
+  **1,2 s**, sans pouvoir frapper pendant ce temps (elle avance au pas). Suit la **faux dressée** (itération 4,
+  **0,8 s**) : révélée et pleinement visible, elle avance toujours au pas (6 studs/s) et ne peut pas frapper ; la faux
+  se lève et se met en garde (la menace visible). Ensuite seulement, 18,5 studs/s et la faux : **premier coup possible
+  au bout de 2 s**. Signal pour les mortels proches (25 studs) : l'air se glace (bouffées de buée plus fortes et plus
+  serrées), les lumières vacillent fort avec des coupures, un souffle grave. Un mortel attentif a le temps de partir :
+  en fuyant dès le signal (16 studs/s), il gagne environ 20 studs sur elle.
+- **Se voiler** : **2 s** immobile, elle remet le voile sur son visage (vue de la Mort : la main reprend la gaze
+  au-dessus de la tête et la ramène) ; vue d'un mortel, la cape s'enroule et le corps se dissout jusqu'à disparaître.
+  Recharge de 4 s avant de pouvoir se révéler à nouveau.
+- **Touche** (#142) : une seule bascule, **V** au clavier, **L1** à la manette, bouton « Voile » à l'écran tactile ; le
+  HUD dit l'état (« Se révèle… », « Faux dressée… », puis « Faux prête » quand elle peut frapper), la recharge et la
+  touche. La Mort commence la manche voilée.
+- **Codé (#142)** : `Shared.DeathRules` (état, durées, vitesses, droits), `Server.DeathController` (attributs
+  `DeathVeil` : `Veiled`, `Revealing`, `Raised` (faux dressée), `Revealed`, `Veiling` ; `DeathVeilAt`,
+  `DeathVeilReadyAt`), gestes et rendu côté client (`Client.DeathView`,
+  `Client.CloakAnimator`, `Client.DeathViewmodel`, `Shared.DeathGauze`, `Client.DeathGauzeView`, `Client.DeathSight`),
+  traces et signal aux mortels (`Client.DeathCues`, sons provisoires), faisceau sur la Mort voilée (`DeathInBeam`,
+  `Server.FlashlightService`). La lumière ne ralentit plus la Mort et ne lui retire plus rien.
 - **Faisceau de lampe sur la Mort révélée** : 2 s cumulées l'**éblouissent** (1,5 s immobile, faux baissée), puis la
-  forcent à se voiler (recharge de révélation portée à 10 s). Sur la Mort voilée, le faisceau rend le trouble net, sans
-  la gêner : c'est ainsi qu'un mortel la repère.
+  forcent à se voiler (recharge de révélation portée à 10 s). Sur la Mort voilée, le faisceau montre un léger trouble
+  de près, sans la gêner : c'est ainsi qu'un mortel la repère (codé #142).
 
 ### Perception des cœurs
 - Chaque mortel a un **rythme cardiaque**, de 60 (calme) à 150 battements par minute.
@@ -94,18 +118,33 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   et fume. Le joueur Mort revêt ce modèle pendant la manche (`docs/assets.md`).
 - **Vue** (#91) : première personne verrouillée aux yeux du spectre (6,3 studs). Son corps lui est caché.
 - **Bras, mains et faux en première personne** (#74, #111, `Shared.DeathViewmodelPose`, `Client.DeathViewmodel`) :
-  états repos, main tendue, souffle, fauchage, traction gardés ; à ajouter : **rabattre la capuche** (révélation),
-  **refermer la cape** (voile), **coup de faux** et **éblouie**.
-- **Vue dans l'ombre** (#69, `Shared.DeathSight`) : la teinte violette devient la **vue voilée** (nette de près,
-  brouillée au-delà) ; la teinte « brûlée » sert à l'éblouissement.
-- **Ce que voit un mortel** (#80, `Shared.DeathLook`, `Client.DeathView`) : la colonne d'ombre de la v1 est remplacée
-  par le **trouble** de la Mort voilée (on en garde la fumée au ras du sol et les braises) ; révélée, le vrai modèle.
+  états repos, main tendue, souffle, fauchage, traction gardés ; **retirer le voile** (révélation : la main gauche
+  saisit l'ourlet de la gaze en bas du cadre, la soulève, la rejette par-dessus la tête, la faux se dresse ; faux
+  dressée : la main gauche rejoint le manche, la faux se met en garde, armée haut à droite, et tremble) et
+  **remettre le voile** (voile : la main reprend la gaze au-dessus de la tête et la ramène sur le visage, la gaze tombe
+  et se balance) faits en #142 ; à ajouter : **coup de faux** (#144) et **éblouie** (#145).
+- **Gaze du voile** (#142, `Shared.DeathGauze`, `Client.DeathGauzeView`) : voilée, la Mort voit à travers le voile de
+  sa tête, une gaze **presque opaque** sur tout l'écran (itération 4 : c'est le tissu qui remplit l'écran, plus la
+  scène ; trame visible, plus épaisse et plus sombre aux bords et dans les plis, qui bouge avec la marche et le
+  souffle). L'ourlet suit les doigts de la main qui le tient.
+- **Vue voilée** (#69, #142, `Shared.DeathSight`, `Client.DeathSight`) : elle ne voit presque rien. Un brouillard
+  sombre propre à son client avale tout au-delà de 5 studs ; en deçà, murs, sol, obstacles et mortels ne sont que des
+  masses sombres et floues, de quoi ne pas foncer dedans. Les lumières (lampes, lampadaires, lampes torche) passent à
+  travers le tissu en **halos** flous, à toute distance, sauf derrière un mur : ce sont ses repères. Le tout est calé
+  sur la gaze qui se lève ou retombe ; révélée, vue normale (sans teinte, brouillard ni halo) ; la teinte « brûlée »
+  est gardée pour l'éblouissement (#145). La perception des cœurs (#143) se dessinera **par-dessus** la gaze.
+- **Ce que voit un mortel** (#80, #142, `Shared.DeathLook`, `Client.DeathView`, `Client.DeathCues`) : la colonne
+  d'ombre de la v1 est retirée ; voilée, **rien** (itération 2 de #142 : le trouble en verre, la fumée et les braises
+  de l'itération 1 restaient trop visibles), seulement les traces et, dans un faisceau, un léger trouble (volumes en
+  verre qui font onduler l'air dans sa silhouette) ; révélée, le vrai modèle. Révélation vue d'un mortel : la main
+  gauche passe sur la capuche et la rabat, la cape se déploie, le vrai modèle apparaît à partir de rien ; voile : la
+  cape s'enroule et le corps se dissout jusqu'à disparaître.
 
 ## Lumière
 La lumière ne bloque plus la Mort : elle **aide à la voir**.
-- **Voilée** : dans le noir, son trouble est presque invisible ; dans une zone éclairée, il se lit à 15 studs.
-- **Lampe torche** (codé, #8) : batterie 40 s, piles cachées sur la carte, faisceau arrêté par les murs. Elle rend le
-  trouble net et éblouit la Mort révélée (voir plus haut).
+- **Voilée** : invisible, dans le noir comme dans une zone éclairée ; les lampes proches d'elle vacillent faiblement.
+- **Lampe torche** (codé, #8) : batterie 40 s, piles cachées sur la carte, faisceau arrêté par les murs. Elle montre
+  un léger trouble là où se tient la Mort voilée, de près (codé #142), et éblouira la Mort révélée (#145).
 - Les lumières de la carte (porche, lampadaires, lampes de la grange) sont des **zones plus sûres** sans être des
   abris. Pas de disjoncteur ni d'ampoule à griller dans la v2 (à reconsidérer après test).
 

@@ -16,6 +16,10 @@ require(script.TrapService).get():start()
 require(script.AgonyService).get():start()
 -- Après EscapeService (piles posées sur les emplacements laissés libres par les clés) et LightService (source mobile)
 require(script.FlashlightService).get():start()
+-- Mort dissipée par un faisceau : elle se reforme ailleurs voilée (#142), son vrai corps n'y apparaît pas
+require(script.FlashlightService).get().Dispelled:Connect(function(event)
+	require(script.DeathController).get():veilNow(event.player)
+end)
 -- Studio seulement (#66) : bots qui jouent et panneau de debug ; une erreur de cet outillage n'empêche pas les manches
 for name, startTool in
 	{
@@ -28,6 +32,7 @@ for name, startTool in
 				lights = require(script.LightService).get(),
 				escape = escape,
 				house = house,
+				death = require(script.DeathController).get(),
 			})
 		end,
 		DebugPanelService = function()

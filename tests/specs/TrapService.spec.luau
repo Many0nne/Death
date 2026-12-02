@@ -47,7 +47,7 @@ return function(T, Loader)
 			now = 0,
 			delays = {},
 			los = true,
-			exposed = false,
+			revealed = false,
 			lit = false,
 			falls = {},
 			deferFalls = false,
@@ -92,8 +92,8 @@ return function(T, Loader)
 			roleOf = function(player)
 				return player.role
 			end,
-			isExposed = function()
-				return env.exposed
+			canBlow = function()
+				return not env.revealed
 			end,
 			clock = function()
 				return env.now
@@ -379,13 +379,13 @@ return function(T, Loader)
 			T.expectEqual((service:breath()), 3, "aucune charge dépensée")
 		end)
 
-		T.it("un maintien refusé au début n'arme jamais le piège, même si la Mort passe dans l'ombre", function()
+		T.it("un maintien refusé au début n'arme jamais le piège, même si la Mort se voile", function()
 			local service, env = setup()
 			local prompt = env.prompt("KitchenShelf", "work")
 			local death = env.join("Mort", "Death", env.near("KitchenShelf", Vector3.new(0, 0, -3)))
-			env.exposed = true
+			env.revealed = true
 			env.triggers[prompt].hold(death)
-			env.exposed = false
+			env.revealed = false
 			env.advance(prompt.HoldDuration)
 			env.triggers[prompt].fn(death)
 			T.expectEqual(service.rules:get("KitchenShelf").state, "Idle", "pas de piège armé en silence")
@@ -395,31 +395,31 @@ return function(T, Loader)
 			local service, env = setup()
 			local prompt = env.prompt("KitchenShelf", "work")
 			local death = env.join("Mort", "Death", env.near("KitchenShelf", Vector3.new(0, 0, -3)))
-			env.exposed = true
+			env.revealed = true
 			env.triggers[prompt].hold(death)
 			env.triggers[prompt].ended(death)
-			env.exposed = false
+			env.revealed = false
 			env.triggers[prompt].hold(death)
-			env.exposed = true
+			env.revealed = true
 			env.advance(prompt.HoldDuration)
 			env.triggers[prompt].fn(death)
 			T.expectEqual(#env.notices, 2, "refus de la fin du second maintien annoncé")
 			T.expectEqual(service.rules:get("KitchenShelf").state, "Idle")
 		end)
 
-		T.it("refuse dans la lumière, au mauvais rôle, trop loin ou sans maintien", function()
+		T.it("refuse révélée, au mauvais rôle, trop loin ou sans maintien", function()
 			local service, env = setup()
 			local prompt = env.prompt("KitchenShelf", "work")
 			local death = env.join("Mort", "Death", env.near("KitchenShelf", Vector3.new(0, 0, -3)))
-			env.exposed = true
+			env.revealed = true
 			env.triggers[prompt].hold(death)
 			T.expectEqual(env.playing[service.entries.KitchenShelf.noise], nil, "pas de bruit pour un refus")
-			T.expect(string.find(env.notices[1], "lumière", 1, true) ~= nil, "refus annoncé dès le début")
+			T.expect(string.find(env.notices[1], "voilée", 1, true) ~= nil, "refus annoncé dès le début")
 			env.advance(prompt.HoldDuration)
 			env.triggers[prompt].fn(death)
-			T.expectEqual(service.rules:get("KitchenShelf").state, "Idle", "lumière")
+			T.expectEqual(service.rules:get("KitchenShelf").state, "Idle", "révélée")
 			T.expectEqual(#env.notices, 1, "refus annoncé une seule fois")
-			env.exposed = false
+			env.revealed = false
 			env.lit = true
 			env.trigger(prompt, death)
 			T.expectEqual(service.rules:get("KitchenShelf").state, "Idle", "piège éclairé")
@@ -535,16 +535,16 @@ return function(T, Loader)
 			T.expectEqual(table.concat(env.downs, ","), "Loin,Bord")
 		end)
 
-		T.it("refuse le souffle dans la lumière, sans charge ou sur un objet non armé", function()
+		T.it("refuse le souffle révélée, sans charge ou sur un objet non armé", function()
 			local service, env = setup()
 			local death = env.join("Mort", "Death", env.near("WetFloorKitchen", Vector3.new(10, 0, 0)))
 			env.trigger(env.prompt("WetFloorKitchen", "blow"), death)
 			T.expectEqual(service.rules:get("WetFloorKitchen").state, "Idle", "pas armé")
 			service:prepare("WetFloorKitchen")
-			env.exposed = true
+			env.revealed = true
 			env.trigger(env.prompt("WetFloorKitchen", "blow"), death)
-			T.expectEqual(service.rules:get("WetFloorKitchen").state, "Armed", "lumière")
-			env.exposed = false
+			T.expectEqual(service.rules:get("WetFloorKitchen").state, "Armed", "révélée")
+			env.revealed = false
 			for _ = 1, 3 do
 				service:removeBreathCharge()
 			end
@@ -810,7 +810,7 @@ return function(T, Loader)
 	end)
 
 	T.describe("TrapService : bots qui jouent (#66)", function()
-		T.it("décrit les pièges à préparer (ombre, limite), l'exposition comptant au moment d'agir", function()
+		T.it("décrit les pièges à préparer (ombre, limite), le voile comptant au moment d'agir", function()
 			local service, env = setup()
 			local death = env.join("Bot Mort 1", "Death", env.near("WetFloorKitchen"))
 			local list = service:botTraps()
@@ -827,16 +827,16 @@ return function(T, Loader)
 			T.expect(kitchen.preparable, "piège libre dans l'ombre")
 			T.expectEqual(kitchen.nextStep, Traps.KINDS.WetFloor.steps[1])
 			T.expectEqual(kitchen.position, service.entries.WetFloorKitchen.floor)
-			T.expect(service:botCanWork(death, "WetFloorKitchen"), "Mort dans l'ombre")
+			T.expect(service:botCanWork(death, "WetFloorKitchen"), "Mort voilée")
 			env.lit = true
 			T.expect(not service:botTraps()[1].preparable, "piège éclairé")
 			env.lit = false
-			env.exposed = true
+			env.revealed = true
 			T.expect(service:botTraps()[1].preparable, "l'exposition de la Mort ne change pas le choix")
 			local ok, err, exposed = service:botCanWork(death, "WetFloorKitchen")
 			T.expect(not ok and type(err) == "string", "Mort exposée : pas d'étape de préparation")
-			T.expect(exposed, "refus dû à la Mort éclairée, pas au piège")
-			env.exposed = false
+			T.expect(exposed, "refus dû à la Mort révélée, pas au piège")
+			env.revealed = false
 			-- Portée et vue de l'invite, comme pour un joueur : de loin ou à travers un mur, refusé
 			death:moveTo(env.near("WetFloorKitchen", Vector3.new(60, 0, 0)))
 			T.expect(not service:botCanWork(death, "WetFloorKitchen"), "trop loin pour préparer")
@@ -857,11 +857,11 @@ return function(T, Loader)
 			local mortal = env.join("Bot Mortel 1", "Mortal", env.near(id))
 			T.expectEqual(service:botBlowable()[1].id, id)
 			T.expectEqual(service:botBlowable()[1].position, service.entries[id].floor)
-			-- Mort éclairée : le piège reste l'objectif, mais le souffle attend l'ombre, comme l'invite
-			env.exposed = true
+			-- Mort révélée : le piège reste l'objectif, mais le souffle attend le voile, comme l'invite
+			env.revealed = true
 			T.expectEqual(#service:botBlowable(), 1)
 			T.expect(not service:botCanBlow(death, id), "pas de souffle éclairée")
-			env.exposed = false
+			env.revealed = false
 			-- Mortel en agonie dans la zone : l'accident serait refusé
 			env.match.getMortalState = function(_, player)
 				return if player == mortal then Match.MortalState.Agony else Match.MortalState.Alive

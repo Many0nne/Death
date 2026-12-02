@@ -1,8 +1,8 @@
 -- Lampe torche des mortels (#8, docs/design.md « Lumière ») : le serveur tient l'interrupteur et la batterie de chaque
 -- mortel, pose son faisceau (SpotLight sur la tête, vu de tous) et republie le regard envoyé par le client (attribut
 -- FlashlightLook : chaque client y oriente le faisceau des autres, #68), éclaire au
--- sens de la règle de #4 (source mobile de Server.LightService : la Mort dans le faisceau est exposée et ralentie, ne
--- prépare pas de piège), et dissipe la Mort tenue DISPEL_TIME secondes dans un faisceau : elle se reforme dans une
+-- sens de la règle de #4 (source mobile de Server.LightService : un piège dans le faisceau ne se prépare pas ; la Mort
+-- n'est plus ralentie par la lumière depuis #142), et dissipe la Mort tenue DISPEL_TIME secondes dans un faisceau : elle se reforme dans une
 -- ombre lointaine et perd une charge de souffle (Server.TrapService). Des piles rares, posées à chaque manche sur les
 -- emplacements KeySpot laissés libres par les clés, remplissent la batterie. Règles pures : Shared.Flashlight.
 -- Le client (Client.Flashlight) n'envoie que l'interrupteur et la direction du regard : cône, portée, ligne de vue et
@@ -10,8 +10,8 @@
 --
 -- API, via `FlashlightService.get()` : :isInBeam(position), :batteryOf(player), :toggle(player), :dispel(player).
 -- Événement : Dispelled({ player, from, to }). Attributs répliqués : Shared.LightAttributes (FlashlightBattery,
--- FlashlightOn, DeathInBeam sur la Mort exposée tenue par un faisceau, #80) ; DispelProgress va dans le conteneur
--- privé de la Mort (Server.PrivateState, #49).
+-- FlashlightOn, DeathInBeam sur la Mort tenue par un faisceau, voilée comprise, #80, #142) ; DispelProgress va dans
+-- le conteneur privé de la Mort (Server.PrivateState, #49).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -563,14 +563,16 @@ function FlashlightService:_stepDeath(player, dt: number)
 	-- Au vingtième près, nil à 0 (une progression qui démarre ne publie pas 0)
 	local rounded = math.floor(progress * 20 + 0.5) / 20
 	local published = if rounded > 0 then rounded else nil
-	-- Privée (#49) : un client mortel ne doit pas savoir que son faisceau tient la Mort, invisible dans l'ombre
+	-- Privée (#49) : la progression de la dissipation (le faisceau qui la tient, lui, est public : DeathInBeam ci-dessous)
 	local private = self.deps.privateOf(player)
 	if private then
 		PrivateState.write(private, LA.DispelProgress, published)
 	end
-	-- Public (#80) : les mortels voient alors son vrai corps ; seulement exposée, jamais pour une Mort invisible. Le
-	-- faisceau réel, pas le cumul : ni la coupure tolérée ni le répit d'après dissipation ne comptent (le client lisse)
-	local inBeam = if hit and player:GetAttribute(LA.Exposed) == true then true else nil
+	-- Public (#80) : voilée comprise (#142, itération 2 : un léger trouble se voit là où elle se tient, Shared.DeathLook
+	-- .beamSight ; c'est l'outil des mortels pour la chercher). Lisible par tout client, à toute distance : rien de plus
+	-- que sa position, déjà répliquée (son corps n'est caché que localement, Client.DeathView). Le faisceau réel, pas le
+	-- cumul : ni la coupure tolérée ni le répit d'après dissipation ne comptent (le client lisse)
+	local inBeam = if hit then true else nil
 	if player:GetAttribute(LA.InBeam) ~= inBeam then
 		player:SetAttribute(LA.InBeam, inBeam)
 	end

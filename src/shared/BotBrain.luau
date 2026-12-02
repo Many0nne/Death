@@ -6,7 +6,10 @@
 --   parmi celles qu'il aperçoit (KEY_SIGHT : un joueur ne sait pas où elles sont) ; sinon errer de pièce en pièce. Lampe allumée dans le noir, éteinte à la lumière (économie de batterie).
 -- - Mort : souffler un piège armé dès qu'un mortel est dans sa zone (à portée de souffle, comme l'invite) ; faucher l'agonisant le plus proche ; finir la
 --   préparation d'un piège commencé ; préparer le piège libre le plus proche des mortels (dans l'ombre, sous la
---   limite : un piège à la cave, où personne ne passe, ne sert à rien) ; sinon errer.
+--   limite : un piège à la cave, où personne ne passe, ne sert à rien) ; sinon errer. Voilée / révélée (#142) : elle
+--   se révèle en approchant d'un agonisant (REVEAL_RANGE), puis se voile pour tout le reste ; elle n'agit que dans
+--   l'état voulu (souffle et pièges voilée, fauchage révélée).
+local DeathRules = require(script.Parent.DeathRules)
 local GameConfig = require(script.Parent.GameConfig)
 local Match = require(script.Parent.Match)
 local Traps = require(script.Parent.Traps)
@@ -45,6 +48,10 @@ BotBrain.EXIT_APPROACH = table.freeze({ 1 })
 BotBrain.CAR_APPROACH = table.freeze({ 4.5, 6.5 })
 -- Lampe : délai minimal entre deux bascules (s), contre le clignotement sur un seuil de porte
 BotBrain.LIGHT_SWITCH_DELAY = 2
+-- Mort bot (#142) : distance horizontale à un agonisant en deçà de laquelle elle se révèle (studs) ; elle avance au pas
+-- pendant la révélation puis la faux dressée (DeathRules.REVEAL_TIME + RAISE_TIME, 2 s à 6 studs/s : 12 studs), d'où un
+-- peu de marge sur la portée du fauchage
+BotBrain.REVEAL_RANGE = 14
 
 export type Goal = {
 	kind: string,
@@ -149,13 +156,17 @@ function BotBrain.closestToMortals(traps: { any }, mortals: { Vector3 }, from: V
 end
 
 -- Cette méthode permet de choisir l'objectif d'un bot Mort lorsqu'il réfléchit ; `view` : { position, blowable, agonizing,
--- traps (TrapService:botTraps), mortals (positions des mortels vivants), wander }.
+-- traps (TrapService:botTraps), mortals (positions des mortels vivants), wander, veil (son état de voile) }. Déjà
+-- révélée (ou en train) près d'un agonisant (REVEAL_RANGE, la portée où elle reste révélée), elle finit de faucher
+-- avant de souffler : se voiler puis se révéler à nouveau coûterait 8 s à l'agonisant (#142).
 function BotBrain.deathGoal(view): Goal?
+	local dying = BotBrain.nearest(view.agonizing or {}, view.position)
+	local shown = DeathRules.isShown(view.veil) or view.veil == DeathRules.Veil.Revealing
+	local close = dying ~= nil and BotBrain.flatDistance(dying.position, view.position) <= BotBrain.REVEAL_RANGE
 	local blow = BotBrain.nearest(view.blowable or {}, view.position)
-	if blow then
+	if blow and not (shown and close) then
 		return { kind = Goal.Blow, id = blow.id, position = blow.position, reach = BotBrain.BLOW_REACH, hold = 0 }
 	end
-	local dying = BotBrain.nearest(view.agonizing or {}, view.position)
 	if dying then
 		return {
 			kind = Goal.Reap,
@@ -183,6 +194,38 @@ function BotBrain.deathGoal(view): Goal?
 		}
 	end
 	return BotBrain.wanderGoal(view.wander)
+end
+
+-- Cette méthode permet de donner l'état de voile que veut un bot Mort pour son objectif lorsqu'il réfléchit (#142) :
+-- révélée près d'un agonisant à faucher, voilée sinon (souffle, pièges, errance).
+function BotBrain.wantedVeil(goal: Goal?, from: Vector3): string
+	if goal and goal.kind == Goal.Reap and goal.position then
+		if BotBrain.flatDistance(goal.position, from) <= BotBrain.REVEAL_RANGE then
+			return DeathRules.Veil.Revealed
+		end
+	end
+	return DeathRules.Veil.Veiled
+end
+
+-- Cette méthode permet de savoir si un bot Mort doit basculer maintenant lorsqu'il connaît son état et celui qu'il veut :
+-- seulement depuis un état stable (une transition se finit d'abord).
+function BotBrain.shouldToggleVeil(current: string?, wanted: string): boolean
+	local Veil = DeathRules.Veil
+	return (current == Veil.Veiled and wanted == Veil.Revealed) or (current == Veil.Revealed and wanted == Veil.Veiled)
+end
+
+-- Cette méthode permet de savoir si un bot Mort peut agir sur son objectif dans son état de voile lorsqu'il est à
+-- portée (#142) : faucher révélée (pas pendant la révélation ni la faux dressée), souffler ou préparer voilée ; les autres objectifs ne dépendent pas du voile.
+function BotBrain.veilAllows(goal: Goal?, current: string?): boolean
+	if not goal then
+		return true
+	end
+	if goal.kind == Goal.Reap then
+		return DeathRules.canStrike(current)
+	elseif goal.kind == Goal.Blow or goal.kind == Goal.Prepare then
+		return DeathRules.canBlow(current)
+	end
+	return true
 end
 
 -- Cette méthode permet de donner l'objectif d'errance lorsqu'un bot n'a rien de mieux à faire (nil sans destination).

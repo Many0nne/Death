@@ -104,6 +104,8 @@ function DeathTrapPrompts.start()
 			prompt:SetAttribute(LA.PromptRole, DeathRules.Role.Death)
 			prompt:SetAttribute(LA.PromptAvailable, false)
 			prompt:SetAttribute(LA.PromptSight, true)
+			-- souffler, préparer : voilée seulement (#142)
+			prompt:SetAttribute(LA.PromptVeil, DeathRules.Veil.Veiled)
 			prompt:AddTag(LA.PromptTag)
 			prompt.PromptButtonHoldBegan:Connect(function()
 				holding[prompt] = true

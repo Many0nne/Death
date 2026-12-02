@@ -128,16 +128,27 @@ function HudFormat.battery(level: number?, on: boolean?): string?
 	return string.format("Lampe %d %% · %s", percent, stateText)
 end
 
--- Cette méthode permet de dire à la Mort si elle est exposée (et la dissipation en cours, de 0 à 1) lorsque son HUD se
--- met à jour ; le booléen renvoyé dit s'il faut l'alerte (lumière ou faisceau).
-function HudFormat.exposure(exposed: boolean?, dispel: number?): (string, boolean)
+-- Cette méthode permet de dire à la Mort si elle est voilée ou révélée (#142 ; faux dressée puis « faux prête » :
+-- elle peut frapper), la recharge avant la révélation
+-- suivante (secondes restantes), la touche de bascule et la dissipation en cours (0 à 1) lorsque son HUD se met à
+-- jour ; le booléen renvoyé dit s'il faut l'alerte (visible des mortels, ou faisceau).
+function HudFormat.veil(state: string?, readyIn: number?, key: string, dispel: number?): (string, boolean)
 	if dispel and dispel > 0 then
 		return string.format("Dans le faisceau : dissipation %d %%", math.floor(dispel * 100 + 0.5)), true
 	end
-	if exposed then
-		return "À la lumière : visible et ralentie", true
+	if state == "Revealing" then
+		return "Se révèle…", true
+	elseif state == "Raised" then
+		return "Faux dressée…", true
+	elseif state == "Revealed" then
+		return string.format("Faux prête · %s : se voiler", key), true
+	elseif state == "Veiling" then
+		return "Se voile…", true
 	end
-	return "Dans l'ombre : invisible", false
+	if readyIn and readyIn > 0 then
+		return string.format("Voilée · révélation dans %d s", math.ceil(readyIn)), false
+	end
+	return string.format("Voilée · %s : se révéler", key), false
 end
 
 -- Cette méthode permet de donner le sort d'un mortel dans le bilan lorsque l'écran de fin le liste : enfui, fauché,

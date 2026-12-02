@@ -12,7 +12,11 @@
 -- États : repos (main gauche paume vers la caméra, doigts qui bougent lentement ; main droite au bas du manche, lame
 -- hors du cadre), main tendue (l'index vise le point regardé), souffle, fauchage (la main gauche vient sur le manche
 -- sous la droite, la faux s'arme pendant l'invite), frappe (à la fin de l'invite, la faux s'abat d'un coup, en temps
--- réel) et traction de l'âme (la main gauche seule). Les changements d'état sont fondus (BLEND_TIME, STRIKE_BLEND).
+-- réel) et traction de l'âme (la main gauche seule) ; révélation et voile (#142, calés sur l'état de voile publié par
+-- le serveur : la main gauche saisit l'ourlet de la gaze qui couvre le visage, le soulève et le rejette par-dessus la
+-- tête, puis la faux se dresse ; la main gauche reprend la gaze au-dessus de la tête et la ramène sur le visage,
+-- Shared.DeathGauze). Les changements d'état sont fondus (BLEND_TIME, STRIKE_BLEND).
+local DeathRules = require(script.Parent.DeathRules)
 local GameConfig = require(script.Parent.GameConfig)
 local Keys = require(script.Parent.DeathViewmodelKeys)
 local ViewmodelMotion = require(script.Parent.ViewmodelMotion)
@@ -26,12 +30,48 @@ DeathViewmodelPose.State = table.freeze({
 	Reap = "Reap", -- fauchage : la faux se lève et s'arme pendant l'invite (GameConfig.REAP_DURATION)
 	Strike = "Strike", -- frappe : fauchage accompli, la faux s'abat d'un coup puis revient (STRIKE_TIME)
 	Pull = "Pull", -- lutte pour l'âme : les deux mains sur le manche, la lame crochetée tire vers soi
+	Reveal = "Reveal", -- se révèle (#142) : la main gauche soulève la gaze et la rejette en arrière, la faux se dresse
+	Raise = "Raise", -- faux dressée (#142, itération 4) : la main gauche rejoint le manche, la faux se met en garde
+	Veil = "Veil", -- se voile (#142) : la main gauche reprend la gaze au-dessus de la tête et la ramène sur le visage
 })
 local State = DeathViewmodelPose.State
 
 -- Durées (secondes) : geste du souffle, fauchage (celui de l'invite « Faucher »)
 DeathViewmodelPose.BLOW_TIME = 0.7
 DeathViewmodelPose.REAP_TIME = GameConfig.REAP_DURATION
+-- Révélation et voile (#142, itération 2) : poses clés aux instants (secondes depuis le début de la transition,
+-- DeathRules.REVEAL_TIME et VEIL_TIME), fondues en douceur de l'une à l'autre, calées sur la gaze (Shared.DeathGauze).
+-- Révélation : la main gauche saisit l'ourlet en bas du cadre (GauzeLow), le soulève jusqu'au front (GauzeHigh) et le
+-- lance par-dessus la tête (la gaze sort seule par le haut, Shared.DeathGauze), puis s'ouvre sur le côté pendant que
+-- la faux se dresse (ScytheRaise), tenue jusqu'à la fin ; l'état révélé repart au repos par un fondu. Voile : la main
+-- gauche monte en haut du cadre (GauzeHigh), y rattrape l'ourlet qui retombe de derrière la tête, le ramène sur le
+-- visage (GauzeLow), le lâche et revient au repos.
+DeathViewmodelPose.REVEAL_KEYS = table.freeze({
+	{ at = 0, pose = "Rest" },
+	{ at = 0.3, pose = "GauzeLow" },
+	{ at = 0.6, pose = "GauzeHigh" },
+	{ at = 0.68, pose = "GauzeHigh" },
+	{ at = 1.05, pose = "ScytheRaise" },
+})
+DeathViewmodelPose.VEIL_KEYS = table.freeze({
+	{ at = 0, pose = "Rest" },
+	{ at = 0.6, pose = "GauzeHigh" },
+	{ at = 0.7, pose = "GauzeHigh" },
+	{ at = 1.28, pose = "GauzeLow" },
+	{ at = 1.85, pose = "Rest" },
+})
+-- Faux dressée (itération 4, DeathRules.RAISE_TIME) : la faux dressée de la révélation (ScytheRaise), la main gauche
+-- vient sur le manche (Reap0), puis la faux se met en garde, armée haut à droite (Reap1), et se tend en tremblant :
+-- la menace visible avant le premier coup. Révélée, elle repart au repos par un fondu.
+DeathViewmodelPose.RAISE_KEYS = table.freeze({
+	{ at = 0, pose = "ScytheRaise" },
+	{ at = 0.3, pose = "Reap0" },
+	{ at = 0.62, pose = "Reap1" },
+})
+DeathViewmodelPose.REVEAL_TIME = DeathRules.REVEAL_TIME
+DeathViewmodelPose.RAISE_TIME = DeathRules.RAISE_TIME
+DeathViewmodelPose.VEIL_TIME = DeathRules.VEIL_TIME
+
 -- Fondu entre deux états (secondes, Shared.ViewmodelMotion.crossfade) : un changement d'état ne saute jamais
 DeathViewmodelPose.BLEND_TIME = 0.35
 
@@ -118,18 +158,18 @@ DeathViewmodelPose.PULL = table.freeze({
 -- l'épaule (les deux bras ne montent pas ensemble)
 DeathViewmodelPose.FLOAT = table.freeze({ reach = 2, leftPhase = 2.1 })
 
--- Rendu selon la lumière (part de lumière 0 à 1, fondue en FADE_TIME) : dans l'ombre, bras, manches et faux voilés de
--- noir et à demi transparents (discrets) ; à la lumière, pleins, texture visible.
+-- Rendu selon le voile (#142, part révélée 0 à 1, calée sur le geste) : voilée, bras et faux un peu assombris (ils sont
+-- vus à travers la gaze, qui les voile déjà : à demi transparents derrière elle, ils se perdaient) ; révélée, pleins.
 DeathViewmodelPose.LOOK = table.freeze({
-	shadow = { transparency = 0.35, fill = 0.15 },
-	light = { transparency = 0, fill = 1 },
+	veiled = { transparency = 0, fill = 0.65 },
+	revealed = { transparency = 0, fill = 1 },
 })
 DeathViewmodelPose.FADE_TIME = 0.3
 
 -- Attribut de debug (Studio seulement), sur le Player : impose un état pour les captures, "Rest", "Reach", "Blow",
 -- "Blow:<secondes depuis le souffle>", "Reap:<avancée 0..1>",
--- "Strike:<secondes depuis la fin de l'invite>" ou "Pull:<part 0..1>" (sans valeur : geste en boucle) ;
--- nil rend la main aux événements du jeu
+-- "Strike:<secondes depuis la fin de l'invite>", "Pull:<part 0..1>", "Reveal:<secondes>", "Raise:<secondes>" ou
+-- "Veil:<secondes>" (sans valeur : geste en boucle) ; nil rend la main aux événements du jeu
 DeathViewmodelPose.DEBUG_ATTRIBUTE = "DebugViewmodel"
 
 export type Input = {
@@ -138,6 +178,7 @@ export type Input = {
 	reaching: boolean, -- autre invite de la Mort tenue (préparer, saboter)
 	blowAge: number?, -- secondes depuis le dernier souffle
 	strikeAge: number?, -- secondes depuis la fin d'un fauchage (invite accomplie)
+	veil: string?, -- état de voile de la Mort (DeathRules.Veil, attribut DeathVeil)
 }
 
 -- Cette méthode permet de savoir si une frappe est en cours lorsque son âge est connu.
@@ -146,11 +187,18 @@ local function striking(age: number?): boolean
 end
 
 -- Cette méthode permet de choisir l'état du viewmodel lorsque les événements du jeu changent : une frappe en cours se
--- joue en entier (même si la lutte commence), puis la lutte passe avant le fauchage, puis le geste du souffle en
--- cours, puis la main tendue ; sinon le repos.
+-- joue en entier (même si la lutte commence), puis une révélation ou un voile en cours (#142), puis la lutte passe
+-- avant le fauchage, puis le geste du souffle en cours, puis la main tendue ; sinon le repos.
 function DeathViewmodelPose.choose(input: Input): string
 	if striking(input.strikeAge) then
 		return State.Strike
+	end
+	if input.veil == DeathRules.Veil.Revealing then
+		return State.Reveal
+	elseif input.veil == DeathRules.Veil.Raised then
+		return State.Raise
+	elseif input.veil == DeathRules.Veil.Veiling then
+		return State.Veil
 	end
 	if input.pull ~= nil then
 		return State.Pull
@@ -364,6 +412,30 @@ function DeathViewmodelPose.aim(pose: Pose, t: number)
 	turnArm(pose, "L", tremble)
 end
 
+-- Cette méthode permet de lire un geste en poses clés horodatées à l'instant `age` (secondes) lorsque la révélation ou
+-- le voile est rendu : fondu lissé entre les deux poses clés qui l'encadrent, puis la dernière tenue.
+function DeathViewmodelPose.keyed(keys, age: number): Pose
+	if age <= keys[1].at then
+		return table.clone(cached(keys[1].pose))
+	end
+	for k = 2, #keys do
+		local key = keys[k]
+		if age <= key.at then
+			local prev = keys[k - 1]
+			local x = ViewmodelMotion.ease((age - prev.at) / (key.at - prev.at))
+			return DeathViewmodelPose.blend(cached(prev.pose), cached(key.pose), x)
+		end
+	end
+	return table.clone(cached(keys[#keys].pose))
+end
+
+-- Cette méthode permet de donner le point de prise de la main gauche dans l'espace de la caméra (milieu du majeur, là
+-- où les doigts replient le tissu) lorsque la gaze suit la main qui la tient (Shared.DeathGauze).
+function DeathViewmodelPose.gripPoint(deltas: { [string]: CFrame }): Vector3
+	local b = BY_NAME.L_Middle2
+	return Keys.VIEW * (deltas.L_Middle2 * b.head)
+end
+
 -- Cette méthode permet de lire le fauchage à l'avancée `p` de l'invite lorsque l'état Reap est rendu : fondu lissé
 -- entre les deux poses clés qui encadrent `p`, puis la faux armée tenue (Reap1).
 function DeathViewmodelPose.reap(p: number): Pose
@@ -433,6 +505,7 @@ export type Info = {
 	pull: number?, -- Pull : part de l'âme sortie 0 à 1
 	blowAge: number?, -- Blow : secondes depuis le souffle
 	strikeAge: number?, -- Strike : secondes depuis la fin de l'invite
+	veilAge: number?, -- Reveal, Raise, Veil : secondes depuis le début de la transition
 }
 
 -- Cette méthode permet de calculer la pose voulue du rig lorsque le viewmodel est rendu dans un état : poses clés de
@@ -468,6 +541,20 @@ function DeathViewmodelPose.pose(state: string, info: Info): Pose
 		together = p > 0.1
 		-- la main gauche arrive sur le manche à la première clé du fauchage (Reap0), puis ne le quitte plus
 		hold = ViewmodelMotion.ease((p - 0.05) / (DeathViewmodelPose.REAP_KEYS[2].at - 0.05))
+	elseif state == State.Reveal then
+		pose = DeathViewmodelPose.keyed(DeathViewmodelPose.REVEAL_KEYS, info.veilAge or 0)
+	elseif state == State.Raise then
+		local age = info.veilAge or 0
+		pose = DeathViewmodelPose.keyed(DeathViewmodelPose.RAISE_KEYS, age)
+		local keys = DeathViewmodelPose.RAISE_KEYS
+		-- en garde : la tension de l'armé monte une fois la faux armée, à moitié (la frappe n'est pas lancée)
+		local armed = keys[#keys].at
+		tense(pose, 0.5 * ViewmodelMotion.ease((age - armed) / (DeathViewmodelPose.RAISE_TIME - armed)), info.t)
+		-- la main gauche se pose sur le manche avec la pose Reap0, puis ne le quitte plus ; les deux bras flottent ensemble
+		hold = ViewmodelMotion.ease(age / keys[2].at)
+		together = age > keys[2].at / 2
+	elseif state == State.Veil then
+		pose = DeathViewmodelPose.keyed(DeathViewmodelPose.VEIL_KEYS, info.veilAge or 0)
 	elseif state == State.Pull then
 		local pl = DeathViewmodelPose.PULL
 		local held = DeathViewmodelPose.blend(
@@ -509,11 +596,11 @@ function DeathViewmodelPose.scythe(deltas: { [string]: CFrame }): CFrame
 	return deltas[DeathViewmodelPose.SCYTHE_BONE]
 end
 
--- Cette méthode permet de donner la transparence des pièces et celle du voile noir lorsque la part de lumière sur la
--- Mort change (0 : ombre, 1 : lumière).
-function DeathViewmodelPose.look(light: number): (number, number)
-	local k = math.clamp(light, 0, 1)
-	local s, l = DeathViewmodelPose.LOOK.shadow, DeathViewmodelPose.LOOK.light
+-- Cette méthode permet de donner la transparence des pièces et celle du voile noir lorsque la part révélée de la Mort
+-- change (0 : voilée, 1 : révélée).
+function DeathViewmodelPose.look(revealed: number): (number, number)
+	local k = math.clamp(revealed, 0, 1)
+	local s, l = DeathViewmodelPose.LOOK.veiled, DeathViewmodelPose.LOOK.revealed
 	return s.transparency + (l.transparency - s.transparency) * k, s.fill + (l.fill - s.fill) * k
 end
 
