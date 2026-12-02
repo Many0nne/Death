@@ -129,20 +129,26 @@ end
 
 -- Cette méthode permet de créer le halo d'une lumière lorsque la Mort voilée la voit pour la première fois : lueur
 -- large et cœur plus clair, centrés sur la lumière.
+-- Cette méthode permet de créer une image de halo (cachée) lorsqu'un halo est construit ou que son cœur est à refaire.
+local function haloImage(gui: Instance, name: string, z: number): ImageLabel
+	local image = Instance.new("ImageLabel")
+	image.Name = name
+	image.BackgroundTransparency = 1
+	image.Image = HALO_TEXTURE
+	image.ImageTransparency = 1
+	image.AnchorPoint = Vector2.new(0.5, 0.5)
+	image.ZIndex = z
+	image.Parent = gui
+	return image
+end
+
 local function newHalo(gui: ScreenGui): Halo
-	-- Cette méthode permet de créer une image du halo (cachée) lorsque le halo est construit.
-	local function blob(name: string, z: number): ImageLabel
-		local image = Instance.new("ImageLabel")
-		image.Name = name
-		image.BackgroundTransparency = 1
-		image.Image = HALO_TEXTURE
-		image.ImageTransparency = 1
-		image.AnchorPoint = Vector2.new(0.5, 0.5)
-		image.ZIndex = z
-		image.Parent = gui
-		return image
-	end
-	return { glow = blob("Glow", 1), core = blob("Core", HALO_CORE.z), shown = 0, clear = false }
+	return {
+		glow = haloImage(gui, "Glow", 1),
+		core = haloImage(gui, "Core", HALO_CORE.z),
+		shown = 0,
+		clear = false,
+	}
 end
 
 -- Cette méthode permet de savoir si rien de solide ne cache une lumière à la caméra lorsque son tour de vérification
@@ -384,7 +390,10 @@ function DeathSight.start()
 		local gauze = playerGui:FindFirstChild(GAUZE_GUI)
 		local coreParent = if gauze and gauze:IsA("ScreenGui") then gauze else gui
 		for light, halo in halos do
-			if halo.core.Parent ~= coreParent then
+			if halo.core.Parent == nil then
+				-- la gaze a été démontée (réapparition, viewmodel refait) et le cœur avec elle : il est verrouillé, on le refait
+				halo.core = haloImage(coreParent, "Core", HALO_CORE.z)
+			elseif halo.core.Parent ~= coreParent then
 				halo.core.Parent = coreParent
 			end
 			local at = lights[light]
