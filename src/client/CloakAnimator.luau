@@ -9,9 +9,10 @@
 -- rig (Motor6D : la faux, soudée à la main droite, suit) et les os qui ne portent pas de pièce (radius, doigts,
 -- manches) par Bone.Transform. Coup de faux (#150) : après DeathSwingAt, les bras jouent le geste du viewmodel selon
 -- l'issue du coup (DeathSwingHit ; Shared.DeathLook.swingFrame, Shared.ScytheGesture) à la place du geste de voile :
--- armé, frappe, hitstop et essuie, ou dépassement et récupération ; la main gauche reste collée au manche
--- (DeathViewmodelPose.holdLeft), le buste tourne (les bras tournent ensemble autour de l'axe du corps : le reste du
--- corps est soudé à la racine) et la cape se déploie. Éblouie (#150, pour #145) : imposée par le debug seulement.
+-- armé, frappe, hitstop et essuie, ou dépassement et récupération, avec les poses propres au corps
+-- (Shared.DeathLook.gesturePose : faux au-dessus de la tête à l'armé, lame à hauteur du torse d'un mortel au contact) ;
+-- la main gauche reste collée au manche, le buste tourne (Shared.DeathLook.twisted : les bras tournent ensemble autour
+-- de l'axe du corps, le reste du corps est soudé à la racine) et la cape se déploie. Éblouie (#150, pour #145) : imposée par le debug seulement.
 -- Purement visuel et local : le serveur ne voit pas ces rotations. Rien n'est calculé pour une Mort lointaine ou
 -- invisible pour ce joueur (Client.DeathView pose la transparence locale de son corps).
 -- Écrit en PreSimulation : l'Animator du Humanoid remet Bone.Transform à zéro à chaque étape d'animation (mesuré :
@@ -53,7 +54,7 @@ local ATTACH = {
 	LeftHand = "L_Hand",
 }
 -- Pose du modèle (aucun geste) : les poses clés nommées ainsi sont vides
-local BIND = "Bind"
+local BIND = DeathLook.BIND
 -- Fondu du geste quand l'état de voile change (secondes) : un voile lancé juste après la faux dressée part de la faux
 -- encore levée, pas de la pose du modèle (revue de code, itération 4)
 local STATE_FADE = 0.3
@@ -211,36 +212,6 @@ local function bodies(): { [Model]: Instance }
 	return list
 end
 
--- poses clés du geste lues une fois ; la pose du modèle est vide
-local poses: { [string]: DeathViewmodelPose.Pose } = { [BIND] = {} }
-
--- Cette méthode permet de lire une pose clé du geste lorsqu'il est rendu sur le corps.
-local function keyPose(name: string): DeathViewmodelPose.Pose
-	local pose = poses[name]
-	if not pose then
-		pose = DeathViewmodelPose.key(name)
-		poses[name] = pose
-	end
-	return pose
-end
-
--- Cette méthode permet de tourner les os des bras autour de l'axe du corps (tête de Spine, verticale) lorsque le buste
--- tourne : Spine (pièce UpperTorso, immobile) reste en place, les articulations des épaules portent la rotation.
-local function twisted(deltas: { [string]: CFrame }, angle: number): { [string]: CFrame }
-	if math.abs(angle) < 1e-4 then
-		return deltas
-	end
-	local pivot = DeathViewmodelPose.BONE.Spine.head
-	-- un angle Y positif tourne le devant (-Z) vers la gauche : + vers la droite = angle négatif
-	local turn = CFrame.new(pivot) * CFrame.Angles(0, -angle, 0) * CFrame.new(-pivot)
-	for name, d in deltas do
-		if name ~= "Spine" then
-			deltas[name] = turn * d
-		end
-	end
-	return deltas
-end
-
 -- Cette méthode permet de poser les bras et les manches d'un corps lorsqu'une frame passe : geste de voile ou du coup
 -- fondu (`frame`, vide hors transition ; `gesture` : image du coup ou de l'éblouie, prise de la main gauche et torsion),
 -- pan des manches qui suit l'avant-bras dans le monde, puis articulations des bras (Motor6D.Transform) et os sans
@@ -254,11 +225,10 @@ local function poseArm(
 	gesture: ScytheGesture.Frame?
 )
 	local active = frame.weight > 0 or frame.from ~= BIND or gesture ~= nil
-	local pose = DeathViewmodelPose.blend(keyPose(frame.from), keyPose(frame.to), frame.weight)
-	if gesture and gesture.hold > 0 then
-		-- la main gauche ne glisse pas sur le manche entre deux poses clés
-		DeathViewmodelPose.holdLeft(pose, gesture.hold)
-	end
+	-- coup ou éblouie : poses du corps, la main gauche ne glisse pas sur le manche entre deux poses clés
+	local pose = if gesture
+		then DeathLook.gesturePose(gesture)
+		else DeathViewmodelPose.blend(DeathLook.keyPose(frame.from), DeathLook.keyPose(frame.to), frame.weight)
 	-- changement d'état : fondu depuis la dernière pose montrée (pas de saut d'une frame à l'autre)
 	if veil ~= state.veil then
 		state.fadeFrom = if state.veil ~= nil then state.shown else nil
@@ -281,7 +251,7 @@ local function poseArm(
 		active = true
 	end
 	local rootFrame = state.root.CFrame
-	local deltas = twisted(DeathViewmodelPose.fk(pose), state.twist)
+	local deltas = DeathLook.twisted(DeathViewmodelPose.fk(pose), state.twist)
 	for _, s in DeathViewmodelPose.SLEEVES do
 		local chain = state.chains[s.side]
 		if chain then
@@ -290,7 +260,7 @@ local function poseArm(
 			pose[s.second] = chain.q2
 		end
 	end
-	deltas = twisted(DeathViewmodelPose.fk(pose), state.twist)
+	deltas = DeathLook.twisted(DeathViewmodelPose.fk(pose), state.twist)
 	if active or state.posed then
 		for _, j in state.joints do
 			local from = deltas[j.from] or CFrame.identity

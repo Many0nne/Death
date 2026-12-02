@@ -42,11 +42,15 @@ local function side(point): string
 	return string.sub(BONES[point[4]], 1, 1)
 end
 Framing.LEFT_HAND, Framing.RIGHT_HAND, Framing.LEFT_SLEEVE, Framing.RIGHT_SLEEVE = {}, {}, {}, {}
+-- os de l'avant-bras gauche (radius, cubitus) : dans la manche, sauf quand le bras se lève (éblouie, Framing.cover)
+Framing.LEFT_FOREARM = {}
 -- mains : os de la main et des doigts ; l'avant-bras (radius, cubitus) reste dans la manche
 for _, p in Points.hands do
 	local bone = BONES[p[4]]
 	if not string.find(bone, "Forearm") and not string.find(bone, "Radius") then
 		table.insert(if side(p) == "L" then Framing.LEFT_HAND else Framing.RIGHT_HAND, p)
+	elseif side(p) == "L" then
+		table.insert(Framing.LEFT_FOREARM, p)
 	end
 end
 for _, p in Points.sleeves do
@@ -160,10 +164,15 @@ end
 
 -- Plafond de flexion du coude dans tous les gestes (degrés) : au-delà, la manche se tasse au pli intérieur (#127)
 Framing.ELBOW_MAX = 120
+-- Distance minimale des mains à la caméra (stud) ; éblouie (#150, itération 2) : l'avant-bras levé devant les yeux, la
+-- main plus près pour faire écran (elle couvre le quart de la moitié haute de l'écran)
+Framing.HAND_NEAR = 0.9
+Framing.DAZZLE_HAND_NEAR = 0.6
 
 -- Cette méthode permet de vérifier les règles communes à toutes les poses : mains et faux hors des panneaux du HUD,
--- rien coupé par le plan proche, bras jamais croisés, coudes sous ELBOW_MAX, mains pas collées à la caméra.
-function Framing.common(view: View, issues, tag: string)
+-- rien coupé par le plan proche, bras jamais croisés, coudes sous ELBOW_MAX, mains pas collées à la caméra (à moins de
+-- `handNear` stud, défaut HAND_NEAR).
+function Framing.common(view: View, issues, tag: string, handNear: number?)
 	local function bad(amount: number, why: string)
 		if amount > 0 then
 			table.insert(issues, { why = tag .. " : " .. why, amount = amount })
@@ -200,7 +209,7 @@ function Framing.common(view: View, issues, tag: string)
 		for _, c in view.sets[name] do
 			near = math.min(near, c.Magnitude)
 		end
-		bad((0.9 - near) * 2, string.format("%s à %.2f stud de la caméra", name, near))
+		bad(((handNear or Framing.HAND_NEAR) - near) * 2, string.format("%s à %.2f stud de la caméra", name, near))
 	end
 end
 
@@ -393,11 +402,21 @@ function Framing.swingRules(issues)
 		end
 	end
 	local W, T = G.WINDUP, G.TIMING
-	-- armé
-	for _, age in { T.armed, W - 0.01 } do
+	-- armé (itération 2) : la lame reste derrière l'épaule, seule sa pointe entre dans le coin haut droit (au moins 10 %
+	-- de la largeur de l'écran, sous le bord haut), la douille hors du cadre
+	for _, age in { T.armed, W - 0.02 } do
 		local armed = Framing.swing(age)
 		local blade = Framing.seen(armed.sets["lame"])
-		bad((blade - 0.05) * 10, string.format("armé %.2f s : lame visible (%.0f %%)", age, blade * 100))
+		bad((blade - 0.35) * 10, string.format("armé %.2f s : lame trop visible (%.0f %%)", age, blade * 100))
+		local tip = Framing.tip(armed)
+		if tip == nil or not onScreen(tip) then
+			bad(1, string.format("armé %.2f s : pointe hors du cadre", age))
+		else
+			bad(
+				math.max(0.7 - tip.X, tip.X - 0.9, 0.05 - tip.Y, tip.Y - 0.3) * 3,
+				string.format("armé %.2f s : pointe en (%.2f ; %.2f), pas dans le coin haut droit", age, tip.X, tip.Y)
+			)
+		end
 		local head = armed.marks.head
 		local f = if -head.Z >= Framing.NEAR_PLANE then fraction(head) else nil
 		bad(if f and onScreen(f) then 1 else 0, string.format("armé %.2f s : douille dans le cadre", age))
@@ -411,6 +430,25 @@ function Framing.swingRules(issues)
 				string.format("armé : main droite en (%.2f ; %.2f)", right.X, right.Y)
 			)
 		end
+	end
+	-- frappe (itération 2) : la lame à l'écran sur au moins 6 des 8 images à 60 i/s, de la fin de l'armé au bout de la
+	-- frappe ; à mi-frappe (fin de l'armé + 0,05 s), la pointe dans le quart haut droit, sous le bord haut
+	local shown = 0
+	for i = 0, 7 do
+		local share = Framing.seen(Framing.swing(W + i / 60, false).sets["lame"])
+		if share >= 0.05 then
+			shown += 1
+		end
+	end
+	bad((6 - shown) / 2, string.format("frappe : lame à l'écran sur %d images sur 8", shown))
+	local mid = Framing.tip(Framing.swing(W + 0.05, false))
+	if mid == nil then
+		bad(1, "mi-frappe : pointe derrière la caméra")
+	else
+		bad(
+			math.max(0.5 - mid.X, mid.X - 1, 0.02 - mid.Y, mid.Y - 0.5) * 3,
+			string.format("mi-frappe : pointe en (%.2f ; %.2f), pas dans le quart haut droit", mid.X, mid.Y)
+		)
 	end
 	-- frappe : la lame passe devant le centre ; la douille va du haut à droite (derrière) au bas à gauche
 	local closest = math.huge
@@ -475,8 +513,103 @@ function Framing.swingRules(issues)
 	end
 end
 
--- Cette méthode permet de vérifier l'éblouie (#150) : la main gauche levée au-dessus du centre, l'avant-bras en travers
--- du regard (une partie de la main ou de la manche près du centre), lame cachée.
+-- Cette méthode permet de donner l'enveloppe convexe d'un ensemble de points à l'écran (fractions, abscisse mise à
+-- l'échelle de la hauteur), dans le sens trigonométrique.
+local function hull(points: { Vector3 }): { Vector2 }
+	local pts = {}
+	for _, c in points do
+		local f = if -c.Z >= Framing.NEAR_PLANE then fraction(c) else nil
+		if f then
+			table.insert(pts, Vector2.new(f.X * P.ASPECT, f.Y))
+		end
+	end
+	table.sort(pts, function(a, b)
+		return a.X < b.X or (a.X == b.X and a.Y < b.Y)
+	end)
+	local function cross(o: Vector2, a: Vector2, b: Vector2): number
+		return (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X)
+	end
+	local out = {}
+	for pass = 1, 2 do
+		local chain = {}
+		for k = (if pass == 1 then 1 else #pts), (if pass == 1 then #pts else 1), (if pass == 1 then 1 else -1) do
+			local p = pts[k]
+			while #chain >= 2 and cross(chain[#chain - 1], chain[#chain], p) <= 0 do
+				table.remove(chain)
+			end
+			table.insert(chain, p)
+		end
+		table.remove(chain)
+		for _, p in chain do
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+
+-- Cette méthode permet de savoir si un point de l'écran (même échelle que hull) est dans une enveloppe convexe.
+local function inHull(poly: { Vector2 }, p: Vector2): boolean
+	if #poly < 3 then
+		return false
+	end
+	for k = 1, #poly do
+		local a, b = poly[k], poly[k % #poly + 1]
+		if (b.X - a.X) * (p.Y - a.Y) - (b.Y - a.Y) * (p.X - a.X) < 0 then
+			return false
+		end
+	end
+	return true
+end
+
+-- Grille de mesure de la couverture de la moitié haute de l'écran (colonnes, lignes)
+Framing.COVER_GRID = Vector2.new(64, 16)
+
+-- Cette méthode permet de mesurer ce que l'avant-bras gauche cache de la moitié haute de l'écran (#150, itération 2) :
+-- part des cases couvertes par la main et le poignet (enveloppe convexe des os, sortis de la manche : une main de
+-- squelette fait écran par sa forme) ou par la manche (ses sommets, à une case près), et si le centre est caché.
+function Framing.cover(view: View): (number, boolean)
+	local bones = table.clone(view.sets["main gauche"])
+	for _, c in skin(view.deltas, Framing.LEFT_FOREARM) do
+		table.insert(bones, c)
+	end
+	local poly = hull(bones)
+	local sleeve = {}
+	local g = Framing.COVER_GRID
+	for _, c in view.sets["manche gauche"] do
+		local f = if -c.Z >= Framing.NEAR_PLANE then fraction(c) else nil
+		if f then
+			sleeve[math.floor(f.X * g.X) .. ":" .. math.floor(f.Y * 2 * g.Y)] = true
+		end
+	end
+	-- Cette méthode permet de savoir si une case de la grille (moitié haute étendue au centre) est couverte.
+	local function covered(i: number, j: number): boolean
+		if inHull(poly, Vector2.new((i + 0.5) / g.X * P.ASPECT, (j + 0.5) / (2 * g.Y))) then
+			return true
+		end
+		for dx = -1, 1 do
+			for dy = -1, 1 do
+				if sleeve[i + dx .. ":" .. j + dy] then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	local n = 0
+	for i = 0, g.X - 1 do
+		for j = 0, g.Y - 1 do
+			if covered(i, j) then
+				n += 1
+			end
+		end
+	end
+	-- centre : l'une des deux cases qui touchent le centre de l'écran par-dessus ou par-dessous
+	return n / (g.X * g.Y), covered(g.X / 2, g.Y - 1) or covered(g.X / 2, g.Y)
+end
+
+-- Cette méthode permet de vérifier l'éblouie (#150, itération 2) : l'avant-bras gauche en travers du haut de l'écran,
+-- du bas gauche vers le centre, la main devant le centre, dos de la main vers la caméra ; il cache de 22 à 40 % de la
+-- moitié haute, centre compris ; lame cachée.
 function Framing.dazzleRules(issues)
 	local function bad(amount: number, why: string)
 		if amount > 0 then
@@ -489,26 +622,29 @@ function Framing.dazzleRules(issues)
 		bad(1, "main gauche hors du cadre")
 	else
 		bad(
-			math.max(0.35 - left.X, left.X - 0.8, left.Y - 0.45) * 3,
+			math.max(0.4 - left.X, left.X - 0.7, 0.15 - left.Y, left.Y - 0.45) * 3,
 			string.format("main gauche en (%.2f ; %.2f)", left.X, left.Y)
 		)
 	end
-	local near = math.huge
-	for _, name in { "main gauche", "manche gauche" } do
-		for _, c in view.sets[name] do
-			local f = if -c.Z >= Framing.NEAR_PLANE then fraction(c) else nil
-			if f then
-				near = math.min(near, ((f - Vector2.new(0.5, 0.5)) * Framing.VIEWPORT / Framing.VIEWPORT.Y).Magnitude)
-			end
-		end
-	end
-	bad((near - 0.12) * 3, string.format("le bras ne passe pas devant le regard (%.2f du centre)", near))
+	local share, centre = Framing.cover(view)
+	bad(
+		math.max(0.22 - share, share - 0.4) * 5,
+		string.format("l'avant-bras cache %.0f %% de la moitié haute", share * 100)
+	)
+	bad(if centre then 0 else 1, "le centre de l'écran n'est pas caché")
+	-- dos de la main vers la caméra (la paume face à la lumière)
+	local back = (P.VIEW * view.deltas.L_Hand):VectorToWorldSpace(P.KEYS_BACK)
+	bad((0.3 - back.Z) * 2, string.format("dos de la main pas vers la caméra (%.2f)", back.Z))
+	-- l'avant-bras monte du bas gauche : le coude plus bas et plus à gauche que le poignet
+	local elbow, wrist = Framing.joint(view, "L_Forearm"), Framing.joint(view, "L_Hand")
+	bad((elbow.Y - wrist.Y + 0.05) * 3, "l'avant-bras ne monte pas vers le centre")
+	bad((elbow.X - wrist.X + 0.2) * 3, "l'avant-bras ne vient pas de la gauche")
 	local blade = Framing.seen(view.sets["lame"])
 	bad(blade * 10, string.format("lame visible (%.0f %%)", blade * 100))
 end
 
 -- Poses à contrôler pour les règles communes : chaque état, échantillonné sur son avancée
-function Framing.samples(): { { label: string, state: string, info: any } }
+function Framing.samples(): { { label: string, state: string, info: any, handNear: number? } }
 	local out = {}
 	for i = 0, 4 do
 		table.insert(out, { label = "repos " .. i, state = P.State.Rest, info = { t = i * 1.15, moving = 0 } })
@@ -569,6 +705,7 @@ function Framing.samples(): { { label: string, state: string, info: any } }
 			label = string.format("éblouie %.2f s", age),
 			state = P.State.Dazzle,
 			info = { t = i * 0.13, moving = 0, dazzleAge = age },
+			handNear = Framing.DAZZLE_HAND_NEAR,
 		})
 	end
 	-- révélation et voile (#142), d'un bout à l'autre du geste

@@ -182,19 +182,19 @@
  },
  "Swing0": {
   "right": {
-   "elbowFlex": 108.7,
-   "pronation": 33.3,
-   "wristTurn": 0.0,
+   "elbowFlex": 114.3,
+   "pronation": 27.8,
+   "wristTurn": 10.4,
    "wristError": 0.0,
-   "reach": 0.582,
+   "reach": 0.542,
    "roll": 0
   },
   "left": {
-   "elbowFlex": 77.8,
-   "pronation": -25.6,
-   "wristTurn": 0.0,
+   "elbowFlex": 62.4,
+   "pronation": -26.3,
+   "wristTurn": 2.3,
    "wristError": 0.0,
-   "reach": 0.778
+   "reach": 0.855
   },
   "jointGapMax": 0.0
  },
@@ -290,19 +290,163 @@
  },
  "Dazzle": {
   "right": {
-   "elbowFlex": 55.3,
-   "pronation": 28.7,
-   "wristTurn": 17.3,
+   "elbowFlex": 55.0,
+   "pronation": 29.5,
+   "wristTurn": 13.3,
    "wristError": 0.0,
-   "reach": 0.885,
+   "reach": 0.887,
+   "roll": 50
+  },
+  "left": {
+   "elbowFlex": 117.4,
+   "pronation": 33.2,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.52
+  },
+  "jointGapMax": 0.0
+ },
+ "BodyReady": {
+  "right": {
+   "elbowFlex": 119.0,
+   "pronation": 27.5,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.507,
    "roll": 0
   },
   "left": {
-   "elbowFlex": 94.5,
-   "pronation": -85.0,
-   "wristTurn": 27.3,
+   "elbowFlex": 94.4,
+   "pronation": -57.4,
+   "wristTurn": 5.2,
+   "wristError": 0.0,
+   "reach": 0.679
+  },
+  "jointGapMax": 0.0
+ },
+ "BodySwing0": {
+  "right": {
+   "elbowFlex": 118.9,
+   "pronation": -10.2,
+   "wristTurn": 13.7,
+   "wristError": 0.0,
+   "reach": 0.508,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 60.8,
+   "pronation": -52.8,
+   "wristTurn": 0.0,
    "wristError": 0.0001,
-   "reach": 0.678
+   "reach": 0.862
+  },
+  "jointGapMax": 0.0
+ },
+ "BodySwing1": {
+  "right": {
+   "elbowFlex": 46.9,
+   "pronation": -85.0,
+   "wristTurn": 26.8,
+   "wristError": 0.0001,
+   "reach": 0.918,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 53.3,
+   "pronation": -85.0,
+   "wristTurn": 57.2,
+   "wristError": 0.0001,
+   "reach": 0.892
+  },
+  "jointGapMax": 0.0
+ },
+ "BodySwing2": {
+  "right": {
+   "elbowFlex": 56.7,
+   "pronation": -85.0,
+   "wristTurn": 9.0,
+   "wristError": 0.0001,
+   "reach": 0.88,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 46.2,
+   "pronation": -85.0,
+   "wristTurn": 69.3,
+   "wristError": 0.0001,
+   "reach": 0.919
+  },
+  "jointGapMax": 0.0
+ },
+ "BodySwingOver": {
+  "right": {
+   "elbowFlex": 92.1,
+   "pronation": -85.0,
+   "wristTurn": 30.0,
+   "wristError": 0.0,
+   "reach": 0.694,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 90.7,
+   "pronation": -85.0,
+   "wristTurn": 82.7,
+   "wristError": 0.0001,
+   "reach": 0.702
+  },
+  "jointGapMax": 0.0
+ },
+ "BodyWipeA": {
+  "right": {
+   "elbowFlex": 115.1,
+   "pronation": -15.0,
+   "wristTurn": 21.2,
+   "wristError": 0.0,
+   "reach": 0.537,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 107.4,
+   "pronation": -32.5,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.591
+  },
+  "jointGapMax": 0.0
+ },
+ "BodyWipeB": {
+  "right": {
+   "elbowFlex": 115.1,
+   "pronation": -15.0,
+   "wristTurn": 21.2,
+   "wristError": 0.0,
+   "reach": 0.537,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 72.3,
+   "pronation": 15.7,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.808
+  },
+  "jointGapMax": 0.0
+ },
+ "BodyDazzle": {
+  "right": {
+   "elbowFlex": 78.3,
+   "pronation": 85.0,
+   "wristTurn": 46.2,
+   "wristError": 0.0001,
+   "reach": 0.774,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 117.4,
+   "pronation": 33.2,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.52
   },
   "jointGapMax": 0.0
  },

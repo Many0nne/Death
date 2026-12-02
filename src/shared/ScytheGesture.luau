@@ -25,8 +25,8 @@ ScytheGesture.HIT_TIME = Scythe.WINDUP + Scythe.WIPE
 ScytheGesture.MISS_TIME = Scythe.WINDUP + Scythe.RECOVER
 
 -- Découpage (secondes). Armé : la main gauche sur le manche à `grip`, faux armée à `armed`, tendue jusqu'à la frappe.
--- Frappe : `sweep`, chemin Swing0 -> Swing1 -> Swing2 parcouru en accélérant (part 2 u² du chemin) : le contact
--- (Swing1) à 71 % du temps. Touché : arrêt `hitstop`, fin du coup en `finish` ; essuie : faux relevée sur le manche
+-- Frappe : `sweep`, chemin Swing0 -> Swing1 -> Swing2 parcouru en accélérant (SWEEP_EASE) : le contact
+-- (Swing1) à 76 % du temps. Touché : arrêt `hitstop`, fin du coup en `finish` ; essuie : faux relevée sur le manche
 -- (Reap0) puis baissée en travers en `lower` (directement, les mains passaient sur le panneau du rôle), main tenue au
 -- talon `pinch`, retour en garde en `release` à la fin, par la prise à deux mains (Reap0 : directement, la lame passait
 -- sur la liste des mortels). Raté : dépassement `over` (freine), tenu `overHold`, puis la récupération jusqu'à la fin,
@@ -46,7 +46,13 @@ ScytheGesture.TIMING = table.freeze({
 })
 -- Instant du contact dans la frappe (secondes depuis la fin de l'armé) ; issue en retard (réseau) : le hitstop part à
 -- son arrivée, au plus tard LATE_STOP après la fin de l'armé
-ScytheGesture.CONTACT = ScytheGesture.TIMING.sweep * math.sqrt(0.5)
+-- Accélération de la frappe : part du chemin 2 u^SWEEP_EASE (itération 2 : la lame, déjà à l'écran au bout de l'armé,
+-- reste dans le quart haut droit à mi-frappe, puis fouette)
+ScytheGesture.SWEEP_EASE = 2.5
+ScytheGesture.CONTACT = ScytheGesture.TIMING.sweep * 0.5 ^ (1 / ScytheGesture.SWEEP_EASE)
+-- Frappe vue des mortels (corps, Shared.DeathLook) : à vitesse constante, la lame descend déjà sous les épaules
+-- à mi-frappe (vue d'un mortel, l'armé se lit au-dessus de la tête et la lame doit balayer son torse tôt)
+ScytheGesture.BODY_SWEEP_EASE = 1
 ScytheGesture.LATE_STOP = 0.45
 
 -- Éblouie (#150, pour #145) : durée du geste, montée du bras, retour ; tremblement de recul au début (secondes)
@@ -60,14 +66,16 @@ ScytheGesture.KICK = table.freeze({
 	armed = table.freeze({ pitch = math.rad(3), yaw = math.rad(5), roll = math.rad(-4), back = 0.18 }),
 	low = table.freeze({ pitch = math.rad(-3), yaw = math.rad(-5), roll = math.rad(4), back = 0 }),
 	over = table.freeze({ pitch = math.rad(-5), yaw = math.rad(-10), roll = math.rad(6), back = -0.1 }),
-	dazzle = table.freeze({ pitch = math.rad(6), yaw = math.rad(12), roll = math.rad(5), back = 0.35 }),
+	-- éblouie (itération 2) : la vue se détourne vers la gauche, à l'opposé de la main levée, et recule
+	dazzle = table.freeze({ pitch = math.rad(6), yaw = math.rad(-13), roll = math.rad(-4), back = 0.35 }),
 })
 -- Tremblement de la vue au hitstop et au recul de l'éblouie (radians au plus fort)
 ScytheGesture.SHAKE = math.rad(1.4)
--- Torsion du buste vu des mortels (radians, + : tourné vers la droite, épaule droite en arrière) : armé, contact, fin
--- de la frappe, dépassement, éblouie (détourné)
-ScytheGesture.TWIST = table.freeze({ armed = math.rad(24), contact = 0, low = math.rad(-20), over = math.rad(-32) })
-ScytheGesture.DAZZLE_TWIST = math.rad(16)
+-- Torsion du buste vu des mortels (radians, + : tourné vers la droite, épaule droite en arrière) : armé (itération 2 :
+-- 30°, dans les 25 à 35° demandés), contact, fin de la frappe, dépassement, éblouie (détourné vers la gauche, comme la
+-- vue)
+ScytheGesture.TWIST = table.freeze({ armed = math.rad(30), contact = 0, low = math.rad(-20), over = math.rad(-32) })
+ScytheGesture.DAZZLE_TWIST = math.rad(-16)
 -- Cape déployée (0 à 1, Shared.CloakMotion.shapeRotation) : armé, fin de la frappe, dépassement, éblouie
 ScytheGesture.FLARE = table.freeze({ armed = 0.15, low = 0.75, over = 0.9, dazzle = 0.3 })
 
@@ -134,10 +142,17 @@ local ZERO: Kick = table.freeze({ pitch = 0, yaw = 0, roll = 0, back = 0 })
 ScytheGesture.ZERO = ZERO
 
 -- Cette méthode permet de donner la part du chemin de la frappe (0 : Swing0, 1 : contact Swing1, 2 : Swing2) `a`
--- secondes après la fin de l'armé : elle accélère jusqu'au bout.
-function ScytheGesture.sweepPath(a: number): number
+-- secondes après la fin de l'armé : elle accélère jusqu'au bout, selon `sweepEase` (défaut SWEEP_EASE ; 1 : à vitesse
+-- constante).
+function ScytheGesture.sweepPath(a: number, sweepEase: number?): number
 	local u = math.clamp(a / ScytheGesture.TIMING.sweep, 0, 1)
-	return 2 * u * u
+	return 2 * u ^ (sweepEase or ScytheGesture.SWEEP_EASE)
+end
+
+-- Cette méthode permet de donner l'instant du contact (secondes depuis la fin de l'armé) lorsque la frappe accélère
+-- selon `sweepEase` (défaut SWEEP_EASE).
+function ScytheGesture.contact(sweepEase: number?): number
+	return ScytheGesture.TIMING.sweep * 0.5 ^ (1 / (sweepEase or ScytheGesture.SWEEP_EASE))
 end
 
 -- Cette méthode permet de construire l'image du geste à la part `p` du chemin de la frappe (0 à 2) : poses
@@ -190,8 +205,9 @@ function ScytheGesture.duration(hit: boolean?): number
 end
 
 -- Cette méthode permet de donner l'image du coup `age` secondes après son début lorsque son issue est `hit` (nil :
--- inconnue), arrivée à l'âge `known` (défaut : à la frappe ; en retard, hitstop et dépassement partent de là).
-function ScytheGesture.swing(age: number, hit: boolean?, known: number?): Frame
+-- inconnue), arrivée à l'âge `known` (défaut : à la frappe ; en retard, hitstop et dépassement partent de là) ; la
+-- frappe accélère selon `sweepEase` (défaut SWEEP_EASE : viewmodel ; BODY_SWEEP_EASE : corps).
+function ScytheGesture.swing(age: number, hit: boolean?, known: number?, sweepEase: number?): Frame
 	local T = ScytheGesture.TIMING
 	local W = ScytheGesture.WINDUP
 	local K = ScytheGesture.KICK
@@ -226,11 +242,11 @@ function ScytheGesture.swing(age: number, hit: boolean?, known: number?): Frame
 	if hit == true then
 		-- le hitstop part au contact, ou à l'arrivée de l'issue si elle est en retard (la lame attend au bout de la
 		-- frappe), jamais après LATE_STOP : l'essuie garde sa place
-		local stop = math.clamp(knownAt, ScytheGesture.CONTACT, ScytheGesture.LATE_STOP)
+		local stop = math.clamp(knownAt, ScytheGesture.contact(sweepEase), ScytheGesture.LATE_STOP)
 		if a < stop then
-			return onPath(ScytheGesture.sweepPath(a), if a < T.sweep then Phase.Strike else Phase.Pending)
+			return onPath(ScytheGesture.sweepPath(a, sweepEase), if a < T.sweep then Phase.Strike else Phase.Pending)
 		end
-		local pStop = ScytheGesture.sweepPath(stop)
+		local pStop = ScytheGesture.sweepPath(stop, sweepEase)
 		if a < stop + T.hitstop then
 			-- hitstop : la lame s'arrête net dans la cible, la vue tremble
 			local f = onPath(pStop, Phase.HitStop)
@@ -279,7 +295,7 @@ function ScytheGesture.swing(age: number, hit: boolean?, known: number?): Frame
 		}
 	end
 	if a < T.sweep then
-		return onPath(ScytheGesture.sweepPath(a), Phase.Strike)
+		return onPath(ScytheGesture.sweepPath(a, sweepEase), Phase.Strike)
 	end
 	if hit == nil then
 		-- issue pas encore arrivée : la lame reste au bout de la frappe

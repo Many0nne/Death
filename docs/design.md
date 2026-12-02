@@ -129,16 +129,26 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   - **Geste du coup (#150)**, une seule chronologie (`Shared.ScytheGesture`) pour le viewmodel (`Shared.DeathViewmodelPose`
     état `Swing`, `Client.DeathViewmodel`) et le corps vu des mortels (`Shared.DeathLook.swingFrame`,
     `Client.CloakAnimator`) : **armé** 0,4 s (la main gauche rejoint le manche à 0,12 s, les deux mains ramènent la faux
-    par-dessus l'épaule droite à 0,34 s, lame et douille derrière, puis tendue ; la vue recule de 0,18 stud et tourne
-    de 5°, le buste tourne de 24°) ; **frappe** 0,12 s en diagonale, de haut-droite au contact au centre de l'écran
-    (0,085 s) puis en bas à gauche, en accélérant, la lame en tête ; **touché** : arrêt net 80 ms (hitstop, la vue
-    tremble), fin du coup en 80 ms, puis l'**essuie** jusqu'à 2 s après la frappe (faux relevée, baissée en travers, la
-    main gauche pince la lame au talon et descend le long, retour en garde) ; **raté** : la lame dépasse vers la gauche
-    en 0,25 s (la vue suit de 10°, le buste tourne de 32°), puis la **récupération** jusqu'à 1,5 s après la frappe
-    (remise lourde sur le manche, retour en garde en 1 s, plus lent que l'armé). Le joueur Mort voit l'armé partir dès
-    son clic (`Client.ScytheControl.pressedAt`), tenu armé jusqu'au coup publié par le serveur ; sans coup publié en
-    0,6 s, le geste revient en garde sans frappe. La cape se déploie pendant la frappe ; la lame laisse une traînée
-    pâle (`Client.ScytheTrail`, 0,14 s de vie) pendant la frappe, la fin du coup touché et le dépassement.
+    par-dessus l'épaule droite à 0,34 s, puis tendue ; la vue recule de 0,18 stud et tourne de 5°, le buste tourne de
+    30°) ; **frappe** 0,12 s en diagonale, de haut-droite au contact puis en bas à gauche, la lame en tête ; **touché** :
+    arrêt net 80 ms (hitstop, la vue tremble), fin du coup en 80 ms, puis l'**essuie** jusqu'à 2 s après la frappe (faux
+    baissée en travers, la main gauche pince la lame au talon et descend le long, retour en garde) ; **raté** : la lame
+    dépasse vers la gauche en 0,25 s (la vue suit de 10°, le buste tourne de 32°), puis la **récupération** jusqu'à
+    1,5 s après la frappe (remise lourde sur le manche, retour en garde en 1 s, plus lent que l'armé). Le joueur Mort
+    voit l'armé partir dès son clic (`Client.ScytheControl.pressedAt`), tenu armé jusqu'au coup publié par le serveur ;
+    sans coup publié en 0,6 s, le geste revient en garde sans frappe. La cape se déploie pendant la frappe ; la lame
+    laisse une traînée pâle (`Client.ScytheTrail`, 0,14 s de vie) pendant la frappe, la fin du coup touché et le
+    dépassement.
+    - Viewmodel (itération 2) : au bout de l'armé, la pointe de la lame entre déjà dans le coin haut droit de l'écran ;
+      la frappe accélère (2 u^2,5 du chemin, contact à 0,091 s) et la lame reste à l'écran d'un bout à l'autre (à
+      mi-frappe, sa pointe est encore dans le quart haut droit).
+    - Corps vu des mortels (itération 2) : ses propres poses (`Shared.DeathLook.BODY_KEYS`, les poses du viewmodel
+      jouaient tout à hauteur de tête) : armé, la faux levée par-dessus l'épaule droite, lame au-dessus de la tête, hors
+      de la silhouette (pointe 1,8 stud au-dessus du capuchon, à 4 studs sur le côté) ; frappe à vitesse constante
+      (contact à 0,06 s), la lame balaie de la droite vers la gauche devant la Mort, à 4,1 studs du sol (torse d'un
+      mortel) et 5 studs devant au contact ; essuie, la faux en travers devant elle, lame vers le sol. Mains à moins
+      de 0,2 stud du manche (ou de la lame pendant l'essuie), hors des deux passages de la main gauche du manche à la
+      lame (0,17 et 0,25 s) ; règles chiffrées : `tests/lib/BodyFraming.luau`.
 
 ### Pièges : couper la route (secondaire)
 - **Souffle** (codé : 3 charges, une rendue toutes les 45 s, portée 24 studs) : seulement voilée. Il actionne un
@@ -162,8 +172,10 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   dressée : la main gauche rejoint le manche, la faux se met en garde, armée haut à droite, et tremble) et
   **remettre le voile** (voile : la main reprend la gaze au-dessus de la tête et la ramène sur le visage, la gaze tombe
   et se balance) faits en #142 ; **coup de faux** (#150 : armé, frappe, essuie ou dépassement et récupération,
-  « Geste du coup » plus haut) ; **éblouie** (#150, pour #145 : l'avant-bras gauche levé devant les yeux, la vue
-  recule de 0,35 stud et se détourne de 12°, la faux baissée, 1,5 s ; branché par #145, debug seulement pour l'instant).
+  « Geste du coup » plus haut) ; **éblouie** (#150, pour #145 : l'avant-bras gauche levé en travers devant les yeux, du
+  bas gauche vers le centre, dos de la main vers la caméra, il cache le quart de la moitié haute de l'écran, centre
+  compris ; la vue recule de 0,35 stud et se détourne de 13° vers la gauche, la faux baissée, 1,5 s ; branché par #145,
+  debug seulement pour l'instant).
 - **Gaze du voile** (#142, `Shared.DeathGauze`, `Client.DeathGauzeView`) : voilée, la Mort voit à travers le voile de
   sa tête, une gaze **épaisse** sur tout l'écran (itération 4, rouverte un peu par #169 : on voit d'abord le tissu, la scène
   derrière ; trame visible, plus épaisse et plus sombre aux bords et dans les plis, qui bouge avec la marche et le

@@ -261,7 +261,7 @@ return function(T, Loader)
 		T.it("ne pose ni main ni faux sur le HUD, ne coupe rien, ne croise jamais les bras", function()
 			local issues = {}
 			for _, sample in F.samples() do
-				F.common(F.view(sample.state, sample.info), issues, sample.label)
+				F.common(F.view(sample.state, sample.info), issues, sample.label, sample.handNear)
 			end
 			expectClean(issues, "règles communes")
 		end)

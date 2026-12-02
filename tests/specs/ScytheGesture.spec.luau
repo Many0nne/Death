@@ -149,7 +149,11 @@ return function(T, Loader)
 			T.expectNear(G.dazzle(0).weight, 0)
 			local held = G.dazzle(d.time / 2)
 			T.expectNear(held.weight, 1)
-			T.expect(held.kick.back > 0.2 and held.kick.yaw > 0, "la vue recule et se détourne")
+			T.expect(held.kick.back > 0.2, "la vue recule")
+			T.expect(
+				held.kick.yaw <= math.rad(-10) and held.kick.yaw >= math.rad(-15),
+				"la vue se détourne de 10 à 15° vers la gauche"
+			)
 			T.expectNear(G.dazzle(d.time).weight, 0, 1e-6)
 			T.expect(G.dazzle(0.05).shake > 0, "tremblement de recul au début")
 			T.expectEqual(G.dazzle(1).hold, 0, "main gauche libre")
