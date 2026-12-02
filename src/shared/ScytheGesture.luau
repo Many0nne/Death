@@ -2,8 +2,9 @@
 -- viewmodel (Shared.DeathViewmodelPose, Client.DeathViewmodel : vue de la Mort) et le corps vu des mortels
 -- (Shared.DeathLook, Client.CloakAnimator). Le geste est calé sur les moments publiés par le serveur
 -- (Shared.ScytheAttributes : début du coup DeathSwingAt, la frappe tranche à + Scythe.WINDUP, touché DeathSwingHit) :
--- - armé (WINDUP) : la main gauche rejoint le manche, les deux mains ramènent la faux par-dessus l'épaule droite (lame
---   derrière, hors du cadre en haut à droite), la vue recule et tourne de quelques degrés, le buste tourne ;
+-- - armé (WINDUP) : la main gauche rejoint le manche, les deux mains ramènent la faux par-dessus l'épaule droite (la
+--   pointe de la lame à vue dans le coin haut droit, itération 2), la vue recule et tourne de quelques degrés, le buste
+--   tourne ;
 -- - frappe (TIMING.sweep) : balayage en diagonale, de haut-droite (Swing0) au contact au centre (Swing1) puis en bas à
 --   gauche (Swing2), qui accélère, la lame en tête ;
 -- - touché : la lame s'arrête net au contact (hitstop, la vue tremble), finit le coup, puis l'essuie jusqu'à la fin de

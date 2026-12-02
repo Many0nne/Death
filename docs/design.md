@@ -148,8 +148,8 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
       2,1 studs hors de la silhouette) ; frappe à vitesse constante
       (contact à 0,06 s), la lame balaie de la droite vers la gauche devant la Mort, à 4,1 studs du sol (torse d'un
       mortel) et 5 studs devant au contact ; essuie, la faux en travers devant elle, lame vers le sol. Mains à moins
-      de 0,2 stud du manche (ou de la lame pendant l'essuie), hors des deux passages de la main gauche du manche à la
-      lame (0,17 et 0,25 s) ; règles chiffrées : `tests/lib/BodyFraming.luau`.
+      de 0,4 stud du manche (ou de la lame pendant l'essuie, où la main gauche glisse le long de la faux pour passer de
+      l'un à l'autre) ; mesuré : 0,19 stud au plus ; règles chiffrées : `tests/lib/BodyFraming.luau`.
 
 ### Pièges : couper la route (secondaire)
 - **Souffle** (codé : 3 charges, une rendue toutes les 45 s, portée 24 studs) : seulement voilée. Il actionne un

@@ -82,10 +82,10 @@ end
 Body.MORTAL_DISTANCE = 8
 Body.MORTAL_EYE = 4.6
 
--- Cette méthode permet de mesurer l'aire de la lame à l'écran d'un mortel qui regarde la Mort (perspective, ramenée à
--- des studs² à MORTAL_DISTANCE ; `yaw` : regard tourné autour d'elle, degrés) : cases de CELL stud touchées par ses
--- sommets projetés.
+-- Cette méthode permet de mesurer l'aire de la lame à l'écran d'un mortel qui regarde la Mort (perspective, studs² à
+-- MORTAL_DISTANCE ; `yaw` : regard tourné autour d'elle, degrés) lorsque la lisibilité de l'armé est contrôlée.
 function Body.area(view: View, yaw: number?): number
+	-- cases de CELL stud touchées par les sommets projetés
 	local r = CFrame.Angles(0, math.rad(yaw or 0), 0)
 	local d = Body.MORTAL_DISTANCE
 	local eye = Body.GROUND + Body.MORTAL_EYE
@@ -114,12 +114,13 @@ end
 -- Pose clé du corps où la main gauche essuie la lame
 local WIPE = { BodyWipeA = true, BodyWipeB = true }
 
--- Cette méthode permet de mesurer l'écart des mains dans une image du geste : main droite au manche ; main gauche au
--- manche tant qu'elle le tient, à la lame pendant l'essuie ; à l'un ou l'autre pendant ses deux passages du manche à la
--- lame et retour (« transfert » : la prise gauche est du côté de l'embout, la lame au bout opposé, la main traverse) ;
--- nil pour la main gauche quand elle part de la pose du modèle ou y revient (elle ne tient rien), ou pendant l'éblouie
--- (levée devant les yeux).
+-- Cette méthode permet de mesurer l'écart des mains à ce qu'elles tiennent dans une image du geste (main gauche : nil
+-- quand elle ne tient rien) lorsque les règles des mains sont contrôlées.
 function Body.handGaps(view: View): (number, number?, string)
+	-- main droite au manche (structurel : la faux est soudée à la main droite, contrôle de non-régression) ; main
+	-- gauche au manche tant qu'elle le tient, à la lame pendant l'essuie, à l'un ou l'autre pendant ses passages du
+	-- manche à la lame (« transfert », elle glisse le long de la faux, DeathLook.gesturePose) ; libre quand elle part
+	-- de la pose du modèle ou y revient, ou pendant l'éblouie (levée devant les yeux)
 	local f = view.frame
 	local right = Body.shaftGap(view, "R")
 	if f.from == Look.BIND or f.to == Look.BIND or f.phase == G.Phase.Dazzle then
@@ -154,18 +155,16 @@ function Body.samples(): { { label: string, view: View } }
 	return out
 end
 
--- Cette méthode permet de vérifier le coup vu d'un mortel (#150, itération 2) :
--- - armé : la faux levée au-dessus de l'épaule droite, la pointe à 1,5 stud au moins au-dessus du capuchon et à 1 stud
---   au moins hors de la silhouette, la lame pas derrière le dos, aussi grande de face que l'ancienne faux dressée, et
---   lisible de trois quarts ; buste tourné de 25 à 35° vers la droite ;
--- - frappe : de la droite de la Mort vers sa gauche, devant elle ; au contact, la lame entre 2,5 et 4,5 studs du sol
---   (torse d'un mortel), à 4 à 7 studs devant ; 0,05 s après la fin de l'armé, déjà sous les épaules et devant ; au bout
---   de la frappe, en bas à gauche ;
--- - essuie : la faux en travers devant la Mort, la lame vers le sol ; éblouie : la main gauche devant le capuchon, la faux
---   baissée ;
--- - mains : à moins de HAND_GAP de ce qu'elles tiennent pendant tout le geste (Body.handGaps), sauf la main gauche
---   pendant ses deux transferts de l'essuie (manche -> lame, lame -> manche), mesurés à part (Body.report).
+-- Cette méthode permet de vérifier le coup et l'éblouie vus d'un mortel (#150, itération 2) lorsque la spec
+-- DeathBodyGesture tourne : armé, frappe, essuie, éblouie et mains (détail des règles ci-dessous).
 function Body.rules(issues)
+	-- armé : la faux levée au-dessus de l'épaule droite, la pointe à 1,5 stud au moins au-dessus du capuchon et à 1 stud
+	-- au moins hors de la silhouette, la lame pas derrière le dos, aussi grande à l'écran que l'ancienne faux dressée,
+	-- lisible de trois quarts ; buste tourné de 25 à 35° vers la droite. Frappe : de la droite de la Mort vers sa
+	-- gauche, devant elle ; au contact, la lame entre 2,5 et 4,5 studs du sol (torse d'un mortel), à 4 à 7 studs
+	-- devant ; 0,05 s après la fin de l'armé, déjà sous les épaules ; au bout, en bas à gauche. Essuie : la faux en
+	-- travers devant, la lame vers le sol ; éblouie : la main gauche devant le capuchon, la faux baissée. Mains : à
+	-- moins de HAND_GAP de ce qu'elles tiennent pendant tout le geste (Body.handGaps).
 	local function bad(amount: number, why: string)
 		if amount > 0 then
 			table.insert(issues, { why = why, amount = amount })
@@ -233,7 +232,7 @@ function Body.rules(issues)
 	for _, s in Body.samples() do
 		local right, left, what = Body.handGaps(s.view)
 		bad((right - Body.HAND_GAP) * 5, string.format("%s : main droite à %.2f stud du manche", s.label, right))
-		if left and what ~= "transfert" then
+		if left then
 			bad((left - Body.HAND_GAP) * 5, string.format("%s : main gauche à %.2f stud (%s)", s.label, left, what))
 		end
 	end

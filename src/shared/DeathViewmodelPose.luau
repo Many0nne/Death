@@ -332,6 +332,8 @@ end
 local HOLD = Keys.LEFT_HOLD
 local HOLD_ROTATION = CFrame.new(0, 0, 0, HOLD.rotation[1], HOLD.rotation[2], HOLD.rotation[3], HOLD.rotation[4])
 DeathViewmodelPose.HOLD_PASSES = 3
+DeathViewmodelPose.HOLD_WRIST = HOLD.wrist
+DeathViewmodelPose.HOLD_ROTATION = HOLD_ROTATION
 
 -- Cette méthode permet de donner la plus petite rotation qui amène la direction `a` sur `b`.
 local function between(a: Vector3, b: Vector3): CFrame
@@ -343,6 +345,12 @@ end
 -- `weight` (0 : pose clé seule) ; entre deux poses clés (ou pendant un fondu), la main ne glisse donc pas sur le
 -- manche. Les doigts gardent la forme de la pose clé.
 function DeathViewmodelPose.holdLeft(pose: Pose, weight: number)
+	DeathViewmodelPose.holdLeftAt(pose, weight, HOLD.wrist, HOLD_ROTATION)
+end
+
+-- Cette méthode permet de recoller la main gauche sur la faux à une prise donnée (poignet et rotation de L_Hand dans le
+-- repère de la faux à sa place dans le modèle) lorsqu'elle glisse le long de la faux (#150, essuie vu des mortels).
+function DeathViewmodelPose.holdLeftAt(pose: Pose, weight: number, wrist: Vector3, handRotation: CFrame)
 	if weight <= 0 then
 		return
 	end
@@ -350,8 +358,8 @@ function DeathViewmodelPose.holdLeft(pose: Pose, weight: number)
 	local before = { L_UpperArm = pose.L_UpperArm, L_Forearm = pose.L_Forearm, L_Hand = pose.L_Hand }
 	local d = DeathViewmodelPose.fk(pose)
 	local scythe = d[DeathViewmodelPose.SCYTHE_BONE]
-	local target = scythe * HOLD.wrist
-	local targetRotation = scythe.Rotation * HOLD_ROTATION
+	local target = scythe * wrist
+	local targetRotation = scythe.Rotation * handRotation
 	local sh = up.head
 	local l1 = (fo.head - up.head).Magnitude
 	local l2 = (ha.head - fo.head).Magnitude

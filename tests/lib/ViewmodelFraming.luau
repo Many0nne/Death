@@ -141,20 +141,26 @@ end
 -- Pas d'échantillonnage des sommets (stud, tests/lib/DeathHandPoints.luau) : un sommet cache un disque de OCCLUDE fois
 -- son pas autour de lui
 Framing.SPACING = { mains = 0.04, manches = 0.08, faux = 0.16 }
+-- Source des points de chaque ensemble de Framing.view (pas d'échantillonnage ci-dessus)
+Framing.SET_SOURCE = {
+	["main gauche"] = "mains",
+	["main droite"] = "mains",
+	["manche gauche"] = "manches",
+	["manche droite"] = "manches",
+	["manche de la faux"] = "faux",
+	["lame"] = "faux",
+}
 Framing.OCCLUDE = 0.7
 
--- Cette méthode permet de relever la part visible d'un ensemble de points (`name`, dans view.sets) et son centre à
--- l'écran, en tenant compte de ce qui est devant (#150, itération 2 : à l'armé, la pointe de la lame passait derrière le
--- manche et la main droite) : un point est caché par tout sommet d'un autre ensemble plus proche de la caméra qui se
--- projette à moins de OCCLUDE fois son pas (ramené à l'écran).
+-- Cette méthode permet de relever la part visible d'un ensemble de points (view.sets[name]) et son centre à l'écran,
+-- ce qui est devant compris (#150, itération 2 : en jeu, le manche cachait la pointe de la lame à l'armé).
 function Framing.unoccluded(view: View, name: string): (number, Vector2?)
+	-- un point est caché par tout sommet d'un autre ensemble plus proche de la caméra qui se projette à moins de
+	-- OCCLUDE fois son pas d'échantillonnage (ramené à l'écran)
 	local occluders = {}
 	for other, points in view.sets do
 		if other ~= name then
-			local step = if string.find(other, "^main")
-				then Framing.SPACING.mains
-				elseif string.find(other, "^manche [gd]") then Framing.SPACING.manches
-				else Framing.SPACING.faux
+			local step = Framing.SPACING[Framing.SET_SOURCE[other] or "faux"]
 			for _, c in points do
 				local depth = -c.Z
 				local f = if depth >= Framing.NEAR_PLANE then fraction(c) else nil
@@ -220,9 +226,8 @@ Framing.ELBOW_MAX = 120
 Framing.HAND_NEAR = 0.9
 Framing.DAZZLE_HAND_NEAR = 0.6
 
--- Cette méthode permet de vérifier les règles communes à toutes les poses : mains et faux hors des panneaux du HUD,
--- rien coupé par le plan proche, bras jamais croisés, coudes sous ELBOW_MAX, mains pas collées à la caméra (à moins de
--- `handNear` stud, défaut HAND_NEAR).
+-- Cette méthode permet de vérifier les règles communes à toutes les poses : HUD libre, rien coupé par le plan proche,
+-- bras jamais croisés, coudes sous ELBOW_MAX, mains pas collées à la caméra (`handNear` : main gauche, défaut HAND_NEAR).
 function Framing.common(view: View, issues, tag: string, handNear: number?)
 	local function bad(amount: number, why: string)
 		if amount > 0 then
@@ -260,7 +265,9 @@ function Framing.common(view: View, issues, tag: string, handNear: number?)
 		for _, c in view.sets[name] do
 			near = math.min(near, c.Magnitude)
 		end
-		bad(((handNear or Framing.HAND_NEAR) - near) * 2, string.format("%s à %.2f stud de la caméra", name, near))
+		-- la distance assouplie (éblouie) ne vaut que pour la main gauche levée
+		local limit = if name == "main gauche" then handNear or Framing.HAND_NEAR else Framing.HAND_NEAR
+		bad((limit - near) * 2, string.format("%s à %.2f stud de la caméra", name, near))
 	end
 end
 
@@ -618,10 +625,11 @@ end
 -- Grille de mesure de la couverture de la moitié haute de l'écran (colonnes, lignes)
 Framing.COVER_GRID = Vector2.new(64, 16)
 
--- Cette méthode permet de mesurer ce que l'avant-bras gauche cache de la moitié haute de l'écran (#150, itération 2) :
--- part des cases couvertes par la main et le poignet (enveloppe convexe des os, sortis de la manche : une main de
--- squelette fait écran par sa forme) ou par la manche (ses sommets, à une case près), et si le centre est caché.
+-- Cette méthode permet de mesurer la part de la moitié haute de l'écran cachée par l'avant-bras gauche, et si le centre
+-- l'est, lorsque l'éblouie est contrôlée (#150, itération 2).
 function Framing.cover(view: View): (number, boolean)
+	-- main et poignet : enveloppe convexe des os sortis de la manche (une main de squelette fait écran par sa forme) ;
+	-- manche : ses sommets, à une case près
 	local bones = table.clone(view.sets["main gauche"])
 	for _, c in skin(view.deltas, Framing.LEFT_FOREARM) do
 		table.insert(bones, c)
@@ -657,13 +665,13 @@ function Framing.cover(view: View): (number, boolean)
 			end
 		end
 	end
-	-- centre : l'une des deux cases qui touchent le centre de l'écran par-dessus ou par-dessous
-	return n / (g.X * g.Y), covered(g.X / 2, g.Y - 1) or covered(g.X / 2, g.Y)
+	-- centre : l'une des quatre cases qui touchent le centre de l'écran
+	local cx = g.X / 2
+	return n / (g.X * g.Y), covered(cx - 1, g.Y - 1) or covered(cx, g.Y - 1) or covered(cx - 1, g.Y) or covered(cx, g.Y)
 end
 
--- Cette méthode permet de vérifier l'éblouie (#150, itération 2) : l'avant-bras gauche en travers du haut de l'écran,
--- du bas gauche vers le centre, la main devant le centre, dos de la main vers la caméra ; il cache de 22 à 40 % de la
--- moitié haute, centre compris ; lame cachée.
+-- Cette méthode permet de vérifier l'éblouie (#150, itération 2) : avant-bras gauche en travers, du bas gauche vers le
+-- centre, dos de la main vers la caméra, 22 à 40 % de la moitié haute cachée, centre compris ; lame cachée.
 function Framing.dazzleRules(issues)
 	local function bad(amount: number, why: string)
 		if amount > 0 then

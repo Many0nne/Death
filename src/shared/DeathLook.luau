@@ -108,7 +108,7 @@ DeathLook.VEIL_KEYS = table.freeze({
 -- (Frame.flare), de quoi lire chaque temps de loin pour esquiver. Itération 2 : les poses clés du viewmodel, cadrées pour
 -- l'œil de la Mort, se jouaient à hauteur de tête sur le corps (lame cachée derrière le capuchon à l'armé, frappe
 -- au-dessus du regard d'un mortel) : le corps a ses propres poses (BODY_KEYS, tools/blender/viewmodel_keys.py), la
--- frappe y va presque à vitesse constante (ScytheGesture.BODY_SWEEP_EASE). Règles : tests/lib/BodyFraming.luau.
+-- frappe y va à vitesse constante (ScytheGesture.BODY_SWEEP_EASE). Règles : tests/lib/BodyFraming.luau.
 DeathLook.BIND = "Bind"
 DeathLook.BODY_KEYS = table.freeze({
 	Rest = DeathLook.BIND,
@@ -226,20 +226,65 @@ function DeathLook.keyPose(name: string): DeathViewmodelPose.Pose
 	return pose
 end
 
+-- Poses clés du corps où la main gauche pince la lame (essuie)
+local WIPE_KEYS = { BodyWipeA = true, BodyWipeB = true }
+-- prise de la main gauche sur la lame de chaque pose d'essuie (repère de la faux à sa place dans le modèle), calculée
+-- une fois
+local bladeHolds: { [string]: { wrist: Vector3, rotation: CFrame } } = {}
+
+-- Cette méthode permet de relever où la main gauche pince la lame dans une pose d'essuie (poignet et rotation de la
+-- main, repère de la faux à sa place dans le modèle).
+local function bladeHold(name: string): { wrist: Vector3, rotation: CFrame }
+	local hold = bladeHolds[name]
+	if not hold then
+		local d = DeathViewmodelPose.fk(DeathLook.keyPose(name))
+		local scythe = d[DeathViewmodelPose.SCYTHE_BONE]
+		hold = {
+			wrist = scythe:Inverse() * (d.L_Hand * DeathViewmodelPose.BONE.L_Hand.head),
+			rotation = scythe.Rotation:Inverse() * d.L_Hand.Rotation,
+		}
+		bladeHolds[name] = hold
+	end
+	return hold
+end
+
 -- Cette méthode permet de poser une image du coup ou de l'éblouie sur le corps (rotations locales des os) : poses
--- clés fondues, main gauche recollée au manche tant qu'elle le tient (elle ne glisse pas entre deux poses clés).
+-- clés fondues, main gauche recollée à la faux tant qu'elle la tient (elle ne glisse pas entre deux poses clés).
 function DeathLook.gesturePose(frame: ScytheGesture.Frame): DeathViewmodelPose.Pose
 	local pose = DeathViewmodelPose.blend(DeathLook.keyPose(frame.from), DeathLook.keyPose(frame.to), frame.weight)
-	if frame.hold > 0 then
+	local toBlade, fromBlade = WIPE_KEYS[frame.to], WIPE_KEYS[frame.from]
+	if (toBlade or fromBlade) and not (toBlade and fromBlade) and frame.from ~= DeathLook.BIND then
+		-- passage du manche à la lame (ou retour) : la main glisse le long de la faux, de sa prise sur le manche à sa
+		-- prise sur la lame, au lieu de traverser l'air (revue de code : elle s'en écartait de 1,3 stud)
+		local name = if toBlade then frame.to else frame.from
+		-- part du chemin vers la lame (0 : prise du manche, 1 : prise de la lame)
+		local w = if toBlade then frame.weight else 1 - frame.weight
+		local blade = bladeHold(name)
+		local wrist, rotation = blade.wrist, blade.rotation
+		local heel = bladeHold("BodyWipeA")
+		if name ~= "BodyWipeA" and w > 0.5 then
+			-- prise plus loin sur la lame : la main passe par le talon (en ligne droite, elle coupait l'intérieur de la lame)
+			local k = (w - 0.5) * 2
+			wrist, rotation = heel.wrist:Lerp(blade.wrist, k), heel.rotation:Lerp(blade.rotation, k)
+		elseif name ~= "BodyWipeA" then
+			local k = w * 2
+			wrist = DeathViewmodelPose.HOLD_WRIST:Lerp(heel.wrist, k)
+			rotation = DeathViewmodelPose.HOLD_ROTATION:Lerp(heel.rotation, k)
+		else
+			wrist = DeathViewmodelPose.HOLD_WRIST:Lerp(blade.wrist, w)
+			rotation = DeathViewmodelPose.HOLD_ROTATION:Lerp(blade.rotation, w)
+		end
+		DeathViewmodelPose.holdLeftAt(pose, 1, wrist, rotation)
+	elseif frame.hold > 0 then
 		DeathViewmodelPose.holdLeft(pose, frame.hold)
 	end
 	return pose
 end
 
 -- Cette méthode permet de tourner les os des bras autour de l'axe du corps (tête de Spine, verticale) lorsque le buste
--- tourne de `angle` radians (+ : vers la droite) : Spine (pièce UpperTorso, soudée à la racine) reste en place, les
--- épaules portent la rotation. Modifie et renvoie `deltas`.
+-- tourne de `angle` radians (+ : vers la droite) ; modifie et renvoie `deltas`.
 function DeathLook.twisted(deltas: { [string]: CFrame }, angle: number): { [string]: CFrame }
+	-- Spine (pièce UpperTorso, soudée à la racine) reste en place, les épaules portent la rotation
 	if math.abs(angle) < 1e-4 then
 		return deltas
 	end
