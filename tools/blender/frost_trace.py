@@ -8,6 +8,7 @@ l'interface, ImageColor3), l'alpha porte la matière :
   et un grain fin de cristaux entre elles.
 Graine fixe, rejouable :
     blender -b --factory-startup --python tools/blender/frost_trace.py -- <sortie.png> [aperçu.png]
+(chemins absolus : avec un chemin relatif, Blender n'écrit rien, sans erreur)
 Source versionnée : assets/textures/death/frost_trace.png (envoyée par Open Cloud, type Image, docs/assets.md).
 """
 

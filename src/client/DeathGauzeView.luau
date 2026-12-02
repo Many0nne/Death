@@ -41,17 +41,20 @@ local THREADS = table.freeze({
 	{ u = 0.91, length = 0.008, tilt = 9 },
 })
 local THREAD = table.freeze({ width = 2, transparency = 0.5 })
--- Plis en éventail depuis la pointe : creux sombre large, arête sombre fine, reflet clair fin à côté (largeurs en
--- pixels, opacité à pleine force)
+-- Plis en éventail depuis la pointe : creux sombre large, cœur du creux superposé (un profil adouci), reflet pâle à
+-- côté (largeurs et décalage en pixels, opacité à pleine force)
+-- (réglé dans Studio : des arêtes de 2 et 3 pixels se lisaient comme des fils tendus en étoile, pas comme des plis)
 local FOLD = table.freeze({
-	shadow = table.freeze({ width = 16, opacity = 0.26, offset = 0, color = COLOR }),
-	crease = table.freeze({ width = 3, opacity = 0.5, offset = 0, color = COLOR }),
-	light = table.freeze({ width = 2, opacity = 0.16, offset = 5, color = Color3.fromRGB(122, 110, 150) }),
+	shadow = table.freeze({ width = 40, opacity = 0.16, offset = 0, color = COLOR }),
+	crease = table.freeze({ width = 14, opacity = 0.16, offset = 0, color = COLOR }),
+	light = table.freeze({ width = 12, opacity = 0.08, offset = 20, color = Color3.fromRGB(122, 110, 150) }),
 })
 -- Colonnes (découpage de l'ourlet), marge de la gaze de chaque côté de l'écran (part de la largeur : elle peut se
 -- balancer sans montrer son bord), hauteur de la gaze au-dessus de l'ourlet des doigts et en dessous (part de la
 -- hauteur de l'écran : les côtés qui pendent plus bas, DeathGauze.SAG, restent couverts)
-local COLUMNS = 80
+-- (réglé dans Studio : à 80 colonnes, le bord irrégulier faisait des marches de 4 pixels ; à 200, la gaze coûtait 3 ms
+-- par image pendant le geste)
+local COLUMNS = 128
 local MARGIN = 0.06
 local SHEET = 1.35
 local BELOW = 0.5
@@ -71,7 +74,8 @@ local MOTION = table.freeze({
 -- Fronces sous les doigts : la teinte s'épaissit d'autant au plus près de la prise
 local GATHER = 0.25
 
-export type Column = { clip: Frame, sheet: Frame, folds: ImageLabel, edge: Frame }
+-- `last` : dernières valeurs écrites (pixels, transparence arrondie), pour n'écrire que ce qui change
+export type Column = { clip: Frame, sheet: Frame, folds: ImageLabel, edge: Frame, last: { [string]: number } }
 export type FoldLines = { shadow: Frame, crease: Frame, light: Frame }
 export type View = {
 	gui: ScreenGui,
@@ -79,6 +83,7 @@ export type View = {
 	threads: { Frame },
 	folds: { FoldLines },
 	shown: boolean,
+	collapsed: boolean,
 	size: Vector2?,
 }
 
@@ -159,7 +164,7 @@ function DeathGauzeView.new(playerGui: Instance): View
 			NumberSequenceKeypoint.new(0.55, EDGE.middle),
 			NumberSequenceKeypoint.new(1, EDGE.edge),
 		})
-		table.insert(columns, { clip = clip, sheet = sheet, folds = folds, edge = edge })
+		table.insert(columns, { clip = clip, sheet = sheet, folds = folds, edge = edge, last = {} })
 	end
 	-- fils effilochés : ils pendent sous l'ourlet et s'effacent vers leur bout
 	local threads = {}
@@ -175,12 +180,28 @@ function DeathGauzeView.new(playerGui: Instance): View
 		for _, layer in { "shadow", "crease", "light" } do
 			local line = streak("Fold" .. k .. layer, FOLD[layer].color, 1, 0, 2, gui)
 			line.AnchorPoint = Vector2.new(0.5, 1)
+			-- le pli est le plus marqué un peu au-dessus de la pointe, pâle à la pointe même (réglé dans Studio : forts à
+			-- la pointe, les trois plis et les fronces y faisaient une tache sombre au-dessus des doigts)
+			local gradient = line:FindFirstChildOfClass("UIGradient") :: UIGradient
+			gradient.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.65, 0),
+				NumberSequenceKeypoint.new(1, 0.75),
+			})
 			lines[layer] = line
 		end
 		table.insert(folds, lines :: any)
 	end
 	gui.Parent = playerGui
-	return { gui = gui, columns = columns, threads = threads, folds = folds, shown = false, size = nil }
+	return {
+		gui = gui,
+		columns = columns,
+		threads = threads,
+		folds = folds,
+		shown = false,
+		collapsed = false,
+		size = nil,
+	}
 end
 
 -- Cette méthode permet d'afficher ou de cacher la gaze lorsque la Mort entre en première personne ou en sort, ou que
@@ -243,26 +264,104 @@ function DeathGauzeView.render(view: View, state: DeathGauze.Frame, t: number, m
 	local dx = math.clamp(shift, -margin, margin) - MARGIN * w
 	local breath = m.breath * math.sin(2 * math.pi * t / m.breathPeriod)
 	local foldsX = m.folds * math.sin(0.6 * t + 0.4)
-	local bounds = DeathGauze.columns(state, COLUMNS)
-	for k, c in view.columns do
-		local x0 = math.floor(bounds[k] * w)
-		local x1 = math.floor(bounds[k + 1] * w)
-		local x = (x0 + x1) / 2 / w
-		local y0 = h * DeathGauze.hemAt(state, x0 / w) + bob
-		local y1 = h * DeathGauze.hemAt(state, x1 / w) + bob
-		-- la colonne s'arrête au plus haut de ses deux bords : la bande du bord, au-dessus de la ligne, la prolonge
-		c.clip.Position = UDim2.fromOffset(x0, 0)
-		c.clip.Size = UDim2.fromOffset(x1 - x0, math.max(math.min(y0, y1), 0))
-		-- trame et plis : même place à l'écran dans toutes les colonnes, la gaze descend avec l'ourlet sous les doigts
-		c.sheet.Position = UDim2.fromOffset(dx - x0, h * (state.hem - SHEET) + bob)
-		c.sheet.BackgroundTransparency = math.clamp(LOOK.tint - breath - GATHER * DeathGauze.gatherAt(state, x), 0, 1)
+	local sheetY = h * (state.hem - SHEET) + bob
+	local tint = math.clamp(LOOK.tint - breath, 0, 1)
+	if DeathGauze.resting(state) then
+		-- voilée au repos : l'ourlet est sous l'écran, une seule colonne couvre tout (le reste est caché une fois ; mesuré
+		-- dans Studio : poser chaque image des centaines de colonnes coûtait plusieurs millisecondes)
+		if not view.collapsed then
+			view.collapsed = true
+			for k, c in view.columns do
+				c.clip.Visible = k == 1
+				c.edge.Visible = false
+			end
+			for _, thread in view.threads do
+				thread.Visible = false
+			end
+			view.columns[1].clip.Position = UDim2.fromOffset(0, 0)
+		end
+		local c = view.columns[1]
+		c.clip.Size = UDim2.fromOffset(w, h)
+		c.sheet.Position = UDim2.fromOffset(dx, sheetY)
+		c.sheet.BackgroundTransparency = tint
 		c.folds.Position = UDim2.fromOffset(foldsX, 0)
+		for _, lines in view.folds do
+			placeFold(lines, nil, 0, 0, 0)
+		end
+		return
+	end
+	if view.collapsed then
+		view.collapsed = false
+		for _, c in view.columns do
+			c.clip.Visible = true
+			-- la colonne 1 a été posée sans mémoire : tout réécrire
+			table.clear(c.last)
+		end
+	end
+	local bounds = DeathGauze.columns(state, COLUMNS)
+	-- bas de l'écran plus la bande du bord : en dessous, rien du bord ne se voit
+	local hidden = h * (1 + EDGE.height)
+	-- valeurs communes arrondies (pixels, transparence au 1/200) : une propriété n'est écrite que si elle change
+	-- (mesuré dans Studio : à chaque image, les écritures des colonnes faisaient l'essentiel du coût de la gaze)
+	local sy = math.round(sheetY)
+	local fx = math.round(foldsX)
+	local x1 = math.floor(bounds[1] * w)
+	local y1 = h * DeathGauze.hemAt(state, x1 / w) + bob
+	for k, c in view.columns do
+		-- le bord droit d'une colonne est le bord gauche de la suivante : l'ourlet n'y est calculé qu'une fois
+		local x0, y0 = x1, y1
+		x1 = math.floor(bounds[k + 1] * w)
+		y1 = h * DeathGauze.hemAt(state, x1 / w) + bob
+		local last = c.last
+		-- la colonne s'arrête au milieu de ses deux bords : la marche se partage en deux demi-coins d'un ou deux pixels,
+		-- l'un sous la ligne, l'autre couvert par la bande du bord
+		if last.x0 ~= x0 then
+			last.x0 = x0
+			c.clip.Position = UDim2.fromOffset(x0, 0)
+		end
+		local cw, ch = x1 - x0, math.max(math.round((y0 + y1) / 2), 0)
+		if last.cw ~= cw or last.ch ~= ch then
+			last.cw, last.ch = cw, ch
+			c.clip.Size = UDim2.fromOffset(cw, ch)
+		end
+		-- trame et plis : même place à l'écran dans toutes les colonnes, la gaze descend avec l'ourlet sous les doigts
+		local sx = math.round(dx) - x0
+		if last.sx ~= sx or last.sy ~= sy then
+			last.sx, last.sy = sx, sy
+			c.sheet.Position = UDim2.fromOffset(sx, sy)
+		end
+		local x = (x0 + x1) / 2 / w
+		local tr = math.round(math.clamp(tint - GATHER * DeathGauze.gatherAt(state, x), 0, 1) * 200) / 200
+		if last.tr ~= tr then
+			last.tr = tr
+			c.sheet.BackgroundTransparency = tr
+		end
+		if last.fx ~= fx then
+			last.fx = fx
+			c.folds.Position = UDim2.fromOffset(fx, 0)
+		end
 		-- bande du bord de (x0, y0) à (x1, y1), un pixel de plus de chaque côté (pas de jour entre deux bandes)
-		local length = math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2) + 2
-		c.edge.Visible = x1 > x0 and math.max(y0, y1) > 0
-		c.edge.Position = UDim2.fromOffset((x0 + x1) / 2, (y0 + y1) / 2)
-		c.edge.Size = UDim2.fromOffset(length, EDGE.height * h)
-		c.edge.Rotation = math.deg(math.atan2(y1 - y0, x1 - x0))
+		local shown = x1 > x0 and math.max(y0, y1) > 0 and math.min(y0, y1) < hidden
+		if c.edge.Visible ~= shown then
+			c.edge.Visible = shown
+		end
+		if shown then
+			local ex, ey = math.round((x0 + x1) / 2), math.round((y0 + y1) / 2)
+			local el = math.round(math.sqrt((x1 - x0) ^ 2 + (y1 - y0) ^ 2)) + 2
+			local er = math.round(math.deg(math.atan2(y1 - y0, x1 - x0)) * 2) / 2
+			if last.ex ~= ex or last.ey ~= ey then
+				last.ex, last.ey = ex, ey
+				c.edge.Position = UDim2.fromOffset(ex, ey)
+			end
+			if last.el ~= el or last.eh ~= h then
+				last.el, last.eh = el, h
+				c.edge.Size = UDim2.fromOffset(el, EDGE.height * h)
+			end
+			if last.er ~= er then
+				last.er = er
+				c.edge.Rotation = er
+			end
+		end
 	end
 	-- fils effilochés : accrochés au tissu (ils glissent avec la trame), sous l'ourlet de leur abscisse
 	local cloth = w * (1 + 2 * MARGIN)

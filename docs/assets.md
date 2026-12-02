@@ -980,6 +980,21 @@ balancement amorti après le lâcher ; fronces plus denses sous les doigts.
   **106588810470929** (modération approuvée, la trame après revue).
 - Coût mesuré (Studio, client, 120 images) : viewmodel complet avec la gaze 453 µs par image (554 µs avec le tissu de
   l'itération 1, 347 µs en #111).
+- **Itération 3 : ourlet pincé.** La main **pince** le tissu : l'ourlet forme une pointe tirée vers elle
+  (`DeathGauze.hemAt` : profil en `1 - exp(-d / 0,075)`, pointe arrondie sur 0,01 écran ; écart 0,18 écran à la
+  révélation, pointe vers le haut, 0,17 au voile, pointe vers le bas ; mesuré dans Studio : 16 % de la hauteur de
+  l'écran dans les deux gestes), et 3 plis partent de la pointe en éventail vers le haut (−62°, −14°, +44° depuis la
+  verticale, `DeathGauze.folds`), larges et doux (creux de 40 et 14 pixels superposés, reflet pâle de 12 pixels), les
+  plus marqués un peu au-dessus de la pointe. Ailleurs, l'ourlet est irrégulier (3 ondes sans commune mesure, 2,5 % de
+  la hauteur, effacées sous les doigts). Plus de frange en brosse ni de bord roulé noir (`veil_hem.png` n'est plus
+  utilisée) : une bande dégradée de 5 % de la hauteur, posée sur l'ourlet, épaissit le bord (transparence 0,58 au bord,
+  0,86 à mi-hauteur), et 8 fils effilochés de 2 pixels pendent dessous (0,6 à 1,5 % de la hauteur). Réglé dans Studio :
+  des arêtes de plis de 2 à 3 pixels faisaient des fils tendus en étoile ; forts à la pointe, les plis faisaient une
+  tache sombre au-dessus des doigts. Colonnes : 128, plus serrées sous les doigts (`DeathGauze.columns`), coupées au
+  milieu de leurs deux bords (à 80 colonnes coupées au plus haut, le bord irrégulier faisait des marches de 4 pixels) ;
+  une seule colonne au repos (`DeathGauze.resting`) et seules les propriétés qui changent sont écrites. Coût mesuré :
+  à 200 colonnes, 3 ms par image pendant le geste (refusé) ; à 128 avec ces réglages, 650 à 680 µs au repos, 840 µs en
+  moyenne sur la révélation jouée en boucle.
 
 **Corps vu d'un mortel** (`Client.CloakAnimator`, `Shared.DeathLook.veilFrame`) : le geste joue les mêmes poses clés
 sur le corps (main gauche sur la capuche puis par-dessus, faux dressée ; main gauche qui referme la cape) : les bras
@@ -1000,19 +1015,42 @@ face comme de profil.
   rien à 18. Constaté à 10 studs : le lampadaire ondule à travers une silhouette pâle, à peine marquée. La dissipation
   par la lampe (3 s) est inchangée (#145).
 - **Traces de près** (locales au mortel) : lampes de la maison et lampes torche qui vacillent sans coupure à moins de
-  15 studs d'elle (baisse d'éclat jusqu'à 30 %, pleine à 3 studs) ; buée de respiration du mortel à moins de 12 studs
-  (3 volutes à 0,85, toutes les 2,6 s) ; givre à chacun de ses pas (un tous les 2,6 studs glissés, en quinconce de
-  0,45 stud ; deux taches ovales de glace pâle tirées au hasard, 0,5-0,75 × 0,8-1,15 stud ; transparence de 0,45 à 1
-  en 3,5 s ; un disque unique se lisait comme une pièce posée au sol) ; frôlement (son provisoire : le vent de chute de
-  Roblox ralenti à 0,55, volume 0,12 à 0,35 selon la vitesse, coupé à 12 studs).
+  15 studs d'elle (baisse d'éclat jusqu'à 30 %, pleine à 3 studs) ; buée de respiration du mortel à moins de 12 studs ;
+  givre à chacun de ses pas (un tous les 2,6 studs glissés, en quinconce de 0,45 stud) ; frôlement (son provisoire :
+  le vent de chute de Roblox ralenti à 0,55, volume 0,12 à 0,35 selon la vitesse, coupé à 12 studs).
+- **Itération 3 : givre cristallin.** Une trace par pas, tirée dans une planche de 4 (`tools/blender/frost_trace.py`,
+  graine 1423, `blender -b --factory-startup --python tools/blender/frost_trace.py -- <sortie.png absolue> [aperçu.png]`
+  ; un chemin relatif n'écrit rien ; source `assets/textures/death/frost_trace.png`, 1024 × 256, envoyée par Open
+  Cloud, type Image, asset **126039985983776**, approuvée aussitôt) : 2 empreintes allongées (l'une en deux masses,
+  avant et talon), 2 plaques irrégulières ; aiguilles de glace sur les 3 axes du givre avec branches à 60°, plus
+  serrées au cœur, bord cassé par un bruit, grain fin et voile léger. Posée à plat par une `SurfaceGui` (face du dessus
+  d'une pièce invisible carrée de 1,15 à 1,65 stud, `LightInfluence` 1 : éclairée comme le sol), blanc bleuté
+  (214, 232, 250), tournée de ±22° autour de la marche ; transparence de 0,6 à 1 en 3,5 s (lissée, sans disparition
+  sèche). Itération 2 : deux ovales blancs pleins, « des galets ». Mesuré dans Studio (cour, lampadaire) : 6 traces
+  sur 16 studs glissés à 8 studs/s, côtés de 1,25 à 1,40 stud, transparence 0,60 au pas, effacées en 3,51 s ; lisibles
+  à 5 et 10 studs, à peine à 20, rien dans le noir complet (230 ; 130).
+- **Itération 3 : buée en bouffées.** Plus de particules devant la caméra (une tache blanche fixe au centre bas de
+  l'écran) : une `ScreenGui` locale sous le HUD (`DeathBreath`, `DisplayOrder` −1) lance de petites bouffées de 3
+  volutes (texture de fumée de #98, 105518246295498) qui montent du bas de l'écran (0,3 de la hauteur), grossissent et
+  s'écartent en se dispersant (`DeathLook.puff` : montée rapide de l'opacité, lent effacement). Les volutes se
+  partagent l'opacité de la bouffée (0,45 / 0,33 / 0,22) : même superposées, elles ne la dépassent pas. Traces :
+  13 % au plus, taille 0,12 écran, toutes les 2,5 s (±15 %), 1 s ; signal : 25 % au plus, 0,17 écran, toutes les
+  0,9 s pendant 3 s, 1,15 s. Mesuré dans Studio (Mort voilée à 10 studs) : bouffées à 2,2 / 2,6 / 2,3 s d'intervalle,
+  durée 0,97 à 1,09 s, opacité de la volute principale 0,058.
 - **Mesuré dans Studio** (lampadaire de la cour, éclat 1,5) : Mort voilée à 25 studs, éclat fixe ; à 7,7 studs, éclat
   de 1,28 à 1,42 (5 à 15 % de baisse) ; sous le lampadaire (6 studs), de 1,20 à 1,40 (7 à 20 %). Givre : 6 traces
   sur 16 studs glissés à 8 studs/s, effacées en 3,5 s. Le frôlement n'est pas mesuré (son non capté par la vidéo).
 - **Signal de révélation** (`DeathLook.REVEAL_SIGNAL`, 25 studs, inchangé sauf la buée) : lampes qui vacillent fort
-  (de 15 à 100 % avec 18 % d'images éteintes), buée de 10 volutes toutes les 0,9 s pendant 3 s, souffle grave. La buée
-  est posée sous le regard et plus diffuse (0,68, 0,6 stud) : au centre de l'écran, elle faisait une boule blanche qui
-  cachait la Mort en train de se révéler (vidéo). **L'étoile blanche** de la vidéo de l'itération 1 était cette buée
+  (de 15 à 100 % avec 18 % d'images éteintes), bouffées de buée plus fortes que celles des traces (voir ci-dessus),
+  souffle grave. En itération 2, la buée était posée sous le regard et plus diffuse (0,68, 0,6 stud) : au centre de
+  l'écran, elle faisait une boule blanche qui cachait la Mort en train de se révéler (vidéo). **L'étoile blanche** de la vidéo de l'itération 1 était cette buée
   avant qu'elle reçoive sa texture de fumée (corrigé en `f0a9873`), pas l'indice `TrapCue` des pièges (#156).
+
+**Captures de l'itération 3** (mêmes angles que l'itération 2, qui devient l'« avant ») : `docs/mort/v142/iter3/` :
+viewmodel au spawn du hangar, révélation 0,3 / 0,6 s, voile 0,5 / 1,0 s ; givre derrière la Mort bot qui glisse en
+(187 → 203 ; 92), mortel en (195 ; 97), (195 ; 102) et (195 ; 112) : 5, 10 et 20 studs ; dans le noir complet en
+(230 ; 130) ; vidéo vue d'un mortel (`video/`, même cadrage que l'itération 2 : glissade, givre, buée, faisceau,
+révélation) et sa planche (une image toutes les 0,5 s).
 
 **Captures de l'itération 2** (Studio, ferme de #147, écran 1611 × 670) : `docs/mort/v142/iter2/` (viewmodel au
 spawn du hangar (284 ; 3,65 ; 66) regard vers −Z, comme l'itération 1 ; vue d'un mortel : Mort bot figée par

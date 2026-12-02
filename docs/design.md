@@ -48,8 +48,9 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
 
 - **Traces de la Mort voilée** (#142, itération 2 ; valeurs de départ, `Shared.DeathLook.TRACES`) : lampes et lampes
   torche qui **vacillent faiblement** à moins de 15 studs d'elle (baisse d'éclat jusqu'à 30 %, plus forte de près, sans
-  coupure) ; **buée de respiration** du mortel à moins de 12 studs (trois volutes pâles toutes les 2,6 s) ; **givre au
-  sol** à chacun de ses pas (un tous les 2,6 studs glissés), qui s'efface en 3,5 s ; **frôlement** de tissu très bas
+  coupure) ; **buée de respiration** du mortel à moins de 12 studs (une petite bouffée brève qui monte du bas de l'écran
+  toutes les 2,5 s environ, 13 % d'opacité au plus) ; **givre au sol** à chacun de ses pas (un tous les 2,6 studs
+  glissés : trace cristalline pâle, 40 % d'opacité au plus, invisible dans le noir), qui s'efface en 3,5 s ; **frôlement** de tissu très bas
   (son provisoire) qui porte à 12 studs. Toutes nettement plus faibles que le signal de révélation, qui reste le moment
   fort. Dans le **faisceau d'une lampe torche**, l'air ondule légèrement là où elle se tient (pleinement jusqu'à 12 studs
   du regard, plus rien au-delà de 18) :
@@ -57,7 +58,7 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
 - **Se révéler** : elle **retire le voile de son visage** (vue de la Mort : la main gauche soulève la gaze et la rejette
   par-dessus la tête) ; son vrai modèle apparaît à partir de rien, la capuche rabattue et la cape déployée, en
   **1,2 s**, sans pouvoir frapper pendant ce temps (elle avance au pas). Signal pour les mortels proches (25 studs) :
-  l'air se glace (buée épaisse), les lumières vacillent fort avec des coupures, un souffle grave. Un mortel attentif a
+  l'air se glace (bouffées de buée plus fortes et plus serrées), les lumières vacillent fort avec des coupures, un souffle grave. Un mortel attentif a
   le temps de partir.
 - **Se voiler** : **2 s** immobile, elle remet le voile sur son visage (vue de la Mort : la main reprend la gaze
   au-dessus de la tête et la ramène) ; vue d'un mortel, la cape s'enroule et le corps se dissout jusqu'à disparaître.

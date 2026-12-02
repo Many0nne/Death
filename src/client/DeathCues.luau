@@ -48,7 +48,7 @@ local RUSTLE = { id = "rbxasset://sounds/action_falling.mp3", speed = 0.55, roll
 -- blanc bleuté, éclairée par la scène (invisible dans le noir), de taille et d'angle tirés au hasard à chaque pas
 -- (itération 2 : des ovales blancs pleins, tous pareils, « des galets ») ; côté de la pièce carrée qui la porte (studs,
 -- l'image garde des marges), écart d'angle autour de la marche (degrés)
-local FROST_TEXTURE = "rbxassetid://0"
+local FROST_TEXTURE = "rbxassetid://126039985983776"
 local FROST_COLOR = Color3.fromRGB(214, 232, 250)
 local FROST_CELL = 256
 local FROST_VARIANTS = 4

@@ -45,9 +45,9 @@ DeathGauze.RAGGED = table.freeze({ amount = 0.025, drift = 0.05 })
 -- Plis en éventail depuis la pointe, vers le haut (dans le tissu) : angle depuis la verticale (degrés, négatif : vers
 -- la gauche), longueur (part de la hauteur de l'écran) et force relative
 DeathGauze.FOLDS = table.freeze({
-	table.freeze({ angle = -48, length = 0.3, strength = 0.8 }),
-	table.freeze({ angle = -9, length = 0.42, strength = 1 }),
-	table.freeze({ angle = 34, length = 0.26, strength = 0.65 }),
+	table.freeze({ angle = -62, length = 0.36, strength = 0.8 }),
+	table.freeze({ angle = -14, length = 0.5, strength = 1 }),
+	table.freeze({ angle = 44, length = 0.32, strength = 0.7 }),
 })
 -- Tissu froncé sous les doigts : plus dense près de la prise (largeur, part de la largeur de l'écran)
 DeathGauze.GATHER = 0.1
@@ -167,29 +167,34 @@ end
 -- `count` + 1 valeurs), plus serrées près de la prise quand la main tient l'ourlet (la pointe est raide : des colonnes
 -- larges y feraient des marches).
 function DeathGauze.columns(frame: Frame, count: number): { number }
-	-- densité 1 + k / s près de la prise ; F, sa primitive, croît : on l'inverse par dichotomie
+	-- densité 1 + k / s près de la prise ; F, sa primitive, croît : on l'inverse en un seul passage sur une grille fine
+	-- (interpolation linéaire ; une dichotomie par borne coûtait trop cher à chaque image, mesuré dans Studio)
 	local k = 0.16 * math.clamp(frame.hold * 1.5, 0, 1)
+	local bounds = table.create(count + 1, 0)
+	if k <= 0 then
+		for i = 1, count do
+			bounds[i + 1] = i / count
+		end
+		return bounds
+	end
 	local s = 0.06
 	local p = frame.pinch
-	local function F(x: number): number
-		return x + k * (math.tanh((x - p) / s) - math.tanh(-p / s))
-	end
-	local total = F(1)
-	local bounds = { 0 }
-	for i = 1, count - 1 do
-		local target = total * i / count
-		local lo, hi = 0, 1
-		for _ = 1, 24 do
-			local mid = (lo + hi) / 2
-			if F(mid) < target then
-				lo = mid
-			else
-				hi = mid
-			end
+	local base = math.tanh(-p / s)
+	local samples = count * 3
+	local total = 1 + k * (math.tanh((1 - p) / s) - base)
+	local prevX, prevF = 0, 0
+	local i = 1
+	for j = 1, samples do
+		local x = j / samples
+		local f = x + k * (math.tanh((x - p) / s) - base)
+		while i < count and total * i / count <= f do
+			local target = total * i / count
+			bounds[i + 1] = prevX + (x - prevX) * (target - prevF) / (f - prevF)
+			i += 1
 		end
-		table.insert(bounds, (lo + hi) / 2)
+		prevX, prevF = x, f
 	end
-	table.insert(bounds, 1)
+	bounds[count + 1] = 1
 	return bounds
 end
 
@@ -198,6 +203,12 @@ end
 function DeathGauze.gatherAt(frame: Frame, x: number): number
 	local d = (x - frame.pinch) / DeathGauze.GATHER
 	return frame.hold * math.exp(-d * d)
+end
+
+-- Cette méthode permet de savoir si la gaze couvre tout l'écran sans que son ourlet s'y voie lorsque l'image est rendue
+-- (voilée au repos) : une seule colonne suffit alors.
+function DeathGauze.resting(frame: Frame): boolean
+	return frame.sag == 0 and frame.hold == 0 and frame.hem - DeathGauze.RAGGED.amount >= 1.02
 end
 
 -- Cette méthode permet de savoir si une partie de la gaze est à l'écran lorsque l'image est rendue (ourlet sous les
