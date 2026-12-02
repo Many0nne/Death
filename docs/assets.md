@@ -935,7 +935,7 @@ doigts posés phalange par phalange, `DeathViewmodelKeys.luau` régénéré, pos
   dresse devant à droite, lame en haut du cadre ;
 - `VeilStart` : la main gauche saisit le bord gauche de la cape ; `VeilSweep` : elle le tire devant la caméra jusqu'au
   centre, au-dessus du manche (plus bas, elle semblait saisir la faux, rendu Blender).
-- Mesures (Blender) : coude le plus plié 109° (`VeilStart`, sous les 120° de #127), torsion restante au poignet 42° au
+- Mesures (Blender) : coude le plus plié 109° (`VeilStart`, sous les 120° de #127), torsion restante au poignet gauche 16° au
   plus (`HoodThrow`) ; cadrage (Lune, `tests/lib/ViewmodelFraming.luau`, 13 instants de chaque geste) : aucune main ni
   faux sur le HUD, rien coupé par le plan proche, bras jamais croisés, main gauche à plus de 0,9 stud de l'œil.
 
