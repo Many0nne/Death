@@ -101,7 +101,7 @@ function Scatter.poisson(o: Options): { Point }
 		return 0
 	end
 	local cell = o.rMin / math.sqrt(2)
-	local cols = math.ceil((o.x1 - o.x0) / cell) + 1
+	local rows = math.ceil((o.z1 - o.z0) / cell) + 1
 	local grid: { [number]: number } = {} -- case -> index du point (au plus un par case : r >= rMin)
 	local points: { Point } = {}
 	local spacings: { number } = {}
@@ -132,7 +132,7 @@ function Scatter.poisson(o: Options): { Point }
 		local reach = math.ceil(math.max(r, o.rMax) / cell)
 		for di = -reach, reach do
 			for dj = -reach, reach do
-				local index = grid[(ci + di) * cols + (cj + dj)]
+				local index = grid[(ci + di) * rows + (cj + dj)]
 				if index then
 					local p = points[index]
 					local need = math.max(r, spacings[index])
@@ -164,7 +164,7 @@ function Scatter.poisson(o: Options): { Point }
 		table.insert(points, { x = x, z = z, r = own })
 		table.insert(spacings, r)
 		local ci, cj = cellOf(x, z)
-		grid[ci * cols + cj] = #points
+		grid[ci * rows + cj] = #points
 		table.insert(active, #points)
 	end
 

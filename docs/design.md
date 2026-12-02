@@ -177,8 +177,8 @@ gardée comme banc d'essai des tests (`tests/fixtures/HouseLayout.luau`). Plan s
 - **Maïs** : deux bandes de 48 × 38 et 48 × 36 studs, 8 de haut (on le traverse, il cache la vue et arrête la lampe
   torche).
 - **Lumières** (une par grande zone) : porche, lampadaire de la cour, lampe de la grange, lanterne du ponton,
-  lampadaire du chemin, lanterne du moulin, lanterne du calvaire, feu du silo, plus le lustre de la salle commune
-  (gardé comme piège) ; le reste dans le noir.
+  lampadaire du chemin, lanterne du moulin, lanterne du calvaire, plus le lustre de la salle commune (gardé comme
+  piège) ; le feu au sommet du silo n'éclaire pas le sol (repère de nuit, hors disjoncteur) ; le reste dans le noir.
 - **Contraintes** (vérifiées par `tests/specs/FarmLayout.spec.luau`) : aucun cul-de-sac, aucun passage obligé dehors,
   le tour de chaque bâtiment se fait dehors, aucun point dehors à plus de 41 studs d'un obstacle de vue de 8 studs,
   0,2 % des lignes de vue au-delà de 115 studs, chaque sortie à plus de 150 studs des apparitions des mortels.

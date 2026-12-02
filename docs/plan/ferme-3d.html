@@ -877,7 +877,6 @@ const DATA = {"levelHeight":12,"levels":[0,1],"bounds":[0,0,340,340],"hills":[{"
 {"k":"Fixture","n":"CrossLanternCap","r":"Pré du sud","b":[101.05,10.1,55.05,102.95,10.35,56.95]},
 {"k":"Fixture","n":"CrossLanternBase","r":"Pré du sud","b":[101.4,0,55.4,102.6,0.8,56.6]},
 {"k":"Prop","n":"CrossLanternPole","r":"Pré du sud","b":[101.7,0,55.7,102.3,8.9,56.3]},
-{"k":"Lamp","n":"SiloBeacon","r":"Étang","b":[265.2,67,249.2,266.8,68.6,250.8]},
 {"k":"Prop","n":"CommonTable","r":"Salle commune","b":[130,0,96,138,3,100]},
 {"k":"Trap","n":"CommonShelf","r":"Salle commune","b":[143,0,106,149,7,107.5],"h":1},
 {"k":"Detail","n":"Post1","r":"Salle commune","b":[148.75,0,107.25,149,7,107.5]},
@@ -1134,6 +1133,7 @@ const DATA = {"levelHeight":12,"levels":[0,1],"bounds":[0,0,340,340],"hills":[{"
 {"k":"Water","n":"Mere","r":"Pré du sud","b":[82,0,16,104,0.3,36]},
 {"k":"Landmark","n":"SiloBody","r":"Étang","b":[259,0,243,273,60,257],"s":[60,14,14],"m":[0,1,0,-1,0,0,0,0,1],"f":2},
 {"k":"Landmark","n":"SiloDome","r":"Étang","b":[259,53,243,273,67,257],"s":[14,14,14],"f":1},
+{"k":"Beacon","n":"SiloBeacon","r":"Étang","b":[265.2,67,249.2,266.8,68.6,250.8]},
 {"k":"Landmark","n":"WindmillBody","r":"Butte du moulin","b":[36,10.5,290,48,24.5,302],"s":[14,12,12],"m":[0,1,0,-1,0,0,0,0,1],"f":2},
 {"k":"Landmark","n":"WindmillTower2","r":"Butte du moulin","b":[37,24.5,291,47,36.5,301],"s":[12,10,10],"m":[0,1,0,-1,0,0,0,0,1],"f":2},
 {"k":"Landmark","n":"WindmillTower3","r":"Butte du moulin","b":[38,36.5,292,46,46.5,300],"s":[10,8,8],"m":[0,1,0,-1,0,0,0,0,1],"f":2},
@@ -2478,7 +2478,7 @@ const COLORS = {
   Breaker: 0xffef5a, Lamp: 0xffd54a, Chandelier: 0xffb020, Car: 0x3b4a63, Street: 0x44454a, Lawn: 0x55654f,
   KeySpot: 0x2f7de1, MortalSpawn: 0x2bb673, DeathSpawn: 0x8e2bd2, WetFloor: 0x3fc4e0, Exit: 0xff2e63,
   Forest: 0x3f5a3a, Trunk: 0x4a3b2c, Canopy: 0x2f4a2b, Corn: 0xc9b458, Water: 0x3d6f9e, TippingPoint: 0xd23b2f,
-  Rock: 0x85878c, Bush: 0x3d6b35, Stump: 0x5a4632, Landmark: 0xb8b2a4, Branch: 0x4a3b2c, Hill: 0x7a8f6a,
+  Rock: 0x85878c, Beacon: 0xffd54a, Bush: 0x3d6b35, Stump: 0x5a4632, Landmark: 0xb8b2a4, Branch: 0x4a3b2c, Hill: 0x7a8f6a,
 };
 const LEGEND = [
   ["FloorLit", "Sol éclairé"], ["FloorDark", "Sol sombre"], ["Ground", "Terrain"], ["Wall", "Mur"],
@@ -2559,7 +2559,7 @@ for (const b of DATA.boxes) {
       new THREE.MeshBasicMaterial({ color }));
     mesh.position.set((x0 + x1) / 2, y0 + 0.3, -(z0 + z1) / 2);
   } else {
-    const emissive = key === "Lamp" || key === "Chandelier";
+    const emissive = key === "Lamp" || key === "Chandelier" || key === "Beacon";
     const mat = new THREE.MeshStandardMaterial({
       color, roughness: 0.9,
       emissive: emissive ? color : 0x000000, emissiveIntensity: emissive ? 1 : 0,

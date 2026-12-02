@@ -48,8 +48,6 @@ HouseGeometry.LAMP_STYLES = {
 	Post = { size = Vector3.new(1.6, 1.2, 1.6), height = 9.5, range = 24, brightness = 1.5, pole = 0.6 },
 	-- Lampe suspendue (grange) : pend à hauteur fixe sous un plafond haut, portée large
 	Hanging = { size = Vector3.new(1.4, 1.4, 1.4), height = 9, range = 26, brightness = 1.6 },
-	-- Feu au sommet du silo (repère de nuit, #159) : n'éclaire pas le sol
-	Beacon = { size = Vector3.new(1.6, 1.6, 1.6), height = 67.8, range = 30, brightness = 2 },
 }
 
 -- Arbre en blocs (bois, verger, forêt hors carte) : tronc plein, houppier sans collision au-dessus ; un arbre de la
@@ -65,11 +63,15 @@ HouseGeometry.CORN = { height = 8, row = 1.2, spacing = 3.5, segment = 9, gap = 
 HouseGeometry.SINK = 0.5
 -- Part du diamètre d'un buisson enfoncée dans le sol (une boule de 8 studs dépasse de 6,4 : plus haut que les yeux)
 HouseGeometry.BUSH_SINK = 0.2
+-- Feu posé au sommet du silo (repère de nuit) : côté du bloc lumineux, portée et intensité de sa lumière
+HouseGeometry.BEACON = { size = 1.6, range = 30, brightness = 2 }
 -- Silo (repère haut) : cylindre plein coiffé d'un dôme ; moulin à vent : tour en trois tronçons, toit, quatre ailes
 HouseGeometry.WINDMILL = { tower = { { 6, 14 }, { 5, 12 }, { 4, 10 } }, cap = { 9, 5, 9 }, blade = { 30, 2.5, 0.6 } }
 -- Grand élément extérieur (meuble, rocher) plus haut que FENCE_HEIGHT - JUMP_REACH : assez loin d'une clôture et d'un
 -- bâtiment pour qu'aucun saut depuis son sommet n'y arrive (saut en course ≈ 13 studs à l'horizontale)
 HouseGeometry.TALL_CLEARANCE = 16
+-- Sommet du véhicule de fuite (caisse de la camionnette), marche possible vers un grand meuble voisin
+HouseGeometry.CAR_TOP = 7.5
 -- Barrière invisible posée sur l'eau : plus haute que tout ce qu'on peut escalader
 HouseGeometry.BARRIER_HEIGHT = 60
 -- Forêt hors de la carte : espacement des arbres et décalage d'un rang sur l'autre
@@ -1082,6 +1084,16 @@ local function landmarkPieces(room, f, base: number, out: { Piece }, groups)
 				"Ball"
 			)
 		)
+		if f.beacon then
+			-- Feu au sommet du dôme (repère de nuit) : une lumière sans tag Lamp (ni disjoncteur, ni ampoule à griller),
+			-- trop haute pour éclairer le sol
+			local bc = HouseGeometry.BEACON
+			local center = Vector3.new(f.x, base + h + r + bc.size / 2, f.z)
+			local half = Vector3.new(bc.size, bc.size, bc.size) / 2
+			local beacon = piece("Beacon", f.id .. "Beacon", room, center - half, center + half)
+			beacon.light = { range = bc.range, brightness = bc.brightness }
+			table.insert(out, beacon)
+		end
 	else
 		local w = HouseGeometry.WINDMILL
 		local y = base
@@ -1973,10 +1985,7 @@ local function checkFurniture(layout, byId, plan, errors: { string })
 		-- Élément naturel, meuble ou allée dehors : n'importe où dehors (il peut déborder sur la zone voisine), jamais sur
 		-- un bâtiment
 		local free = NATURAL_KINDS[p.kind] == true
-			or (
-				room.outdoor == true
-				and (p.kind == "Prop" or p.kind == "Decor" or p.kind == "Anchor" or p.kind == "Lamp")
-			)
+			or (room.outdoor == true and (p.kind == "Prop" or p.kind == "Decor" or p.kind == "Anchor"))
 		if free then
 			local problem = naturalPlacement(layout, minV, maxV, p.kind == "Decor" or p.kind == "Anchor")
 			if problem then
@@ -2111,7 +2120,7 @@ local function checkOutdoorPassages(layout, byId, plan, errors: { string })
 		local blocked = {}
 		for _, p in solids do
 			-- Un élément naturel peut déborder de sa zone : tout bloc dehors qui touche la bande du passage compte
-			if p.room ~= link.a and p.room ~= link.b and not NATURAL_KINDS[p.kind] then
+			if p.room ~= link.a and p.room ~= link.b and not NATURAL_KINDS[p.kind] and p.kind ~= "Prop" then
 				continue
 			end
 			local minV, maxV = HouseGeometry.extent(p)
@@ -2217,9 +2226,6 @@ local FEATURE_SIZES: { [string]: (any) -> boolean } = {
 -- Pente la plus forte permise pour une butte (Humanoid.MaxSlopeAngle vaut 89° ; marge pour le pathfinding et le confort)
 HouseGeometry.MAX_HILL_SLOPE = 30
 
--- Cette méthode permet de savoir si un grand élément extérieur (centre x, z, demi-emprises hx, hz) est trop près d'une
--- clôture (bord du terrain) ou d'un bâtiment lorsque l'on vérifie qu'on ne peut pas sauter de son sommet par-dessus
--- la clôture ou sur un toit.
 -- Cette méthode permet de savoir si l'on peut monter sur un meuble extérieur lorsque l'on vérifie qu'il ne sert pas de
 -- marchepied : on y saute depuis le sol (sommet à portée de saut), ou depuis un meuble, un rocher ou une souche plus bas
 -- posé contre lui (à moins de 3 studs).
@@ -2245,15 +2251,23 @@ local function climbable(layout, prop): boolean
 	for _, f in layout.features or {} do
 		if (f.kind == "Rock" or f.kind == "Stump") and type(f.size) == "table" then
 			local reach = if f.kind == "Rock" then math.sqrt(f.size[1] ^ 2 + f.size[3] ^ 2) / 2 else f.size[1] / 2
-			local h = (f.y or 0) + (if f.kind == "Rock" then f.size[2] else f.size[2])
+			local h = (f.y or 0) + f.size[2] - HouseGeometry.SINK
 			if step(f.x, f.z, reach, reach, h) then
 				return true
 			end
 		end
 	end
+	-- Véhicule de fuite : toit de la cabine à 7,5 studs environ
+	local car = layout.car
+	if car and step(car.x, car.z, 7.5, 3.5, HouseGeometry.CAR_TOP) then
+		return true
+	end
 	return false
 end
 
+-- Cette méthode permet de savoir si un grand élément extérieur (centre x, z, demi-emprises hx, hz) est trop près d'une
+-- clôture (bord du terrain) ou d'un bâtiment lorsque l'on vérifie qu'on ne peut pas sauter de son sommet par-dessus
+-- la clôture ou sur un toit.
 local function tallTooClose(layout, x: number, z: number, hx: number, hz: number): boolean
 	local gap = HouseGeometry.TALL_CLEARANCE
 	local b = layout.bounds
@@ -2398,7 +2412,7 @@ local function checkKinds(layout, errors: { string })
 		if
 			f.kind == "Rock"
 			and type(f.size) == "table"
-			and f.size[2] - HouseGeometry.SINK + HouseGeometry.JUMP_REACH > layout.FENCE_HEIGHT - EPS
+			and (f.y or 0) + f.size[2] - HouseGeometry.SINK + HouseGeometry.JUMP_REACH > layout.FENCE_HEIGHT - EPS
 		then
 			-- Rocher tourné : sa plus grande demi-diagonale sert d'emprise
 			local reach = math.sqrt(f.size[1] ^ 2 + f.size[3] ^ 2) / 2

@@ -53,7 +53,7 @@ const COLORS = {
   Breaker: 0xffef5a, Lamp: 0xffd54a, Chandelier: 0xffb020, Car: 0x3b4a63, Street: 0x44454a, Lawn: 0x55654f,
   KeySpot: 0x2f7de1, MortalSpawn: 0x2bb673, DeathSpawn: 0x8e2bd2, WetFloor: 0x3fc4e0, Exit: 0xff2e63,
   Forest: 0x3f5a3a, Trunk: 0x4a3b2c, Canopy: 0x2f4a2b, Corn: 0xc9b458, Water: 0x3d6f9e, TippingPoint: 0xd23b2f,
-  Rock: 0x85878c, Bush: 0x3d6b35, Stump: 0x5a4632, Landmark: 0xb8b2a4, Branch: 0x4a3b2c, Hill: 0x7a8f6a,
+  Rock: 0x85878c, Beacon: 0xffd54a, Bush: 0x3d6b35, Stump: 0x5a4632, Landmark: 0xb8b2a4, Branch: 0x4a3b2c, Hill: 0x7a8f6a,
 };
 const LEGEND = [
   ["FloorLit", "Sol éclairé"], ["FloorDark", "Sol sombre"], ["Ground", "Terrain"], ["Wall", "Mur"],
@@ -134,7 +134,7 @@ for (const b of DATA.boxes) {
       new THREE.MeshBasicMaterial({ color }));
     mesh.position.set((x0 + x1) / 2, y0 + 0.3, -(z0 + z1) / 2);
   } else {
-    const emissive = key === "Lamp" || key === "Chandelier";
+    const emissive = key === "Lamp" || key === "Chandelier" || key === "Beacon";
     const mat = new THREE.MeshStandardMaterial({
       color, roughness: 0.9,
       emissive: emissive ? color : 0x000000, emissiveIntensity: emissive ? 1 : 0,

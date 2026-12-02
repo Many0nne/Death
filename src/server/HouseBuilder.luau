@@ -182,7 +182,7 @@ local function makePart(p): BasePart
 	if p.kind == "Mist" then
 		addMist(part)
 	end
-	if p.kind == "Lamp" then
+	if p.kind == "Lamp" or p.kind == "Beacon" then
 		part.Material = Enum.Material.Neon
 		part.Color = NightLighting.lampColor
 		-- Une lampe n'arrête ni le joueur ni un rayon (lampe torche, vue) ; #5 retrouve le lustre par son tag
@@ -260,6 +260,20 @@ end
 -- la ferme (Shared.FarmLayout).
 function HouseBuilder.build(parent: Instance, layout: any?): Model
 	local description = layout or FarmLayout
+	-- La végétation est tirée à chaque démarrage (Shared.Scatter) : même tirage attendu que sous Lune, où les tests,
+	-- les mesures et les captures ont été faits
+	if description.fingerprint and description.FEATURES_FINGERPRINT then
+		local actual = description.fingerprint(description)
+		if actual ~= description.FEATURES_FINGERPRINT then
+			warn(
+				string.format(
+					"[Carte] végétation différente de celle mesurée sous Lune : %s au lieu de %s",
+					actual,
+					description.FEATURES_FINGERPRINT
+				)
+			)
+		end
+	end
 	local errors, plan = HouseGeometry.validate(description)
 	if #errors > 0 then
 		error("Description de la carte invalide :\n" .. table.concat(errors, "\n"))

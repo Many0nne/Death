@@ -100,6 +100,23 @@ return function(T, Loader)
 			end
 		end)
 
+		T.it("respecte la distance sur un domaine plus long que large", function()
+			local points = Scatter.poisson({
+				x0 = 0,
+				x1 = 60,
+				z0 = 0,
+				z1 = 300,
+				seed = 9,
+				rMin = 12,
+				rMax = 12,
+				spacing = function()
+					return 12
+				end,
+			})
+			T.expect(#points > 40, #points .. " points")
+			T.expect(Scatter.minDistance(points) >= 12 - 1e-6, string.format("%.2f", Scatter.minDistance(points)))
+		end)
+
 		T.it("peuple chaque îlot permis, même séparé des autres", function()
 			local points = draw(8, {
 				spacing = function(x: number)

@@ -628,8 +628,6 @@ local LAMPS = {
 	{ id = "LaneLamp", x = 252, z = 78, kind = "Post" },
 	{ id = "MillLantern", x = 98, z = 252, kind = "Post" },
 	{ id = "CrossLantern", x = 102, z = 56, kind = "Post" },
-	-- Feu au sommet du silo : le repère se voit de nuit
-	{ id = "SiloBeacon", x = 266, z = 250, kind = "Beacon" },
 }
 FarmLayout.lamps = {}
 for _, lamp in LAMPS do
@@ -804,7 +802,7 @@ FarmLayout.features = {
 	feature({ id = "MistField", kind = "Mist", x0 = 4, x1 = 56, z0 = 136, z1 = 232 }),
 	feature({ id = "MistMeadow", kind = "Mist", x0 = 78, x1 = 108, z0 = 4, z1 = 40 }),
 	-- Repères hauts (règle 10) : silo à côté de la grange, moulin à vent au sommet de sa butte
-	feature({ id = "Silo", kind = "Silo", x = 266, z = 250, radius = 7, height = 60 }),
+	feature({ id = "Silo", kind = "Silo", x = 266, z = 250, radius = 7, height = 60, beacon = true }),
 	feature({
 		id = "Windmill",
 		kind = "Windmill",
@@ -1444,6 +1442,22 @@ for i, b in FarmLayout.BREAKERS do
 		FarmLayout.features[#FarmLayout.features].id = "Breaker" .. i
 	end
 end
+
+-- Cette méthode permet de résumer les éléments du terrain en une empreinte (nombre et somme des positions arrondies au
+-- centième) lorsque l'on vérifie que Roblox tire la même végétation que Lune (Server.HouseBuilder la compare à
+-- FEATURES_FINGERPRINT au démarrage).
+function FarmLayout.fingerprint(layout): string
+	local sum = 0
+	for i, f in layout.features do
+		local x = f.x or f.x0
+		local z = f.z or f.z0
+		sum = (sum + i * (math.floor(x * 100 + 0.5) * 7 + math.floor(z * 100 + 0.5) * 13)) % 1000000007
+	end
+	return string.format("%d:%d", #layout.features, sum)
+end
+
+-- Empreinte attendue (calculée sous Lune, vérifiée par tests/specs/FarmLayout.spec.luau)
+FarmLayout.FEATURES_FINGERPRINT = "339:151682527"
 
 -- Forêt dense au-delà de la clôture (décor non praticable)
 FarmLayout.scenery = {

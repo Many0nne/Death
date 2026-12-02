@@ -85,6 +85,10 @@ return function(T, Loader)
 			T.expect(share.share >= 0.66 and share.share <= 0.74, string.format("dehors %.1f %%", 100 * share.share))
 		end)
 
+		T.it("garde l'empreinte de végétation attendue (Server.HouseBuilder la vérifie au démarrage)", function()
+			T.expectEqual(FarmLayout.fingerprint(FarmLayout), FarmLayout.FEATURES_FINGERPRINT)
+		end)
+
 		T.it("donne la même carte à chaque construction (graine fixe)", function()
 			local again = Loader.new():require("src/shared/FarmLayout")
 			T.expectEqual(#again.features, #FarmLayout.features)
@@ -493,6 +497,45 @@ return function(T, Loader)
 			T.expectEqual((farm:FindFirstChild("Pontoon", true) :: BasePart).Color, HouseBuilder.COLORS.Planks)
 			for _, tint in HouseGeometry.TINTS do
 				T.expect(HouseBuilder.COLORS[tint] ~= nil, tint .. " sans couleur")
+			end
+		end)
+
+		T.it("écrit le relief en voxels alignés, sur une couche enfouie sous le sol", function()
+			local writes, colors = {}, {}
+			local terrain = {
+				SetMaterialColor = function(_, material, color)
+					colors[material] = color
+				end,
+				WriteVoxels = function(_, region, res, materials, occupancies)
+					table.insert(
+						writes,
+						{ region = region, res = res, materials = materials, occupancies = occupancies }
+					)
+				end,
+			}
+			HouseBuilder.buildTerrain(terrain :: any, FarmLayout)
+			T.expectEqual(#writes, #FarmLayout.hills)
+			for i, w in writes do
+				local hill = FarmLayout.hills[i]
+				local size = w.region.Size
+				local corner = w.region.CFrame.Position - size / 2
+				T.expectEqual(corner.Y, -w.res, "couche enfouie sous le sol")
+				T.expect(corner.X % w.res == 0 and corner.Z % w.res == 0, "région alignée sur la grille")
+				T.expectEqual(#w.occupancies, size.X / w.res)
+				T.expectEqual(#w.occupancies[1], size.Y / w.res)
+				T.expectEqual(#w.occupancies[1][1], size.Z / w.res)
+				-- Colonne la plus proche du sommet : pleine jusqu'à la hauteur de la butte
+				local ci = math.floor((hill.x - corner.X) / w.res) + 1
+				local ck = math.floor((hill.z - corner.Z) / w.res) + 1
+				local column = 0
+				for j = 2, #w.occupancies[ci] do
+					column += w.occupancies[ci][j][ck] * w.res
+				end
+				T.expect(
+					math.abs(column - hill.height) < 1,
+					string.format("%s : %.1f studs au sommet", hill.id, column)
+				)
+				T.expect(w.occupancies[1][1][1] > 0.5, "couche enfouie pleine")
 			end
 		end)
 
