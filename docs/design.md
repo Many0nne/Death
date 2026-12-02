@@ -163,7 +163,7 @@ Studio : `docs/plan/plan.svg` et `docs/plan/ferme-3d.html` (`lune run tools/hous
     de la première case ;
   - **cabane** de lisière (20 × 18), trois portes.
 - **Dehors** (19 zones, toutes reliées en boucles, aucun passage obligé) : cour en terre battue avec la **camionnette**,
-  champ de maïs en quatre carrés (rangs de 8 studs, sans collision : il cache la vue, pas le passage), étang en deux
+  champ de maïs en quatre carrés (rangs de 8 studs, sans collision : il cache la vue et arrête la lampe torche, pas le passage), étang en deux
   bassins traversé par un **ponton**, verger, potager et pré avec murets (2,5 studs, on les saute), meules, bûcher, puits,
   enclos à clôture de bois (deux passages), lisière nord et bois de l'est. Brume au sol (particules) sur l'étang, le
   champ, le verger et le pré.

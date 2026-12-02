@@ -92,7 +92,9 @@ function EscapeService.start(matchService, house: Instance)
 	local objective = nil -- Escape de la manche en cours
 	local keyParts: { [string]: BasePart } = {}
 	-- Le véhicule est large (12 à 14 studs) : son action se voit de tout le tour, sans ligne de vue vers le centre
-	local carPrompt = makePrompt(car.PrimaryPart, "Camionnette", "Démarrer", GameConfig.CAR_START_DURATION, false)
+	-- Camionnette de la ferme (caisse « Cargo »), voiture de la maison v1
+	local carName = if car:FindFirstChild("Cargo") then "Camionnette" else "Voiture"
+	local carPrompt = makePrompt(car.PrimaryPart, carName, "Démarrer", GameConfig.CAR_START_DURATION, false)
 	carPrompt:SetAttribute(LA.PromptAvailable, false)
 	local beacon: BasePart? = nil
 	local exitClock = 0

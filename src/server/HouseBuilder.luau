@@ -73,9 +73,11 @@ local INVISIBLE = {
 -- ampoule, fenêtre factice dans un mur, tapis, petits objets des garnitures #38). Les petits objets d'un meuble (livres,
 -- bouteilles) sont traités de même.
 local DECORATIVE = { Fixture = true, Window = true, Decor = true, Clutter = true }
--- Blocs visibles qu'on traverse et qui laissent passer les rayons, mais cachent la vue : maïs, houppier des arbres,
--- surface de l'eau (la barrière invisible arrête le joueur)
+-- Blocs visibles qu'on traverse : maïs, houppier des arbres, surface de l'eau (la barrière invisible arrête le joueur).
+-- Le maïs cache la vue aussi pour le jeu : il arrête les rayons de vue (lampe torche, vue des bots, invites) ; les
+-- autres les laissent passer
 local VEIL = { Corn = true, Canopy = true, Water = true }
+local BLOCKS_SIGHT = { Corn = true }
 
 -- Brume au sol : particules de fumée lentes, larges et très transparentes, au ras du sol
 local MIST = {
@@ -151,7 +153,7 @@ local function makePart(p): BasePart
 	end
 	if VEIL[p.kind] then
 		part.CanCollide = false
-		part.CanQuery = false
+		part.CanQuery = BLOCKS_SIGHT[p.kind] == true
 		part.CanTouch = false
 		part.CastShadow = false
 	end

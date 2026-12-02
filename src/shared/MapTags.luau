@@ -37,7 +37,7 @@ local MapTags = {
 	-- Eau (étang) : bloc visible sans collision ; une barrière invisible (bloc « <id>Barrier », dans le même dossier)
 	-- empêche d'y entrer
 	Water = "Water",
-	-- Maïs haut : bloc visible qui cache la vue, sans collision ni rayon (on le traverse)
+	-- Maïs haut : bloc visible qui cache la vue et arrête les rayons de vue (CanQuery), sans collision (on le traverse)
 	Corn = "Corn",
 }
 

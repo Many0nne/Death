@@ -353,7 +353,10 @@ return function(T, Loader)
 				for _, d in farm:GetDescendants() do
 					if d:IsA("BasePart") and d:HasTag(MapTags.Corn) then
 						corn += 1
-						T.expect(not d.CanCollide and not d.CanQuery and d.Transparency == 0, d.Name)
+						T.expect(
+							not d.CanCollide and d.CanQuery and d.Transparency == 0,
+							d.Name .. " : traversable, arrête la vue"
+						)
 					elseif d:IsA("ParticleEmitter") then
 						emitters += 1
 					end
