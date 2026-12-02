@@ -252,6 +252,42 @@
   },
   "jointGapMax": 0.0
  },
+ "GauzeLow": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 88.1,
+   "pronation": -85.0,
+   "wristTurn": 47.9,
+   "wristError": 0.0,
+   "reach": 0.718
+  },
+  "jointGapMax": 0.0
+ },
+ "GauzeHigh": {
+  "right": {
+   "elbowFlex": 55.5,
+   "pronation": 24.2,
+   "wristTurn": 18.8,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 93.3,
+   "pronation": -85.0,
+   "wristTurn": 48.5,
+   "wristError": 0.0001,
+   "reach": 0.685
+  },
+  "jointGapMax": 0.0
+ },
  "ScytheRaise": {
   "right": {
    "elbowFlex": 80.3,

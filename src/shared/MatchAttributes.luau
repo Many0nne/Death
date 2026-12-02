@@ -34,6 +34,9 @@ return table.freeze({
 	-- Debug* (DebugSetState...) se posent sur son mannequin, workspace["Bot Mortel 1"].
 	DebugAddBot = "DebugAddBot",
 	DebugClearBots = "DebugClearBots", -- true : retire tous les faux participants (comme un départ de joueur)
+	-- true, sur le mannequin d'un bot : Server.BotDriver ne le fait plus jouer (il reste immobile, sans rien décider :
+	-- captures, vidéos ; ses états se pilotent par les autres attributs Debug*) ; nil le rend au pilote
+	DebugBotIdle = "DebugBotIdle",
 	-- Tag CollectionService du mannequin d'un faux participant : traversé par les rayons comme un personnage (LineOfSight)
 	BotTag = "DebugBot",
 	-- UserId (négatif) d'un faux participant, posé sur son mannequin : un client retrouve le bot qu'un message désigne

@@ -6,20 +6,18 @@ return table.freeze({
 	-- Voilée / révélée (#142, Shared.DeathRules.Veil), sur le Player qui joue la Mort (pour un faux joueur Mort de
 	-- debug, sur son mannequin), écrits par Server.DeathController : état ("Veiled", "Revealing", "Revealed",
 	-- "Veiling"), instant où il a commencé (horloge du serveur, workspace:GetServerTimeNow : les clients calent les
-	-- animations dessus), instant où la révélation suivante sera possible (recharge, pour le HUD), avancée figée d'une
-	-- transition (debug, captures ; nil sinon) et lumière ambiante sur la Mort voilée (true : son trouble se lit de près,
-	-- Shared.DeathLook ; ne la gêne en rien)
+	-- animations dessus), instant où la révélation suivante sera possible (recharge, pour le HUD) et avancée figée d'une
+	-- transition (debug, captures ; nil sinon)
 	Veil = "DeathVeil",
 	VeilAt = "DeathVeilAt",
 	VeilReadyAt = "DeathVeilReadyAt",
 	VeilHold = "DeathVeilHold",
-	Lit = "DeathLit",
 	-- RemoteEvent (enfant de ReplicatedStorage) : le client de la Mort demande la bascule voilée / révélée
 	VeilEvent = "DeathVeilToggle",
-	-- Sur le Player qui joue la Mort, public : true quand un faisceau de lampe la touche alors qu'elle est montrée
-	-- (révélée ou en transition), nil sinon. Écrit par FlashlightService ; la progression de la dissipation reste privée
-	-- (DispelProgress). Pour un faux joueur Mort de debug, sur son mannequin. Plus lu par Client.DeathView depuis #142
-	-- (le vrai corps est montré par l'état de voile) : gardé pour l'éblouissement de #145.
+	-- Sur le Player qui joue la Mort, public : true quand un faisceau de lampe la touche, voilée comprise, nil sinon.
+	-- Écrit par FlashlightService ; la progression de la dissipation reste privée (DispelProgress). Pour un faux joueur
+	-- Mort de debug, sur son mannequin. Voilée, un mortel voit alors un léger trouble là où elle se tient, de près
+	-- (Client.DeathView, Shared.DeathLook.beamSight, #142).
 	InBeam = "DeathInBeam",
 
 	-- Sur chaque lampe (MapTags.Lamp) : false quand elle est éteinte (aile coupée ou ampoule grillée)

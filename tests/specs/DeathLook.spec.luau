@@ -1,5 +1,6 @@
--- DeathLook : ce que voit un joueur de la Mort (#80, #142) : voilée, un trouble lisible de près à la lumière ; révélée,
--- le vrai corps et la faux ; transitions calées sur le geste ; la Mort se voit toujours avec sa faux.
+-- DeathLook : ce que voit un joueur de la Mort (#80, #142) : voilée, rien (sauf un léger trouble dans le faisceau d'une
+-- lampe torche, de près) et des traces discrètes, bien plus faibles que le signal de révélation ; révélée, le vrai corps
+-- et la faux ; transitions calées sur le geste ; la Mort se voit toujours avec sa faux.
 return function(T, Loader)
 	local loader = Loader.new()
 	local DeathLook = loader:require("src/shared/DeathLook")
@@ -23,7 +24,7 @@ return function(T, Loader)
 	T.describe("DeathLook.veilFrame : voilée / révélée calées sur le geste (#142)", function()
 		local Veil = { Veiled = "Veiled", Revealing = "Revealing", Revealed = "Revealed", Veiling = "Veiling" }
 
-		T.it("voilée : trouble seul ; révélée : vrai modèle seul", function()
+		T.it("voilée : rien du vrai modèle ; révélée : vrai modèle seul", function()
 			local veiled = DeathLook.veilFrame(Veil.Veiled, 0)
 			T.expectEqual(veiled.body, 0)
 			T.expectEqual(veiled.trouble, 1)
@@ -32,15 +33,14 @@ return function(T, Loader)
 			T.expectEqual(revealed.trouble, 0)
 		end)
 
-		T.it("révélation : le trouble enfle, puis la silhouette en sort pendant que la cape se déploie", function()
+		T.it("révélation : le vrai modèle apparaît à partir de rien pendant que la cape se déploie", function()
 			local start = DeathLook.veilFrame(Veil.Revealing, 0)
 			T.expectEqual(start.body, 0, "rien encore")
 			T.expectNear(start.trouble, 1, 1e-6, "pas de saut depuis la Mort voilée")
-			local swell = DeathLook.veilFrame(Veil.Revealing, 0.3)
-			T.expect(swell.trouble > 1.2, "l'air se déchire : " .. swell.trouble)
 			local mid = DeathLook.veilFrame(Veil.Revealing, 0.55)
-			T.expect(mid.body > 0.4 and mid.body < 0.9, "sort du trouble : " .. mid.body)
+			T.expect(mid.body > 0.4 and mid.body < 0.9, "en train d'apparaître : " .. mid.body)
 			T.expect(mid.flare > 0.6, "cape déployée : " .. mid.flare)
+			T.expectEqual(mid.trouble, 0, "plus de trouble une fois le corps là")
 			local done = DeathLook.veilFrame(Veil.Revealing, 1.2)
 			T.expectNear(done.body, 1, 1e-6)
 			T.expectNear(done.trouble, 0, 1e-6)
@@ -48,7 +48,7 @@ return function(T, Loader)
 			T.expectEqual(done.to, "Bind", "le geste revient à la pose du modèle")
 		end)
 
-		T.it("voile : la cape s'enroule puis la silhouette se dissout dans le trouble", function()
+		T.it("voile : la cape s'enroule puis le corps se dissout jusqu'à disparaître", function()
 			local start = DeathLook.veilFrame(Veil.Veiling, 0)
 			T.expectEqual(start.body, 1, "pas de saut depuis la Mort révélée")
 			T.expectEqual(start.trouble, 0)
@@ -93,42 +93,35 @@ return function(T, Loader)
 		end)
 	end)
 
-	T.describe("DeathLook : trouble vu d'un mortel (#142)", function()
-		T.it("éclairée : lisible jusqu'à 15 studs, plus rien à 25", function()
-			T.expectEqual(DeathLook.troubleSight(true, 10), 1)
-			T.expectEqual(DeathLook.troubleSight(true, 15), 1)
-			T.expect(DeathLook.troubleSight(true, 20) > 0 and DeathLook.troubleSight(true, 20) < 1)
-			T.expectEqual(DeathLook.troubleSight(true, 25), 0)
-		end)
-
-		T.it("dans le noir : presque rien, même de près", function()
-			T.expect(DeathLook.troubleSight(false, 2) <= 0.15)
-			T.expectEqual(DeathLook.troubleSight(false, 15), 0)
-		end)
-
-		T.it("voilée : vrai corps et faux cachés, verre et remplissage du trouble selon la vue, fumée", function()
+	T.describe("DeathLook : vue d'un mortel (#142, itération 2)", function()
+		T.it("voilée hors du faisceau : opacité nulle, quel que soit l'éclairage ou la distance", function()
 			local frame = DeathLook.veilFrame("Veiled", 0)
-			local near = DeathLook.layers(View.Mortal, frame, 1)
-			T.expectEqual(near.body, 1, "vrai corps caché")
-			T.expectNear(near.glass, DeathLook.TROUBLE.glass, 1e-6)
-			T.expectNear(near.fill, DeathLook.TROUBLE.fill, 1e-6)
-			T.expect(near.fill > 0.8, "silhouette à peine devinable")
-			T.expectEqual(near.smoke, 1)
-			T.expectEqual(near.modelSmoke, false)
-			local far = DeathLook.layers(View.Mortal, frame, 0)
-			T.expectEqual(far.glass, 1, "rien au loin")
-			T.expectEqual(far.fill, 1)
-			T.expectEqual(far.smoke, 0, "ni fumée ni braises au loin")
-			local dark = DeathLook.layers(View.Mortal, frame, DeathLook.troubleSight(false, 3))
-			T.expect(dark.smoke <= 0.15, "presque rien dans le noir, même de près")
+			for _, distance in { 0, 2, 10, 15, 40 } do
+				local l = DeathLook.layers(View.Mortal, frame, DeathLook.beamSight(false, distance))
+				T.expectEqual(l.body, 1, "vrai corps caché")
+				T.expectEqual(l.glass, 1, "aucun trouble")
+				T.expectEqual(l.fill, 1, "aucun remplissage")
+				T.expectEqual(l.modelSmoke, false, "fumées du modèle coupées")
+			end
 		end)
 
-		T.it("révélée : vrai corps, plus de trouble ni de fumée du trouble, fumées du modèle rendues", function()
-			local l = DeathLook.layers(View.Mortal, DeathLook.veilFrame("Revealed", 0), 1)
+		T.it("voilée dans le faisceau : un léger trouble de près, plus rien au-delà de 18 studs", function()
+			T.expectEqual(DeathLook.beamSight(true, 5), 1)
+			T.expectEqual(DeathLook.beamSight(true, DeathLook.BEAM.near), 1)
+			T.expect(DeathLook.beamSight(true, 15) > 0 and DeathLook.beamSight(true, 15) < 1, "s'efface vers 15 studs")
+			T.expectEqual(DeathLook.beamSight(true, DeathLook.BEAM.far), 0)
+			local frame = DeathLook.veilFrame("Veiled", 0)
+			local near = DeathLook.layers(View.Mortal, frame, DeathLook.beamSight(true, 8))
+			T.expectEqual(near.body, 1, "toujours pas le vrai corps")
+			T.expectNear(near.glass, DeathLook.BEAM.glass, 1e-6)
+			T.expect(near.glass >= 0.85, "léger : verre presque transparent")
+			T.expectEqual(near.fill, 1, "sans remplissage sombre")
+		end)
+
+		T.it("révélée : vrai corps, plus de trouble, fumées du modèle rendues", function()
+			local l = DeathLook.layers(View.Mortal, DeathLook.veilFrame("Revealed", 0), DeathLook.beamSight(true, 5))
 			T.expectEqual(l.body, 0)
 			T.expectEqual(l.glass, 1)
-			T.expectEqual(l.fill, 1)
-			T.expectEqual(l.smoke, 0)
 			T.expectEqual(l.modelSmoke, true)
 		end)
 
@@ -139,7 +132,6 @@ return function(T, Loader)
 			T.expectNear(veiled.fill, DeathLook.SELF_VEIL.veiled)
 			T.expectNear(revealed.fill, DeathLook.SELF_VEIL.revealed)
 			T.expectEqual(veiled.glass, 1)
-			T.expectEqual(veiled.smoke, 0)
 		end)
 
 		T.it("l'air ondule : chaque volume change un peu de taille, jamais plus que SHIMMER.amount", function()
@@ -149,6 +141,72 @@ return function(T, Loader)
 			for k, size in a do
 				T.expect(math.abs(size.X / sizes[k].X - 1) <= DeathLook.SHIMMER.amount + 1e-9)
 			end
+		end)
+	end)
+
+	T.describe("DeathLook : traces de la Mort voilée (#142, itération 2)", function()
+		local TR = DeathLook.TRACES
+		local SIG = DeathLook.REVEAL_SIGNAL
+
+		T.it("voilée seulement : en transition ou révélée, c'est le vrai modèle et le signal", function()
+			T.expect(DeathLook.leavesTraces("Veiled"))
+			T.expect(DeathLook.leavesTraces(nil))
+			for _, state in { "Revealing", "Revealed", "Veiling" } do
+				T.expect(not DeathLook.leavesTraces(state), state)
+			end
+		end)
+
+		T.it(
+			"portées de près : lampes à 15 studs, buée à 12, frôlement à 12, givre qui s'efface en 3 à 4 s",
+			function()
+				T.expectEqual(TR.flicker.radius, 15)
+				T.expectEqual(TR.breath.radius, 12)
+				T.expectEqual(TR.sound.radius, 12)
+				T.expect(TR.frost.life >= 3 and TR.frost.life <= 4)
+				T.expect(DeathLook.breathes(11.9) and not DeathLook.breathes(12.1))
+			end
+		)
+
+		T.it("lampes : vacillement de plus en plus fort en approchant, rien au-delà de 15 studs", function()
+			T.expectEqual(DeathLook.flickerDepth(15), 0)
+			T.expectEqual(DeathLook.flickerDepth(30), 0)
+			T.expectEqual(DeathLook.flickerDepth(2), TR.flicker.depth)
+			local prev = DeathLook.flickerDepth(15)
+			for d = 14, 3, -1 do
+				local v = DeathLook.flickerDepth(d)
+				T.expect(v >= prev, "plus fort de près")
+				prev = v
+			end
+		end)
+
+		T.it("givre : net au pas, effacé à la fin, sans saut", function()
+			T.expectEqual(DeathLook.frostTransparency(0), TR.frost.start)
+			T.expect(TR.frost.start >= 0.3, "discret même tout frais")
+			T.expectEqual(DeathLook.frostTransparency(TR.frost.life), 1)
+			T.expectEqual(DeathLook.frostTransparency(10), 1)
+			local prev = DeathLook.frostTransparency(0)
+			for i = 1, 60 do
+				local v = DeathLook.frostTransparency(i * TR.frost.life / 60)
+				T.expect(v >= prev and v - prev < 0.05, "s'efface en douceur")
+				prev = v
+			end
+		end)
+
+		T.it("frôlement : très bas immobile, plus fort quand elle file, jamais au niveau du souffle grave", function()
+			T.expect(DeathLook.rustleVolume(0) > 0, "audible de près, même immobile")
+			T.expect(DeathLook.rustleVolume(22) > DeathLook.rustleVolume(0))
+			T.expectNear(DeathLook.rustleVolume(40), TR.sound.volume, 1e-6, "plafonné")
+			T.expect(TR.sound.volume * 3 <= SIG.volume, "trois fois plus bas que le souffle de la révélation")
+		end)
+
+		T.it("nettement plus faibles que le signal de révélation", function()
+			T.expect(TR.flicker.radius < 25 and TR.breath.radius < 25, "portées plus courtes que le signal (25 studs)")
+			-- lampes : baisse au plus de 30 % sans coupure, contre jusqu'à 85 % et des coupures franches
+			T.expect(TR.flicker.depth <= (1 - SIG.flickerLow) / 2, "vacillement au plus moitié moins profond")
+			T.expect(SIG.cut > 0, "le signal coupe les lampes, pas les traces")
+			-- buée : bien moins de volutes, bien moins souvent
+			T.expect(TR.breath.puff * 3 <= SIG.breathPuff, "trois fois moins de buée")
+			T.expect(TR.breath.period >= 2 * SIG.breathPeriod, "deux fois moins souvent")
 		end)
 	end)
 
@@ -166,7 +224,6 @@ return function(T, Loader)
 			T.expectEqual(h.body, 1)
 			T.expectEqual(h.glass, 1)
 			T.expectEqual(h.fill, 1)
-			T.expectEqual(h.smoke, 0)
 		end)
 	end)
 
@@ -212,15 +269,13 @@ return function(T, Loader)
 		local C = DeathLook.COLUMN
 		local headY = floorY + C.HEAD_AT * (top - floorY)
 		local root = CFrame.new(0, 3.65, 0)
-		-- Cette méthode permet de poser une colonne de test lorsque seuls la vitesse, l'instant, l'ourlet et la caméra
-		-- changent.
-		local function column(velocity: Vector3?, t: number?, hem: Vector3?, camera: Vector3?)
+		-- Cette méthode permet de poser une colonne de test lorsque seuls la vitesse, l'instant et l'ourlet changent.
+		local function column(velocity: Vector3?, t: number?, hem: Vector3?)
 			return DeathLook.column({
 				root = root,
 				floorY = floorY,
 				top = top,
 				hem = hem,
-				camera = camera,
 				velocity = velocity or Vector3.zero,
 				t = t or 0,
 			})
@@ -400,48 +455,6 @@ return function(T, Loader)
 				for k = 1, C.LAYERS do
 					T.expectNear(column(nil, 0).pieces[k].size.X, column(nil, 1.7).pieces[k].size.X, 0.05 * width * 2)
 				end
-			end
-		)
-
-		T.it(
-			"fumées du bord : sur les flancs vus de la caméra, tournées vers l'extérieur, sous les épaules",
-			function()
-				local camera = Vector3.new(10, 4, 0)
-				local c = column(nil, nil, nil, camera)
-				T.expectEqual(#c.flanks, 4)
-				for k, flank in c.flanks do
-					local out = flank.cframe.RightVector
-					T.expectNear(out.X, 0, 1e-6, "perpendiculaire au regard")
-					local p = flank.cframe.Position
-					T.expect(p:Dot(out) > 0.6, "sur le bord, pas dans le cœur (" .. k .. ")")
-					T.expect(p:Dot(out) < 1.4, "sur le bord, pas loin dans la pièce (" .. k .. ")")
-				end
-				T.expect(
-					c.flanks[1].cframe.RightVector:Dot(c.flanks[2].cframe.RightVector) < -0.99,
-					"un de chaque côté"
-				)
-				local low, high = c.flanks[1], c.flanks[3]
-				local shoulderY = floorY + 0.62 * (headY - floorY)
-				T.expect(low.cframe.Position.Y - low.size.Y / 2 < 0.5, "jusqu'au pied")
-				T.expect(high.cframe.Position.Y + high.size.Y / 2 < shoulderY, "rien au-dessus des épaules")
-			end
-		)
-
-		T.it(
-			"volumes : déchirure sur le corps, fumée du sol au bord du pied, fumée de la langue derrière",
-			function()
-				local c = column()
-				T.expect(c.body.size.Y > 3, "le corps")
-				T.expect(c.floor.cframe.Position.Y < 0.5, "au ras du sol")
-				local foot = edge(c, floorY + 0.75, Vector3.xAxis)
-				T.expect(
-					c.floor.size.X / 2 > foot * 1.2 and c.floor.size.X / 2 < foot * 1.5,
-					"plus large que le pied, sans aller loin"
-				)
-				local moving = column(Vector3.new(0, 0, -9))
-				local tail = moving.pieces[C.LAYERS + 3]
-				T.expectNear(moving.tail.size.Z, tail.size.Z, 1e-6, "la fumée couvre toute la langue")
-				T.expect(moving.tail.cframe.Position.Z > 0, "derrière la Mort qui avance vers -Z")
 			end
 		)
 	end)

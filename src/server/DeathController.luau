@@ -2,9 +2,8 @@
 -- tient son état voilée / révélée (#142, règles Shared.DeathRules : bascule demandée par son client, transitions,
 -- recharge) et règle sa vitesse selon cet état. Il publie l'état et ses instants (attributs DeathVeil, DeathVeilAt,
 -- DeathVeilReadyAt, DeathVeilHold), que chaque client traduit en trouble ou en vrai modèle (Client.DeathView), en
--- gestes (Client.CloakAnimator, Client.DeathViewmodel) et en vue (Client.DeathSight), ainsi que la lumière ambiante
--- sur elle (DeathLit : son trouble se lit de près, sans la gêner). Pas de collision avec les mortels (groupes de
--- collision) : elle ne peut pas leur barrer le passage.
+-- gestes (Client.CloakAnimator, Client.DeathViewmodel) et en vue (Client.DeathSight). La lumière ne la gêne en rien.
+-- Pas de collision avec les mortels (groupes de collision) : elle ne peut pas leur barrer le passage.
 --
 -- API, via `DeathController.get()` : :roleOf(player), :getDeath(), :veilOf(player), :isRevealed(player),
 -- :toggleVeil(player), :veilNow(player) (dissipée), :setRooted(player, rooted) (la Mort immobile pendant la lutte pour
@@ -37,7 +36,6 @@ local function defaultDeps()
 		-- Joueurs et faux joueurs de debug (Server.Roster) : un bot reçoit son rôle de lumière comme un joueur
 		players = match:roster(),
 		match = match,
-		lights = require(script.Parent.LightService).get(),
 		heartbeat = RunService.Heartbeat,
 		isStudio = RunService:IsStudio(),
 		-- Cette méthode permet de lire l'horloge partagée avec les clients lorsque l'état de voile change (ils calent les
@@ -273,13 +271,10 @@ function DeathController:_publishVeil(player)
 	self:_set(player, LA.VeilAt, if veil then veil.since else nil)
 	self:_set(player, LA.VeilReadyAt, if veil then veil.readyAt else nil)
 	self:_set(player, LA.VeilHold, if veil then veil.hold else nil)
-	if not veil then
-		self:_set(player, LA.Lit, nil)
-	end
 end
 
 -- Cette méthode permet d'avancer l'état de voile d'un joueur Mort lorsqu'une frame passe (fin de transition, debug),
--- puis de régler sa vitesse selon cet état et de publier la lumière ambiante sur lui (le trouble se lit de près).
+-- puis de régler sa vitesse selon cet état.
 function DeathController:_stepDeath(player, _dt: number)
 	local veil = self.veils[player]
 	local now = self:_now()
@@ -302,8 +297,6 @@ function DeathController:_stepDeath(player, _dt: number)
 	if not root or not humanoid then
 		return
 	end
-	-- CFrame.Position : lisible aussi sous Lune (tests), comme dans les autres services
-	self:_set(player, LA.Lit, self.deps.lights:isLit(root.CFrame.Position))
 	-- Réécrite à chaque frame : un autre script (ou un reset du personnage) ne peut pas la faire dériver ; une transition
 	-- figée par le debug fige aussi la Mort (captures sous des angles fixes)
 	local rooted = self.rooted[player] ~= nil

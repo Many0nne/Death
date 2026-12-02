@@ -55,6 +55,9 @@ POLE_PULL = (-0.6, -1.0, 0.1)
 # referme la cape devant la caméra, coude bas, sous l'avant-bras
 POLE_HOOD = (-0.6, -1.0, 0.3)
 POLE_SWEEP = (-0.3, -1.0, 0.2)
+# gaze tenue en haut du cadre (#142, itération 2) : coude bien dehors, l'avant-bras entre en diagonale par la gauche
+# (coude bas, la manche couvrait le milieu de l'écran : rendu de contrôle)
+POLE_GAUZE = (-1.0, -0.7, 0.3)
 # Prise de la main gauche sur le manche, au-dessus de la droite (t du manche) et côté d'où vient son poignet (repère
 # du manche posé dans le modèle : vers l'épaule gauche, un peu en arrière)
 LEFT_GRIP_T = scythe.HAND_T - 0.1
@@ -540,7 +543,9 @@ def build_poses(rest, sc):
     for name, left in (("HoodGrab", left_free(*LEFT["hoodGrab"], "grasp", POLE_HOOD)),
                        ("HoodThrow", left_free(*LEFT["hoodThrow"], "grasp", POLE_HOOD)),
                        ("VeilStart", left_free(*LEFT["veilStart"], "grasp", POLE_REST)),
-                       ("VeilSweep", left_free(*LEFT["veilSweep"], "grasp", POLE_SWEEP))):
+                       ("VeilSweep", left_free(*LEFT["veilSweep"], "grasp", POLE_SWEEP)),
+                       ("GauzeLow", left_free(*LEFT["gauzeLow"], "grasp", POLE_REST)),
+                       ("GauzeHigh", left_free(*LEFT["gauzeHigh"], "grasp", POLE_GAUZE))):
         add(name, rest_scythe, left, (roll,))
     add("ScytheRaise", SCYTHE["raise"], left_free(*LEFT["open"], "open", POLE_REST), range(-30, 31, 10))
     return poses
@@ -588,6 +593,17 @@ LEFT = {
     # doigts vers la droite
     "veilStart": ((-1.05, -0.35, -1.05), (0.35, 0.8, -0.45), (-0.3, 0.3, -0.9)),
     "veilSweep": ((0.08, 0.08, -1.15), (0.9, 0.35, -0.25), (0.15, 0.05, -0.98)),
+    # gaze du voile, en première personne (#142, itération 2) : la main tient l'ourlet de la gaze qui couvre le visage,
+    # paume vers la caméra, doigts vers le haut repliés sur le tissu (le pouce devant la gaze, les doigts derrière) ; en
+    # bas du cadre (GauzeLow : elle le saisit pour le soulever, ou vient de le ramener sur le visage) et en haut du cadre
+    # (GauzeHigh : soulevé jusqu'au front, d'où la main le lance par-dessus la tête, ou rattrapé quand il retombe ; la
+    # main ne sort pas par le haut : l'épaule est juste à côté de l'œil, le bras levé passait sous le plan proche de la
+    # caméra et sa manche couvrait la moitié gauche, rendus et règles de cadrage)
+    # (à 1,3 stud et plus : plus près, les doigts tournés vers la caméra passaient sous 0,9 stud, règle de cadrage). Le
+    # point de prise (milieu du majeur) est à 0,6 stud au-dessus du poignet : en bas, le poignet sort presque du cadre
+    # et les doigts tiennent l'ourlet vers les trois quarts de la hauteur ; en haut, vers le cinquième.
+    "gauzeLow": ((-0.35, -1.05, -1.35), (0.15, 0.97, 0.1), (0.0, 0.103, -0.995)),
+    "gauzeHigh": ((-0.4, 0.08, -1.3), (0.15, 0.95, 0.2), (0.0, 0.206, -0.978)),
 }
 
 

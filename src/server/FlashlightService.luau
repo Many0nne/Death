@@ -10,8 +10,8 @@
 --
 -- API, via `FlashlightService.get()` : :isInBeam(position), :batteryOf(player), :toggle(player), :dispel(player).
 -- Événement : Dispelled({ player, from, to }). Attributs répliqués : Shared.LightAttributes (FlashlightBattery,
--- FlashlightOn, DeathInBeam sur la Mort montrée, révélée ou en transition, tenue par un faisceau, #80) ; DispelProgress va dans le conteneur
--- privé de la Mort (Server.PrivateState, #49).
+-- FlashlightOn, DeathInBeam sur la Mort tenue par un faisceau, voilée comprise, #80, #142) ; DispelProgress va dans
+-- le conteneur privé de la Mort (Server.PrivateState, #49).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -568,10 +568,10 @@ function FlashlightService:_stepDeath(player, dt: number)
 	if private then
 		PrivateState.write(private, LA.DispelProgress, published)
 	end
-	-- Public (#80) : seulement montrée (révélée ou en transition, #142), jamais pour une Mort voilée (#145 refera le
-	-- faisceau sur le trouble). Le
-	-- faisceau réel, pas le cumul : ni la coupure tolérée ni le répit d'après dissipation ne comptent (le client lisse)
-	local inBeam = if hit and DeathRules.isShown(player:GetAttribute(LA.Veil)) then true else nil
+	-- Public (#80) : voilée comprise (#142, itération 2 : un léger trouble se voit là où elle se tient, Shared.DeathLook
+	-- .beamSight ; c'est l'outil des mortels pour la chercher). Le faisceau réel, pas le cumul : ni la coupure tolérée ni
+	-- le répit d'après dissipation ne comptent (le client lisse)
+	local inBeam = if hit then true else nil
 	if player:GetAttribute(LA.InBeam) ~= inBeam then
 		player:SetAttribute(LA.InBeam, inBeam)
 	end

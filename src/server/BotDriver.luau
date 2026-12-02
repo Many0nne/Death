@@ -21,6 +21,7 @@ local LightAttributes = require(Shared.LightAttributes)
 local LineOfSight = require(Shared.LineOfSight)
 local MapTags = require(Shared.MapTags)
 local Match = require(Shared.Match)
+local MatchAttributes = require(Shared.MatchAttributes)
 local Traps = require(Shared.Traps)
 
 local Goal = BotBrain.Goal
@@ -60,6 +61,13 @@ local function bodyOf(bot): (BasePart?, Humanoid?)
 		return nil, nil
 	end
 	return root, humanoid
+end
+
+-- Cette méthode permet de savoir si un bot est mis en pause par le debug (DebugBotIdle sur son mannequin) lorsque le
+-- pilote passe : il ne décide ni n'avance plus.
+local function idle(bot): boolean
+	local character = bot.Character
+	return character ~= nil and character:GetAttribute(MatchAttributes.DebugBotIdle) == true
 end
 
 -- Cette méthode permet de donner la hauteur de la racine au-dessus du sol lorsqu'un bot glisse sur son chemin :
@@ -603,13 +611,20 @@ function BotDriver.start(services)
 			thinkClock = 0
 			local now = os.clock()
 			for _, bot in bots do
-				if match:getRole(bot) then
+				if match:getRole(bot) and not idle(bot) then
 					think(bot, now)
 				end
 			end
 		end
 		for _, bot in bots do
-			move(bot, dt)
+			if not idle(bot) then
+				move(bot, dt)
+			else
+				local root = bodyOf(bot)
+				if root and root.Anchored then
+					root.AssemblyLinearVelocity = Vector3.zero -- immobile : traîne et cape au repos
+				end
+			end
 		end
 	end)
 end

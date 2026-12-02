@@ -376,7 +376,7 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"publie DeathInBeam (public) tant que le faisceau tient la Mort révélée, jamais voilée (#80, #142)",
+			"publie DeathInBeam (public) tant que le faisceau tient la Mort, voilée comme révélée (#80, #142)",
 			function()
 				local service, env = setup()
 				local mortal = env.player("Mortel", "Mortal", Vector3.new(0, 3, 0))
@@ -386,7 +386,7 @@ return function(T, Loader)
 				env.run(0.5)
 				death:SetAttribute(LA.Veil, "Veiled")
 				env.run(0.2)
-				T.expectEqual(death.attrs[LA.InBeam], nil, "voilée : rien de public")
+				T.expectEqual(death.attrs[LA.InBeam], true, "voilée : le trouble se voit dans le faisceau")
 				death:SetAttribute(LA.Veil, "Revealed")
 				env.run(0.2)
 				T.expectEqual(death.attrs[LA.InBeam], true, "révélée dans le faisceau")

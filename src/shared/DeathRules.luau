@@ -1,10 +1,11 @@
 -- Règles pures de la Mort (docs/design.md « La Mort », concept v2 #140, #142) : voilée / révélée (état, durées,
 -- vitesses, ce qu'elle peut faire), rôle effectif pour les actions de lumière, et réglages du disjoncteur et des
 -- ampoules (v1, gardés jusqu'à leur remplacement).
--- Voilée : quasi invisible (un trouble dans l'air), rapide, souffle sur les pièges, ne frappe pas. Révélée : le vrai
+-- Voilée : invisible (seules des traces de près et un trouble dans le faisceau d'une lampe la trahissent,
+-- Shared.DeathLook), rapide, souffle sur les pièges, ne frappe pas. Révélée : le vrai
 -- modèle et la faux, vitesse normale, fauche, ne souffle plus. Se révéler prend REVEAL_TIME (au pas, sans frapper) ;
 -- se voiler VEIL_TIME (immobile), suivi d'une recharge avant la révélation suivante. La lumière ne ralentit plus la
--- Mort et ne lui retire aucun pouvoir (règle v1 « exposée » retirée, #142) : elle aide seulement à voir le trouble.
+-- Mort et ne lui retire aucun pouvoir (règle v1 « exposée » retirée, #142).
 -- Bac à sable (Studio, hors manche) : le joueur DebugDeath joue la Mort, les autres des mortels ; jeu publié hors
 -- manche : personne n'agit sur la lumière.
 local DeathRules = {}
@@ -14,7 +15,7 @@ DeathRules.MORTAL_SPEED = 16
 
 -- Voilée / révélée (#142) : état publié sur la Mort (attribut LightAttributes.Veil)
 DeathRules.Veil = table.freeze({
-	Veiled = "Veiled", -- voilée : trouble, rapide, souffle
+	Veiled = "Veiled", -- voilée : invisible, rapide, souffle
 	Revealing = "Revealing", -- se révèle : capuche rabattue, cape qui se déploie, au pas, sans frapper
 	Revealed = "Revealed", -- révélée : vrai modèle, faux, fauche
 	Veiling = "Veiling", -- se voile : immobile, la cape se referme et se dissout
@@ -215,12 +216,6 @@ end
 -- la révélation).
 function DeathRules.canStrike(state: string?): boolean
 	return state == Veil.Revealed
-end
-
--- Cette méthode permet de savoir si le vrai corps de la Mort est montré aux mortels dans cet état (révélée ou en
--- transition) : ce qui compte pour un faisceau de lampe (attribut DeathInBeam).
-function DeathRules.isShown(state: string?): boolean
-	return state ~= nil and state ~= Veil.Veiled
 end
 
 -- Changement de corps à faire sur un personnage (#73) : revêtir le modèle de la Mort ou rendre l'avatar du joueur

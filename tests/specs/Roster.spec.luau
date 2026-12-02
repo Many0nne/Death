@@ -133,11 +133,6 @@ return function(T, Loader)
 		env.death = DeathController.new({
 			players = roster,
 			match = env.match,
-			lights = {
-				isLit = function()
-					return env.lit
-				end,
-			},
 			heartbeat = env.heartbeat,
 			isStudio = true,
 			log = function() end,
@@ -337,38 +332,32 @@ return function(T, Loader)
 			T.expect(not env.flashlight:isInBeam(head.CFrame.Position - head.CFrame.LookVector * 10), "derrière")
 		end)
 
-		T.it(
-			"un faux Mort commence voilé, se révèle comme un joueur et publie la lumière sur lui (#142)",
-			function()
-				local env = setup(1)
-				local bot = env.addBot("Death")
-				env.start()
-				T.expectEqual(bot:GetAttribute(LA.LightRole), "Death")
-				env.heartbeat:Fire(0.1)
-				T.expectEqual(bot:GetAttribute(LA.Veil), "Veiled", "voilée au départ")
-				T.expectEqual(bot:GetAttribute(LA.Lit), false, "dans l'ombre")
-				local humanoid = bot.Character:FindFirstChildOfClass("Humanoid")
-				T.expectEqual(humanoid.WalkSpeed, 22, "rapide voilée")
-				env.lit = true
-				env.heartbeat:Fire(0.1)
-				T.expectEqual(bot:GetAttribute(LA.Lit), true, "éclairée, sans autre effet")
-				T.expectEqual(bot:GetAttribute(LA.Veil), "Veiled", "la lumière ne la révèle pas")
-				T.expect((env.death:toggleVeil(bot)), "bascule acceptée")
-				T.expectEqual(bot:GetAttribute(LA.Veil), "Revealing")
-				env.heartbeat:Fire(0.1)
-				T.expectEqual(humanoid.WalkSpeed, 6, "au pas en se révélant")
-				bot:SetAttribute(LA.DebugDeathVeil, "Revealed")
-				env.heartbeat:Fire(0.1)
-				T.expectEqual(bot:GetAttribute(LA.Veil), "Revealed", "debug")
-				T.expectEqual(humanoid.WalkSpeed, 18.5, "vitesse normale révélée")
-				T.expectEqual(bot:GetAttribute(LA.DebugDeathVeil), nil, "commande lue")
-				T.expect(env.death:isRevealed(bot))
-				bot:SetAttribute(LA.DebugDeathVeil, "Revealing:0.5")
-				env.heartbeat:Fire(0.1)
-				T.expectEqual(humanoid.WalkSpeed, 0, "transition figée : immobile (captures)")
-				T.expectEqual(bot:GetAttribute(LA.VeilHold), 0.5)
-			end
-		)
+		T.it("un faux Mort commence voilé et se révèle comme un joueur (#142)", function()
+			local env = setup(1)
+			local bot = env.addBot("Death")
+			env.start()
+			T.expectEqual(bot:GetAttribute(LA.LightRole), "Death")
+			env.heartbeat:Fire(0.1)
+			T.expectEqual(bot:GetAttribute(LA.Veil), "Veiled", "voilée au départ")
+			local humanoid = bot.Character:FindFirstChildOfClass("Humanoid")
+			T.expectEqual(humanoid.WalkSpeed, 22, "rapide voilée")
+			env.heartbeat:Fire(0.1)
+			T.expectEqual(bot:GetAttribute(LA.Veil), "Veiled", "reste voilée")
+			T.expect((env.death:toggleVeil(bot)), "bascule acceptée")
+			T.expectEqual(bot:GetAttribute(LA.Veil), "Revealing")
+			env.heartbeat:Fire(0.1)
+			T.expectEqual(humanoid.WalkSpeed, 6, "au pas en se révélant")
+			bot:SetAttribute(LA.DebugDeathVeil, "Revealed")
+			env.heartbeat:Fire(0.1)
+			T.expectEqual(bot:GetAttribute(LA.Veil), "Revealed", "debug")
+			T.expectEqual(humanoid.WalkSpeed, 18.5, "vitesse normale révélée")
+			T.expectEqual(bot:GetAttribute(LA.DebugDeathVeil), nil, "commande lue")
+			T.expect(env.death:isRevealed(bot))
+			bot:SetAttribute(LA.DebugDeathVeil, "Revealing:0.5")
+			env.heartbeat:Fire(0.1)
+			T.expectEqual(humanoid.WalkSpeed, 0, "transition figée : immobile (captures)")
+			T.expectEqual(bot:GetAttribute(LA.VeilHold), 0.5)
+		end)
 	end)
 
 	T.describe("Roster : tables par joueur vidées au départ (#58)", function()

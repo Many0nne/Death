@@ -96,7 +96,7 @@ return function(T, Loader)
 				T.expectEqual(Sight.veiledAmount("Revealed", 0), 0)
 				T.expectEqual(Sight.veiledAmount("Revealing", 0), 1, "pas de saut au début")
 				T.expectEqual(Sight.veiledAmount("Revealing", 1.2), 0, "normale avant la fin")
-				T.expectEqual(Sight.veiledAmount("Veiling", 0.5), 0, "nette tant que la cape n'est pas dissoute")
+				T.expectEqual(Sight.veiledAmount("Veiling", 0.5), 0, "nette tant que la gaze n'est pas ramenée")
 				T.expectEqual(Sight.veiledAmount("Veiling", 2), 1)
 			end
 		)

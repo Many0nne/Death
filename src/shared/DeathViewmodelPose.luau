@@ -13,8 +13,9 @@
 -- hors du cadre), main tendue (l'index vise le point regardé), souffle, fauchage (la main gauche vient sur le manche
 -- sous la droite, la faux s'arme pendant l'invite), frappe (à la fin de l'invite, la faux s'abat d'un coup, en temps
 -- réel) et traction de l'âme (la main gauche seule) ; révélation et voile (#142, calés sur l'état de voile publié par
--- le serveur : la main gauche monte rabattre la capuche puis la faux se dresse ; la main gauche saisit la cape et la
--- referme devant la caméra). Les changements d'état sont fondus (BLEND_TIME, STRIKE_BLEND).
+-- le serveur : la main gauche saisit l'ourlet de la gaze qui couvre le visage, le soulève et le rejette par-dessus la
+-- tête, puis la faux se dresse ; la main gauche reprend la gaze au-dessus de la tête et la ramène sur le visage,
+-- Shared.DeathGauze). Les changements d'état sont fondus (BLEND_TIME, STRIKE_BLEND).
 local DeathRules = require(script.Parent.DeathRules)
 local GameConfig = require(script.Parent.GameConfig)
 local Keys = require(script.Parent.DeathViewmodelKeys)
@@ -29,32 +30,34 @@ DeathViewmodelPose.State = table.freeze({
 	Reap = "Reap", -- fauchage : la faux se lève et s'arme pendant l'invite (GameConfig.REAP_DURATION)
 	Strike = "Strike", -- frappe : fauchage accompli, la faux s'abat d'un coup puis revient (STRIKE_TIME)
 	Pull = "Pull", -- lutte pour l'âme : les deux mains sur le manche, la lame crochetée tire vers soi
-	Reveal = "Reveal", -- se révèle (#142) : la main gauche rabat la capuche en arrière, la faux se dresse
-	Veil = "Veil", -- se voile (#142) : la main gauche saisit la cape et la referme devant la caméra
+	Reveal = "Reveal", -- se révèle (#142) : la main gauche soulève la gaze et la rejette en arrière, la faux se dresse
+	Veil = "Veil", -- se voile (#142) : la main gauche reprend la gaze au-dessus de la tête et la ramène sur le visage
 })
 local State = DeathViewmodelPose.State
 
 -- Durées (secondes) : geste du souffle, fauchage (celui de l'invite « Faucher »)
 DeathViewmodelPose.BLOW_TIME = 0.7
 DeathViewmodelPose.REAP_TIME = GameConfig.REAP_DURATION
--- Révélation et voile (#142) : poses clés aux instants (secondes depuis le début de la transition, DeathRules.REVEAL_TIME
--- et VEIL_TIME), fondues en douceur de l'une à l'autre. Révélation : la main gauche monte saisir le bord de la capuche
--- (HoodGrab), la rabat en arrière par-dessus la tête (HoodThrow), puis s'ouvre sur le côté pendant que la faux se
--- dresse (ScytheRaise), tenue jusqu'à la fin ; l'état révélé repart au repos par un fondu. Voile : la main gauche saisit
--- le bord gauche de la cape (VeilStart) et la tire devant la caméra (VeilSweep), la tient pendant que la cape se
--- dissout, puis revient au repos.
+-- Révélation et voile (#142, itération 2) : poses clés aux instants (secondes depuis le début de la transition,
+-- DeathRules.REVEAL_TIME et VEIL_TIME), fondues en douceur de l'une à l'autre, calées sur la gaze (Shared.DeathGauze).
+-- Révélation : la main gauche saisit l'ourlet en bas du cadre (GauzeLow), le soulève jusqu'au front (GauzeHigh) et le
+-- lance par-dessus la tête (la gaze sort seule par le haut, Shared.DeathGauze), puis s'ouvre sur le côté pendant que
+-- la faux se dresse (ScytheRaise), tenue jusqu'à la fin ; l'état révélé repart au repos par un fondu. Voile : la main
+-- gauche monte en haut du cadre (GauzeHigh), y rattrape l'ourlet qui retombe de derrière la tête, le ramène sur le
+-- visage (GauzeLow), le lâche et revient au repos.
 DeathViewmodelPose.REVEAL_KEYS = table.freeze({
 	{ at = 0, pose = "Rest" },
-	{ at = 0.3, pose = "HoodGrab" },
-	{ at = 0.55, pose = "HoodThrow" },
-	{ at = 0.9, pose = "ScytheRaise" },
+	{ at = 0.3, pose = "GauzeLow" },
+	{ at = 0.6, pose = "GauzeHigh" },
+	{ at = 0.68, pose = "GauzeHigh" },
+	{ at = 1.05, pose = "ScytheRaise" },
 })
 DeathViewmodelPose.VEIL_KEYS = table.freeze({
 	{ at = 0, pose = "Rest" },
-	{ at = 0.3, pose = "VeilStart" },
-	{ at = 0.75, pose = "VeilSweep" },
-	{ at = 1.05, pose = "VeilSweep" },
-	{ at = 1.6, pose = "Rest" },
+	{ at = 0.6, pose = "GauzeHigh" },
+	{ at = 0.7, pose = "GauzeHigh" },
+	{ at = 1.28, pose = "GauzeLow" },
+	{ at = 1.85, pose = "Rest" },
 })
 DeathViewmodelPose.REVEAL_TIME = DeathRules.REVEAL_TIME
 DeathViewmodelPose.VEIL_TIME = DeathRules.VEIL_TIME
@@ -145,10 +148,10 @@ DeathViewmodelPose.PULL = table.freeze({
 -- l'épaule (les deux bras ne montent pas ensemble)
 DeathViewmodelPose.FLOAT = table.freeze({ reach = 2, leftPhase = 2.1 })
 
--- Rendu selon le voile (#142, part révélée 0 à 1, calée sur le geste) : voilée, bras, manches et faux voilés de noir
--- et à demi transparents (discrets) ; révélée, pleins, texture visible.
+-- Rendu selon le voile (#142, part révélée 0 à 1, calée sur le geste) : voilée, bras et faux un peu assombris (ils sont
+-- vus à travers la gaze, qui les voile déjà : à demi transparents derrière elle, ils se perdaient) ; révélée, pleins.
 DeathViewmodelPose.LOOK = table.freeze({
-	veiled = { transparency = 0.35, fill = 0.15 },
+	veiled = { transparency = 0, fill = 0.65 },
 	revealed = { transparency = 0, fill = 1 },
 })
 DeathViewmodelPose.FADE_TIME = 0.3
@@ -414,12 +417,11 @@ function DeathViewmodelPose.keyed(keys, age: number): Pose
 	return table.clone(cached(keys[#keys].pose))
 end
 
--- Cette méthode permet de donner l'angle horizontal du poignet gauche vu de la caméra (radians, positif à droite, 0 au
--- centre) lorsque la cape suit la main qui la referme (Shared.DeathDrape).
-function DeathViewmodelPose.leftHandAngle(deltas: { [string]: CFrame }): number
-	local b = BY_NAME.L_Hand
-	local p = Keys.VIEW * (deltas.L_Hand * b.head)
-	return math.atan2(p.X, -p.Z)
+-- Cette méthode permet de donner le point de prise de la main gauche dans l'espace de la caméra (milieu du majeur, là
+-- où les doigts replient le tissu) lorsque la gaze suit la main qui la tient (Shared.DeathGauze).
+function DeathViewmodelPose.gripPoint(deltas: { [string]: CFrame }): Vector3
+	local b = BY_NAME.L_Middle2
+	return Keys.VIEW * (deltas.L_Middle2 * b.head)
 end
 
 -- Cette méthode permet de lire le fauchage à l'avancée `p` de l'invite lorsque l'état Reap est rendu : fondu lissé

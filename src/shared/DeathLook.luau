@@ -1,11 +1,15 @@
 -- Rendu de la Mort selon qui la regarde (#80, voilée / révélée #142, docs/design.md « La Mort ») : règles pures lues à
--- chaque frame par Client.DeathView (transparences, trouble) et Client.CloakAnimator (gestes du corps, cape),
--- indépendantes du modèle (la faux, `Scythe`, est retrouvée par son nom).
--- - Un mortel : voilée, un trouble (l'air ondule dans le volume de la silhouette, à peine devinable, un filet de fumée
---   au ras du sol et quelques braises) : presque rien dans le noir, lisible de près dans une zone éclairée ; révélée,
---   le vrai modèle et la faux. Les transitions sont calées sur le geste (veilFrame) : en se révélant, la capuche se
---   rabat, la cape se déploie et la silhouette sort du trouble ; en se voilant, la cape s'enroule et la silhouette se
---   dissout dans le trouble.
+-- chaque frame par Client.DeathView (transparences, trouble dans le faisceau), Client.CloakAnimator (gestes du corps,
+-- cape) et Client.DeathCues (traces et signal de révélation), indépendantes du modèle (la faux, `Scythe`, est retrouvée
+-- par son nom).
+-- - Un mortel (itération 2 de #142) : voilée, la Mort est invisible, quel que soit l'éclairage : rien sur le corps, ni
+--   trouble, ni fumée. Seules des traces discrètes la trahissent de près (TRACES : lampes et lampes torche qui
+--   vacillent faiblement, buée de respiration du mortel, givre au sol à chacun de ses pas, frôlement de tissu), et un
+--   léger trouble là où elle se tient quand elle est dans le faisceau d'une lampe torche (BEAM, attribut DeathInBeam).
+--   Révélée, le vrai modèle et la faux. Les transitions sont calées sur le geste (veilFrame) : en se révélant, le vrai
+--   modèle apparaît à partir de rien pendant que la capuche se rabat et que la cape se déploie ; en se voilant, la cape
+--   s'enroule et il se dissout jusqu'à disparaître. Le signal de révélation (REVEAL_SIGNAL) reste nettement plus fort
+--   que les traces.
 -- - La Mort elle-même (vue libre, hors première personne) : son corps et sa faux toujours visibles, voilés de noir
 --   tant qu'elle est voilée, pleins révélée.
 local DeathRules = require(script.Parent.DeathRules)
@@ -20,19 +24,40 @@ DeathLook.View = table.freeze({ Self = "Self", Mortal = "Mortal" })
 -- Voile de la Mort sur son propre corps (transparence du remplissage) : voilée / révélée
 DeathLook.SELF_VEIL = table.freeze({ veiled = 0.6, revealed = 0.05 })
 
--- Trouble vu d'un mortel (#142) : part visible selon la lumière sur la Mort (attribut DeathLit) et la distance au
--- regard. Éclairée : pleinement lisible jusqu'à `near` studs, plus rien à `far` ; dans le noir : au plus `dark`, et
--- seulement tout près.
-DeathLook.TROUBLE_SIGHT = table.freeze({
-	lit = table.freeze({ amount = 1, near = 15, far = 25 }),
-	dark = table.freeze({ amount = 0.15, near = 6, far = 14 }),
-})
--- Rendu du trouble à pleine force : transparence des volumes de verre (le matériau Glass déforme ce qu'il y a
--- derrière : l'air ondule) et du remplissage sombre qui laisse deviner la silhouette ; la poussée de la révélation
--- monte au-delà de 1 (`swell`)
-DeathLook.TROUBLE = table.freeze({ glass = 0.8, fill = 0.88, swell = 1.5 })
+-- Trouble dans le faisceau d'une lampe torche (#142, itération 2) : la Mort voilée prise dans un faisceau (attribut
+-- DeathInBeam) fait onduler l'air là où elle se tient, pleinement jusqu'à `near` studs du regard, plus rien à `far` ;
+-- transparence des volumes de verre à pleine force (le matériau Glass déforme ce qu'il y a derrière : un léger
+-- trouble, sans remplissage ni contour). Hors du faisceau : rien.
+DeathLook.BEAM = table.freeze({ near = 12, far = 18, glass = 0.9 })
 -- Ondulation rapide de l'air (en plus de l'onde lente du flanc) : part de la taille de chaque volume, pulsation (rad/s)
 DeathLook.SHIMMER = table.freeze({ amount = 0.05, speed = 7.3 })
+
+-- Traces de la Mort voilée pour un mortel (#142, itération 2), locales à son client (Client.DeathCues), toutes de près :
+-- - lampes de la maison et lampes torche à moins de `flicker.radius` studs d'elle : leur éclat baisse au hasard d'au
+--   plus `flicker.depth` (de plus en plus fort jusqu'à `flicker.full` studs), sans coupure franche ;
+-- - buée de respiration du mortel à moins de `breath.radius` studs : `breath.puff` volutes pâles toutes les
+--   `breath.period` secondes ;
+-- - givre au sol à chacun de ses pas (un pas tous les `frost.step` studs glissés, en quinconce de `frost.side` studs),
+--   qui s'efface en `frost.life` secondes (transparence de départ `frost.start`), posé seulement à moins de
+--   `frost.range` studs du mortel ;
+-- - frôlement de tissu (son provisoire) qui porte à `sound.radius` studs, plus fort quand elle glisse.
+DeathLook.TRACES = table.freeze({
+	flicker = table.freeze({ radius = 15, full = 3, depth = 0.3 }),
+	breath = table.freeze({ radius = 12, period = 2.6, puff = 3 }),
+	frost = table.freeze({ step = 2.6, side = 0.45, life = 3.5, start = 0.35, range = 30 }),
+	sound = table.freeze({ radius = 12, volume = 0.35 }),
+})
+-- Signal de révélation (docs/design.md « Se révéler », dans DeathRules.REVEAL_SIGNAL_RADIUS studs), le moment fort :
+-- éclat des lampes tiré à chaque image entre `flickerLow` et 1 avec des coupures franches (`cut` : part des images
+-- éteintes), buée de `breathPuff` volutes toutes les `breathPeriod` secondes pendant `breathTime`, souffle grave
+DeathLook.REVEAL_SIGNAL = table.freeze({
+	flickerLow = 0.15,
+	cut = 0.18,
+	breathPuff = 10,
+	breathPeriod = 0.9,
+	breathTime = 3,
+	volume = 1.4,
+})
 
 -- Cette méthode permet de lisser une montée de 0 à 1 entre `a` et `b` (secondes) lorsqu'un geste est calé dans le
 -- temps.
@@ -64,7 +89,7 @@ DeathLook.VEIL_KEYS = table.freeze({
 
 export type VeilFrame = {
 	body: number, -- part visible du vrai modèle (0 : caché, 1 : plein)
-	trouble: number, -- force du trouble (0 : aucun, 1 : voilée ; plus pendant la poussée de la révélation)
+	trouble: number, -- part du trouble possible dans un faisceau (0 : aucun, 1 : voilée)
 	flare: number, -- cape déployée (0 à 1) : les lambeaux s'écartent du corps
 	wrap: number, -- cape enroulée (0 à 1) : les lambeaux se referment et tournent autour du corps
 	from: string, -- geste : pose clé de départ, d'arrivée et part de l'arrivée
@@ -90,17 +115,16 @@ function DeathLook.keyAt(keys, age: number): (string, string, number)
 end
 
 -- Cette méthode permet de donner ce qu'il faut montrer du corps de la Mort dans un état de voile, `age` secondes après
--- son début (DeathRules.veilProgress fois la durée) : part du vrai modèle, force du trouble, cape déployée ou enroulée,
--- geste. Révélation : le trouble enfle (l'air se déchire) pendant que la main monte à la capuche, la silhouette en sort
--- pendant que la capuche se rabat et que la cape se déploie, la faux se dresse. Voile : la cape s'enroule pendant que la
--- main la referme, puis la silhouette se dissout dans le trouble.
+-- son début (DeathRules.veilProgress fois la durée) : part du vrai modèle, part du trouble (dans un faisceau), cape
+-- déployée ou enroulée, geste. Révélation : le vrai modèle apparaît à partir de rien pendant que la main rabat la
+-- capuche et que la cape se déploie, la faux se dresse. Voile : la cape s'enroule pendant que la main la referme, puis
+-- le corps se dissout jusqu'à disparaître.
 function DeathLook.veilFrame(state: string?, age: number): VeilFrame
 	if state == Veil.Revealing then
 		local from, to, w = DeathLook.keyAt(DeathLook.REVEAL_KEYS, age)
-		local swell = DeathLook.TROUBLE.swell - 1
 		return {
 			body = smooth(0.2, 0.8, age),
-			trouble = (1 + swell * smooth(0.05, 0.3, age)) * (1 - smooth(0.35, 0.9, age)),
+			trouble = 1 - smooth(0.1, 0.5, age),
 			flare = smooth(0.3, 0.65, age) * (1 - smooth(0.7, 1.2, age)),
 			wrap = 0,
 			from = from,
@@ -111,7 +135,7 @@ function DeathLook.veilFrame(state: string?, age: number): VeilFrame
 		local from, to, w = DeathLook.keyAt(DeathLook.VEIL_KEYS, age)
 		return {
 			body = 1 - smooth(0.6, 1.3, age),
-			trouble = smooth(0.5, 1.1, age),
+			trouble = smooth(1, 1.5, age),
 			flare = 0,
 			wrap = smooth(0.15, 0.75, age) * (1 - smooth(1.4, 2, age)),
 			from = from,
@@ -124,11 +148,46 @@ function DeathLook.veilFrame(state: string?, age: number): VeilFrame
 	return { body = 0, trouble = 1, flare = 0, wrap = 0, from = "Bind", to = "Bind", weight = 0 }
 end
 
--- Cette méthode permet de donner la part visible du trouble pour un mortel lorsque la lumière sur la Mort (`lit`) et
--- la distance au regard sont connues : lisible de près dans une zone éclairée, presque rien dans le noir.
-function DeathLook.troubleSight(lit: boolean, distance: number): number
-	local s = if lit then DeathLook.TROUBLE_SIGHT.lit else DeathLook.TROUBLE_SIGHT.dark
-	return s.amount * (1 - smooth(s.near, s.far, distance))
+-- Cette méthode permet de donner la part visible du trouble pour un mortel lorsque l'on sait si la Mort est dans le
+-- faisceau d'une lampe torche (`inBeam`, attribut DeathInBeam) et à quelle distance du regard elle se tient : rien
+-- hors du faisceau, pleinement de près dedans, plus rien au-delà de BEAM.far.
+function DeathLook.beamSight(inBeam: boolean, distance: number): number
+	if not inBeam then
+		return 0
+	end
+	return 1 - smooth(DeathLook.BEAM.near, DeathLook.BEAM.far, distance)
+end
+
+-- Cette méthode permet de savoir si la Mort laisse des traces lorsque son état de voile est connu : voilée seulement
+-- (en transition, révélée ou se voilant, c'est le vrai modèle et le signal qui comptent).
+function DeathLook.leavesTraces(state: string?): boolean
+	return state == nil or state == Veil.Veiled
+end
+
+-- Cette méthode permet de donner de combien l'éclat d'une lampe peut baisser au plus (0 à TRACES.flicker.depth)
+-- lorsque la Mort voilée est à `distance` studs d'elle : rien au-delà du rayon, de plus en plus fort jusqu'à `full`.
+function DeathLook.flickerDepth(distance: number): number
+	local f = DeathLook.TRACES.flicker
+	return f.depth * (1 - smooth(f.full, f.radius, distance))
+end
+
+-- Cette méthode permet de savoir si un mortel souffle de la buée lorsque la Mort voilée est à `distance` studs de lui.
+function DeathLook.breathes(distance: number): boolean
+	return distance <= DeathLook.TRACES.breath.radius
+end
+
+-- Cette méthode permet de donner la transparence d'une trace de givre `age` secondes après le pas qui l'a posée : nette
+-- au départ, effacée en TRACES.frost.life secondes (1 ensuite).
+function DeathLook.frostTransparency(age: number): number
+	local f = DeathLook.TRACES.frost
+	return f.start + (1 - f.start) * smooth(0, f.life, age)
+end
+
+-- Cette méthode permet de donner le volume du frôlement pour un mortel lorsque la Mort voilée glisse à `speed` studs/s :
+-- un souffle à peine audible immobile, plus fort quand elle file (le son lui-même s'éteint à TRACES.sound.radius).
+function DeathLook.rustleVolume(speed: number): number
+	local s = DeathLook.TRACES.sound
+	return s.volume * (0.35 + 0.65 * math.clamp(speed / DeathRules.SPEED_VEILED, 0, 1))
 end
 
 -- Déplacement d'une frame à l'autre au-delà duquel la Mort a été téléportée (dissipée par un faisceau, reformée
@@ -149,9 +208,9 @@ function DeathLook.jumped(previous: Vector3?, current: Vector3?, dt: number): bo
 end
 
 -- Cette méthode permet de cacher tout ce qu'un mortel voit de la Mort lorsqu'elle vient d'être téléportée (couches
--- vides : ni corps, ni trouble, ni fumée).
+-- vides : ni corps, ni trouble).
 function DeathLook.hidden(): Layers
-	return { body = 1, fill = 1, glass = 1, smoke = 0, modelSmoke = false }
+	return { body = 1, fill = 1, glass = 1, modelSmoke = false }
 end
 
 -- Cette méthode permet de rapprocher une valeur de sa cible à chaque frame lorsqu'un fondu est en cours : `riseTime`
@@ -169,16 +228,15 @@ export type Layers = {
 	-- transparence locale du corps et de la faux (1 : invisible) ; 0 pour Self (Client.DeathView ne touche pas au
 	-- corps du joueur Mort : la caméra à la première personne s'en charge)
 	body: number,
-	-- Self : transparence du voile noir de son corps ; mortel : remplissage sombre du trouble (1 : aucun)
+	-- Self : transparence du voile noir de son corps (1 pour un mortel : aucun remplissage)
 	fill: number,
-	glass: number, -- transparence des volumes de verre du trouble (1 : aucun)
-	smoke: number, -- part (0 à 1) du filet de fumée et des braises du trouble
+	glass: number, -- transparence des volumes de verre du trouble dans un faisceau (1 : aucun)
 	-- fumées du modèle lui-même (HemSmoke...) : coupées tant que le vrai corps n'est pas montré
 	modelSmoke: boolean,
 }
 
 -- Cette méthode permet de calculer ce qu'il faut dessiner lorsque l'état de voile est rendu (`frame`, veilFrame) et que
--- la part visible du trouble pour ce regard est connue (`sight`, troubleSight ; ignorée pour Self).
+-- la part visible du trouble pour ce regard est connue (`sight`, beamSight ; ignorée pour Self).
 function DeathLook.layers(view: string, frame: VeilFrame, sight: number): Layers
 	if view == DeathLook.View.Self then
 		local v = DeathLook.SELF_VEIL
@@ -186,18 +244,14 @@ function DeathLook.layers(view: string, frame: VeilFrame, sight: number): Layers
 			body = 0,
 			fill = v.veiled + (v.revealed - v.veiled) * frame.body,
 			glass = 1,
-			smoke = 0,
 			modelSmoke = true,
 		}
 	end
-	local t = DeathLook.TROUBLE
-	local strength = math.clamp(frame.trouble * sight, 0, t.swell)
+	local strength = math.clamp(frame.trouble * sight, 0, 1)
 	return {
 		body = 1 - frame.body,
-		fill = 1 - math.min((1 - t.fill) * strength, 1),
-		glass = 1 - math.min((1 - t.glass) * strength, 1),
-		-- le filet de fumée et les braises suivent la vue, comme le verre : presque rien dans le noir ni au loin
-		smoke = math.clamp(frame.trouble * sight, 0, 1),
+		fill = 1,
+		glass = 1 - (1 - DeathLook.BEAM.glass) * strength,
 		modelSmoke = frame.body >= 0.5,
 	}
 end
@@ -241,25 +295,23 @@ function DeathLook.bounds(root: CFrame, boxes: { Box }): Bounds?
 	return { bottom = bottom, top = top, radius = radius }
 end
 
--- Volume du trouble vu d'un mortel (#142, forme de la colonne d'ombre de #98) : des ellipsoïdes très recouvrants dont
--- la réunion donne un flanc lisse (revue : pas de pile de boules), rendus en verre (l'air ondule) sous un remplissage
--- sombre à peine visible. Du sol au centre de la capuche, des couches serrées
+-- Volume du trouble dans un faisceau (#142, forme de la colonne d'ombre de #98) : des ellipsoïdes très recouvrants dont
+-- la réunion donne un flanc lisse (revue : pas de pile de boules), rendus en verre (l'air ondule), sans remplissage. Du
+-- sol au centre de la capuche, des couches serrées
 -- (demi-hauteur OVERLAP fois leur écart) dont la largeur suit un profil lissé : évasé vers le sol, régulier, à peine
 -- plus large aux épaules, rétréci vers la capuche ; leur centre suit les anneaux d'os de la robe (le bas ondule et
 -- traîne avec la cape) puis la tête penchée ; une onde lente, différente à gauche et à droite, déforme doucement le
 -- flanc (revue : pas une chaussette régulière). Au sommet, la pointe de capuche ; au sol, une jupe basse pas plus
--- large que le pied et, en glissant, une langue qui s'effile vers l'arrière (fondues dans la fumée du sol). Le bord
--- bouillonne par la fumée (Client.DeathView), pas par la géométrie.
+-- large que le pied et, en glissant, une langue qui s'effile vers l'arrière.
 -- Profil : demi-largeur en part de la hauteur sol -> sommet, à des hauteurs (part du sol au centre de la capuche) ;
 -- profondeur (avant-arrière) en part de la largeur (la même partout : une capuche plus creuse que le corps faisait
 -- une bosse de profil) ; dôme de la capuche sous le sommet (part de la hauteur) ; centre de la capuche (part de la
 -- hauteur) ; onde du flanc (part de la largeur, période à droite et à gauche en secondes ; au plus une demi-onde sur
 -- la hauteur) ; pointe (demi-hauteur en part de la hauteur, largeur en part de la capuche, penchée vers l'arrière en
 -- radians) ; jupe (demi-largeur en part de la largeur du bas, demi-hauteur visible en studs) ; hauteur sous laquelle
--- les couches ne descendent pas (studs : le pied se perd dans la fumée du sol au lieu de toucher le plancher en ellipse
--- nette) ; langue (demi-longueur
--- par stud de traîne, demi-largeur en part de la largeur du bas, demi-hauteur en studs) ; recul du bas par stud/s de
--- vitesse et au plus (studs) ; flancs de fumée (bandes, en part du sol au centre de la capuche : sous les épaules).
+-- les couches ne descendent pas (studs : pas d'ellipse nette posée sur le plancher) ; langue (demi-longueur par stud
+-- de traîne, demi-largeur en part de la largeur du bas, demi-hauteur en studs) ; recul du bas par stud/s de vitesse et
+-- au plus (studs).
 DeathLook.COLUMN = table.freeze({
 	LAYERS = 16,
 	OVERLAP = 3,
@@ -288,7 +340,6 @@ DeathLook.COLUMN = table.freeze({
 	TAIL_HEIGHT = 0.12,
 	TRAIL = 0.12,
 	TRAIL_MAX = 1.8,
-	FLANK_BANDS = table.freeze({ table.freeze({ 0.04, 0.32 }), table.freeze({ 0.32, 0.55 }) }),
 })
 
 export type ColumnInput = {
@@ -298,19 +349,12 @@ export type ColumnInput = {
 	hem: Vector3?, -- centre de l'anneau d'os du bas de la robe (monde), s'il y en a
 	mid: Vector3?, -- centre de l'anneau d'os du milieu de la robe (monde)
 	head: Vector3?, -- centre de la tête (seuls X et Z comptent : la tête penchée)
-	camera: Vector3?, -- position de la caméra : les fumées du bord partent des flancs tels qu'elle les voit
 	velocity: Vector3,
 	t: number,
 }
 export type Ellipsoid = { cframe: CFrame, size: Vector3 }
 export type Column = {
 	pieces: { Ellipsoid }, -- toujours le même nombre (DeathLook.columnPieces), dans le même ordre
-	-- volumes des fumées du bord, vus de la caméra : bas gauche, bas droit, haut gauche, haut droit ; l'axe X de chacun
-	-- pointe vers l'extérieur de la silhouette
-	flanks: { Ellipsoid },
-	body: Ellipsoid, -- volume de la colonne, d'où part la déchirure
-	tail: Ellipsoid, -- volume de la langue, d'où part la fumée qui la couvre en glissant
-	floor: Ellipsoid, -- volume au ras du sol (la jupe), d'où partent la fumée qui lèche le sol et les braises
 }
 
 -- Cette méthode permet de donner le nombre de morceaux de la colonne lorsque le rendu les crée : couches, pointe de
@@ -356,8 +400,8 @@ local function spineAt(points: { Vector3 }, y: number): Vector3
 	return Vector3.new(last.X, y, last.Z)
 end
 
--- Cette méthode permet de placer le volume du trouble à l'instant t lorsqu'un mortel voit la Mort voilée : ellipsoïdes
--- (repère et taille) et volumes des fumées, en coordonnées monde.
+-- Cette méthode permet de placer le volume du trouble à l'instant t lorsqu'un mortel voit la Mort voilée dans un
+-- faisceau : ellipsoïdes (repère et taille), en coordonnées monde.
 function DeathLook.column(input: ColumnInput): Column
 	local C = DeathLook.COLUMN
 	local root = input.root
@@ -450,57 +494,7 @@ function DeathLook.column(input: ColumnInput): Column
 		size = Vector3.new(2 * tailW, 2 * C.TAIL_HEIGHT, 2 * tailHalf),
 	})
 
-	-- Flancs vus de la caméra (sans caméra : côtés de la Mort), en deux bandes sous les épaules (revue : pas de fumée
-	-- en cornes autour de la capuche) ; chacun posé juste en deçà du bord de la silhouette, son axe X vers l'extérieur
-	local side = right
-	if input.camera then
-		local view = Vector3.new(center.X - input.camera.X, 0, center.Z - input.camera.Z)
-		if view.Magnitude > 1e-3 then
-			side = view.Unit:Cross(up)
-		end
-	end
-	-- Cette méthode permet de donner le rayon de la silhouette dans la direction `dir` à la hauteur u lorsque les flancs
-	-- sont posés (ellipse de la couche, profondeur comprise).
-	local function radius(dir: Vector3, u: number): number
-		local w = DeathLook.columnWidth(u) * height
-		return w * math.sqrt(dir:Dot(right) ^ 2 + (C.DEPTH * dir:Dot(look)) ^ 2)
-	end
-	local flanks = {}
-	for _, band in C.FLANK_BANDS do
-		local u0, u1 = band[1], band[2]
-		local uMid = (u0 + u1) / 2
-		for _, sign in { -1, 1 } do
-			local out = side * sign
-			local y = floorY + uMid * (headY - floorY)
-			local at = spineAt(points, y) + out * radius(out, uMid) * 0.92
-			table.insert(flanks, {
-				cframe = CFrame.fromMatrix(at, out, up, out:Cross(up)),
-				size = Vector3.new(0.3, (u1 - u0) * (headY - floorY), 0.8),
-			})
-		end
-	end
-
-	local bodyW = 2 * C.PROFILE[4][2] * height
-	local bodyMid = spineAt(points, (floorY + shoulderY) / 2)
-	return {
-		pieces = pieces,
-		flanks = flanks,
-		body = {
-			cframe = CFrame.new(bodyMid) * heading,
-			size = Vector3.new(bodyW, shoulderY - floorY, bodyW * C.DEPTH),
-		},
-		-- disque plus large que le pied, un peu au-dessus du sol : près de la moitié de la fumée qui y naît est hors du
-		-- pied, devant compris, et casse son bord (au ras du sol, le plancher en cachait la moitié basse ; posée sur la
-		-- colonne, elle disparaît sous son remplissage)
-		floor = {
-			cframe = CFrame.new(footAt + up * 0.35) * heading,
-			size = Vector3.new(2 * baseW * 1.35, 0.2, 2 * baseW * C.DEPTH * 1.35),
-		},
-		tail = {
-			cframe = CFrame.lookAt(tailAt + up * 0.15, tailAt + up * 0.15 + back),
-			size = Vector3.new(2 * tailW, 0.3, 2 * tailHalf),
-		},
-	}
+	return { pieces = pieces }
 end
 
 return DeathLook

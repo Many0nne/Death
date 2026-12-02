@@ -121,8 +121,6 @@ return function(T, Loader)
 			for _, state in { Veil.Veiled, Veil.Revealing, Veil.Veiling } do
 				T.expectEqual(DeathRules.canStrike(state), false, state)
 			end
-			T.expectEqual(DeathRules.isShown(Veil.Veiled), false)
-			T.expectEqual(DeathRules.isShown(Veil.Revealing), true)
 		end)
 
 		T.it("âge publié : depuis l'instant de début, ou la part figée de la durée (debug)", function()

@@ -1,11 +1,11 @@
--- Rendu de la Mort (client), d'après les attributs du serveur (LightRole, DeathVeil, DeathVeilAt, DeathLit) et les
+-- Rendu de la Mort (client), d'après les attributs du serveur (LightRole, DeathVeil, DeathVeilAt, DeathInBeam) et les
 -- règles pures de Shared.DeathLook (#80, voilée / révélée #142) :
--- - pour un mortel : voilée, un trouble (#142) : l'air ondule dans le volume de sa silhouette (volumes en verre, qui
---   déforment ce qu'il y a derrière, sous un remplissage sombre à peine visible), un filet de fumée au ras du sol et
---   quelques braises ; presque rien dans le noir, lisible de près dans une zone éclairée. Révélée, le vrai modèle et la
---   faux. Les transitions suivent le geste (Shared.DeathLook.veilFrame) : en se révélant, le trouble enfle et se
---   déchire (bouffée de fumée) pendant que la silhouette en sort ; en se voilant, elle s'y dissout. La colonne d'ombre
---   de la v1 est retirée ;
+-- - pour un mortel : voilée, rien (#142, itération 2), quel que soit l'éclairage ; seulement, quand elle est dans le
+--   faisceau d'une lampe torche (DeathInBeam) et assez près, un léger trouble là où elle se tient : l'air ondule dans
+--   le volume de sa silhouette (volumes en verre, qui déforment ce qu'il y a derrière, sans remplissage ni fumée). Les
+--   traces de près (lampes, buée, givre, frôlement) sont dans Client.DeathCues. Révélée, le vrai modèle et la faux.
+--   Les transitions suivent le geste (Shared.DeathLook.veilFrame) : en se révélant, le vrai modèle apparaît à partir de
+--   rien ; en se voilant, il se dissout jusqu'à disparaître ;
 -- - pour la Mort elle-même : en première personne (manche), son corps et sa faux sont cachés pour elle seule, ses mains
 --   et sa faux sont celles du viewmodel (#91, #74, Client.DeathViewmodel) ; en vue libre, ils restent visibles, voilés
 --   de noir tant qu'elle est voilée, pleins révélée (l'état est aussi dans le HUD, Client.Hud) ;
@@ -30,7 +30,6 @@ local ShadowMemory = require(Shared:WaitForChild("ShadowMemory"))
 
 local LA = LightAttributes
 local View = DeathLook.View
-local Veil = DeathRules.Veil
 
 -- Nom de la faux dans le modèle de la Mort (docs/assets.md)
 local SCYTHE_NAME = "Scythe"
@@ -38,25 +37,8 @@ local SCYTHE_NAME = "Scythe"
 local SHROUD_NAME = "Shroud"
 -- Remplissage du voile de la Mort sur elle-même (inchangé depuis #4)
 local SELF_COLOR = Color3.fromRGB(0, 0, 0)
--- Trouble vu des mortels : remplissage noir bleuté (#96), verre presque neutre (il ne fait que déformer)
-local SHADOW_COLOR = Color3.fromRGB(9, 8, 13)
+-- Trouble dans un faisceau : verre presque neutre (il ne fait que déformer)
 local GLASS_COLOR = Color3.fromRGB(70, 68, 80)
--- Textures de particules fournies avec Roblox
-local SMOKE_TEXTURE = "rbxasset://textures/particles/smoke_main.dds"
--- Fumée de l'ombre (#98) : bouffée ronde, dense au cœur, bord vaporeux (assets/textures/death/shadow_smoke.png, script
--- tools/blender/shadow_smoke.py, asset Image envoyé par Open Cloud) ; celles de Roblox sont trop pâles (smoke_main) ou
--- rondes (explosion01)
-local SHADOW_SMOKE_TEXTURE = "rbxassetid://105518246295498"
-local EMBER_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
--- Débit (particules par seconde) du trouble, à pleine force : fumée qui lèche le sol, fumée laissée derrière en
--- glissant (à pleine vitesse), braises
-local RATES = { lick = 12, trail = 16, embers = 3 }
--- Vitesse (studs/s) à laquelle la fumée laissée derrière coule à plein débit : la Mort voilée
-local TRAIL_SPEED = DeathRules.SPEED_VEILED
--- Bouffées du trouble qui se déchire (la silhouette en sort) ou qui la reprend (instants en secondes dans la transition)
-local TEAR_SMOKE = 26
-local TEAR_EMBERS = 6
-local TEAR_AT = { [Veil.Revealing] = 0.25, [Veil.Veiling] = 0.9 }
 -- Au-delà, sans faux à mettre à part, un seul voile couvre tout le personnage (vue de la Mort sur elle-même)
 local MAX_GROUPS = 8
 -- Rang des os de la robe qui donnent le centre du trouble : milieu et bas de chaque chaîne (Shared.CloakMotion)
@@ -133,23 +115,6 @@ local function newHighlight(adornee: Instance, color: Color3): Highlight
 	return highlight
 end
 
--- Cette méthode permet de créer un émetteur de fumée ou de braises du trouble lorsque les effets d'un corps sont créés
--- (débit nul : il est réglé à chaque frame).
-local function newEmitter(parent: BasePart, props: { [string]: any }): ParticleEmitter
-	local emitter = Instance.new("ParticleEmitter")
-	emitter.Rate = 0
-	emitter.LightInfluence = 0
-	emitter.Shape = Enum.ParticleEmitterShape.Box
-	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-	emitter.Rotation = NumberRange.new(0, 360)
-	emitter.RotSpeed = NumberRange.new(-30, 30)
-	for key, value in props do
-		(emitter :: any)[key] = value
-	end
-	emitter.Parent = parent
-	return emitter
-end
-
 -- Cette méthode permet de créer une pièce locale, ancrée et inerte (ni collision, ni rayon, ni ombre portée) lorsque
 -- les effets d'un corps sont créés.
 local function newPart(name: string, parent: Instance): BasePart
@@ -165,9 +130,9 @@ local function newPart(name: string, parent: Instance): BasePart
 	return part
 end
 
--- Cette méthode permet de créer le volume du trouble (#142) lorsque les effets d'un corps sont créés : un ellipsoïde
--- en verre par morceau (Shared.DeathLook.column : couches serrées, pointe de capuche, jupe ; le verre déforme ce qu'il
--- y a derrière : l'air ondule), sous un remplissage sombre sans contour qui laisse à peine deviner la silhouette.
+-- Cette méthode permet de créer le volume du trouble (#142) lorsqu'un mortel voit une Mort dans un faisceau pour la
+-- première fois : un ellipsoïde en verre par morceau (Shared.DeathLook.column : couches serrées, pointe de capuche,
+-- jupe, langue ; le verre déforme ce qu'il y a derrière : l'air ondule), local à ce client, hors du personnage.
 local function newTrouble(folder: Instance)
 	local model = Instance.new("Model")
 	model.Name = "Trouble"
@@ -185,86 +150,7 @@ local function newTrouble(folder: Instance)
 		table.insert(parts, part)
 	end
 	model.Parent = folder
-	return { model = model, parts = parts, highlight = newHighlight(model, SHADOW_COLOR) }
-end
-
--- Cette méthode permet de créer le trouble et ses fumées (filet au ras du sol, traînée, braises, déchirure) lorsqu'un
--- mortel voit une Mort pour la première fois ; locales à ce client, hors du personnage.
-local function newTroubleFx(folder: Instance)
-	local body = newPart("TroubleBody", folder)
-	local floor = newPart("TroubleFloor", folder)
-	local tail = newPart("TroubleTail", folder)
-	local dark = ColorSequence.new(SHADOW_COLOR)
-	return {
-		body = body,
-		floor = floor,
-		tail = tail,
-		trouble = newTrouble(folder),
-		-- Filet de fumée au ras du sol : fumée basse et aplatie qui naît dans un disque plus large que le pied, tout
-		-- autour, et roule au ras du plancher ; accrochée au pied, elle ne reste pas en arrière
-		lick = newEmitter(floor, {
-			Name = "Lick",
-			Shape = Enum.ParticleEmitterShape.Disc,
-			ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
-			LockedToPart = true,
-			Texture = SHADOW_SMOKE_TEXTURE,
-			Color = dark,
-			Squash = NumberSequence.new(-0.3),
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 2) }),
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.1),
-				NumberSequenceKeypoint.new(0.5, 0.4),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-			Lifetime = NumberRange.new(0.9, 1.4),
-			Speed = NumberRange.new(0.1, 0.4),
-			Drag = 2,
-			Acceleration = Vector3.new(0, 0.1, 0),
-		}),
-		-- Traînée en glissant : elle naît sous la Mort et y reste accrochée (jamais plus loin que la langue du volume)
-		trail = newEmitter(tail, {
-			Name = "Trail",
-			LockedToPart = true,
-			Texture = SHADOW_SMOKE_TEXTURE,
-			Color = dark,
-			Squash = NumberSequence.new(-0.3),
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 1.6) }),
-			Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.2),
-				NumberSequenceKeypoint.new(0.5, 0.5),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-			Lifetime = NumberRange.new(0.5, 0.8),
-			Speed = NumberRange.new(0, 0.3),
-			Drag = 2,
-		}),
-		-- Quelques braises claires qui montent de la fumée : un repère, rare, dans le noir
-		embers = newEmitter(floor, {
-			Name = "Embers",
-			Texture = EMBER_TEXTURE,
-			Color = ColorSequence.new(Color3.fromRGB(215, 200, 180), Color3.fromRGB(120, 105, 95)),
-			LightEmission = 0.6,
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.16), NumberSequenceKeypoint.new(1, 0) }),
-			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.25), NumberSequenceKeypoint.new(1, 1) }),
-			Lifetime = NumberRange.new(1.6, 2.6),
-			Speed = NumberRange.new(0.4, 1.2),
-			SpreadAngle = Vector2.new(30, 30),
-			Acceleration = Vector3.new(0, 0.8, 0),
-		}),
-		-- Déchirure : bouffée rapide qui s'écarte du corps, quand la silhouette sort du trouble ou s'y dissout
-		tear = newEmitter(body, {
-			Name = "Tear",
-			Enabled = false, -- bouffées seulement (Emit)
-			Texture = SMOKE_TEXTURE,
-			Color = dark,
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 2) }),
-			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) }),
-			Lifetime = NumberRange.new(0.4, 0.7),
-			Speed = NumberRange.new(4, 7),
-			SpreadAngle = Vector2.new(180, 180),
-			Drag = 4,
-		}),
-	}
+	return { model = model, parts = parts }
 end
 
 -- Cette méthode permet d'appliquer la transparence locale au corps et à la faux lorsque leur part visible change ;
@@ -306,24 +192,22 @@ local function ringCenter(bones: { Bone }): Vector3?
 	return sum / #bones
 end
 
--- Cette méthode permet de régler le verre et le remplissage du trouble lorsque leur transparence change d'un pas.
-local function setTrouble(state, trouble, glass: number, fill: number)
-	local g, f = quantize(glass), quantize(fill)
-	if state.troubleLevel == g * 10 + f then
+-- Cette méthode permet de régler le verre du trouble lorsque sa transparence change d'un pas.
+local function setTrouble(state, trouble, glass: number)
+	local g = quantize(glass)
+	if state.troubleLevel == g then
 		return
 	end
-	state.troubleLevel = g * 10 + f
+	state.troubleLevel = g
 	for _, part in trouble.parts do
 		part.Transparency = g
 	end
-	trouble.highlight.Enabled = f < 1
-	trouble.highlight.FillTransparency = f
 end
 
--- Cette méthode permet de poser le trouble à chaque frame lorsqu'un mortel voit la Mort (Shared.DeathLook.column) :
--- sol réel sous elle, centre des anneaux d'os de la robe, tête penchée, vitesse, ondulation de l'air ; place aussi les
--- volumes des fumées.
-local function placeTrouble(state, fx)
+-- Cette méthode permet de poser le trouble à chaque frame lorsqu'un mortel voit la Mort dans un faisceau
+-- (Shared.DeathLook.column) : sol réel sous elle, centre des anneaux d'os de la robe, tête penchée, vitesse, ondulation
+-- de l'air.
+local function placeTrouble(state, trouble)
 	local root = state.root
 	local rootCFrame = root.CFrame
 	-- vrai sol sous la Mort (rayon qui ignore son corps et les effets) ; à défaut, le bas du corps
@@ -332,7 +216,7 @@ local function placeTrouble(state, fx)
 		-- seules les pièces qui portent comptent (pas les ancres invisibles de la maison ni une batterie posée)
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { state.character, fx.body.Parent }
+		params.FilterDescendantsInstances = { state.character, trouble.model.Parent }
 		params.RespectCanCollide = true
 		state.floorParams = params
 	end
@@ -349,7 +233,6 @@ local function placeTrouble(state, fx)
 		hem = ringCenter(state.rings.hem),
 		mid = ringCenter(state.rings.mid),
 		head = if shroud and shroud.Parent then shroud.Position else nil,
-		camera = if workspace.CurrentCamera then workspace.CurrentCamera.CFrame.Position else nil,
 		velocity = root.AssemblyLinearVelocity,
 		t = t,
 	})
@@ -360,15 +243,9 @@ local function placeTrouble(state, fx)
 		sizes[k] = piece.size
 	end
 	for k, size in DeathLook.shimmer(sizes, t) do
-		fx.trouble.parts[k].Size = size
+		trouble.parts[k].Size = size
 	end
-	workspace:BulkMoveTo(fx.trouble.parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
-	fx.body.Size = column.body.size
-	fx.body.CFrame = column.body.cframe
-	fx.floor.Size = column.floor.size
-	fx.floor.CFrame = column.floor.cframe
-	fx.tail.Size = column.tail.size
-	fx.tail.CFrame = column.tail.cframe
+	workspace:BulkMoveTo(trouble.parts, frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 -- Cette méthode permet de lister les Morts à rendre lorsque la frame commence : les joueurs de rôle Mort (attributs sur
@@ -392,7 +269,7 @@ end
 -- Cette méthode permet de démarrer le rendu de la Mort lorsque le client se lance.
 function DeathView.start()
 	local localPlayer = Players.LocalPlayer
-	-- Effets locaux du trouble (hors des personnages : ni ombre portée, ni transparence à poser)
+	-- Trouble local (hors des personnages : ni ombre portée, ni transparence à poser)
 	local fxFolder = Instance.new("Folder")
 	fxFolder.Name = "DeathTroubleFx"
 	fxFolder.Parent = workspace
@@ -458,7 +335,7 @@ function DeathView.start()
 	end
 
 	-- Cette méthode permet de rendre au personnage son apparence et ses sons lorsqu'il n'est plus la Mort : valeurs
-	-- d'origine rétablies, voiles, trouble et fumées détruits.
+	-- d'origine rétablies, voiles et trouble détruits.
 	local function release(character: Model)
 		local state = tracked[character]
 		tracked[character] = nil
@@ -469,11 +346,8 @@ function DeathView.start()
 		if state.scytheHighlight then
 			state.scytheHighlight:Destroy()
 		end
-		if state.fx then
-			state.fx.body:Destroy()
-			state.fx.floor:Destroy()
-			state.fx.tail:Destroy()
-			state.fx.trouble.model:Destroy()
+		if state.trouble then
+			state.trouble.model:Destroy()
 		end
 		for sound, volume in state.muted do
 			if sound.Parent then
@@ -517,59 +391,26 @@ function DeathView.start()
 		end
 	end
 
-	-- Cette méthode permet d'éteindre le trouble et ses fumées lorsque la Mort est révélée ou n'est plus mesurable :
-	-- `clear` retire aussi les fumées en vol.
-	local function hideFx(state, clear: boolean)
-		local fx = state.fx
-		if not fx then
-			return
-		end
-		setTrouble(state, fx.trouble, 1, 1)
-		for _, emitter in { fx.lick, fx.trail, fx.embers } do
-			emitter.Enabled = false
-		end
-		if clear then
-			for _, emitter in { fx.lick, fx.trail, fx.embers, fx.tear } do
-				emitter:Clear()
+	-- Cette méthode permet de régler et poser le trouble à chaque frame lorsqu'un mortel voit une Mort : verre selon la
+	-- vue (`layers`), posé seulement quand il se voit ; caché quand le corps n'est plus mesurable (racine ou pièces
+	-- disparues : rien ne doit rester à l'ancienne place).
+	local function renderTrouble(state, layers: DeathLook.Layers)
+		local measurable = state.root ~= nil and state.bounds ~= nil
+		if not state.trouble then
+			if not measurable or layers.glass >= 1 then
+				return
 			end
+			state.trouble = newTrouble(fxFolder)
 		end
-	end
-
-	-- Cette méthode permet de régler et placer le trouble et ses fumées à chaque frame lorsqu'un mortel voit une Mort :
-	-- verre et remplissage selon la vue (`layers`), débits selon la force du trouble, bouffée quand la silhouette en sort
-	-- ou s'y dissout (`tearing`).
-	local function renderFx(state, layers: DeathLook.Layers, tearing: boolean)
-		if not state.root or not state.bounds then
-			-- Corps plus mesurable (racine ou pièces disparues) : rien ne doit rester ni fumer à l'ancienne place
-			hideFx(state, false)
-			return
-		end
-		if not state.fx then
-			state.fx = newTroubleFx(fxFolder)
-		end
-		local fx = state.fx
-		local smoke = layers.smoke
-		local on = smoke > 0.01
-		setTrouble(state, fx.trouble, layers.glass, layers.fill)
-		if on or tearing or layers.glass < 1 then
-			placeTrouble(state, fx)
-		end
-		fx.lick.Rate = RATES.lick * smoke
-		local velocity = state.root.AssemblyLinearVelocity
-		local speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude
-		fx.trail.Rate = RATES.trail * smoke * math.clamp(speed / TRAIL_SPEED, 0, 1)
-		fx.trail.Enabled = on and speed > 0.5
-		fx.embers.Rate = RATES.embers * smoke
-		fx.lick.Enabled = on
-		fx.embers.Enabled = on
-		if tearing then
-			fx.tear:Emit(TEAR_SMOKE)
-			fx.embers:Emit(TEAR_EMBERS)
+		local glass = if measurable then layers.glass else 1
+		setTrouble(state, state.trouble, glass)
+		if glass < 1 then
+			placeTrouble(state, state.trouble)
 		end
 	end
 
 	-- Cette méthode permet de mettre à jour l'apparence de la Mort à chaque frame lorsqu'un joueur (ou un faux joueur)
-	-- a ce rôle : état de voile et geste (Shared.DeathLook.veilFrame), puis corps, voiles, trouble et fumées.
+	-- a ce rôle : état de voile et geste (Shared.DeathLook.veilFrame), puis corps, voiles et trouble.
 	local function render(subject: Instance, character: Model, now: number, dt: number)
 		local state = tracked[character]
 		if not state then
@@ -583,7 +424,6 @@ function DeathView.start()
 				castShadow = setmetatable({}, { __mode = "k" }),
 				emitters = setmetatable({}, { __mode = "k" }),
 				dirty = true,
-				lastAge = math.huge,
 			}
 			state.added = character.DescendantAdded:Connect(function(d)
 				-- Seul ce qui se dessine ou porte la robe change le modèle (pas un son, une soudure ni les voiles)
@@ -636,16 +476,11 @@ function DeathView.start()
 			then (camera.CFrame.Position - state.root.Position).Magnitude
 			else math.huge
 		local layers =
-			DeathLook.layers(View.Mortal, frame, DeathLook.troubleSight(subject:GetAttribute(LA.Lit) == true, distance))
+			DeathLook.layers(View.Mortal, frame, DeathLook.beamSight(subject:GetAttribute(LA.InBeam) == true, distance))
 		-- dissipée et reformée ailleurs : rien ne doit trahir où elle reparaît, le temps que son état de voile arrive
 		local position = if state.root then state.root.Position else nil
 		if DeathLook.jumped(state.position, position, dt) then
 			state.jumpUntil = now + DeathLook.JUMP_HOLD
-			if state.fx then
-				for _, emitter in { state.fx.lick, state.fx.trail, state.fx.embers, state.fx.tear } do
-					emitter:Clear()
-				end
-			end
 		end
 		state.position = position
 		if state.jumpUntil and now < state.jumpUntil then
@@ -657,11 +492,7 @@ function DeathView.start()
 			state.applied = { body = body, modelSmoke = layers.modelSmoke }
 			applyTransparency(character, state, body, body, layers.modelSmoke)
 		end
-		-- bouffée quand la silhouette sort du trouble ou s'y dissout (passage de l'instant prévu dans la transition)
-		local tearAt = if veil then TEAR_AT[veil] else nil
-		local tearing = tearAt ~= nil and state.lastAge < tearAt and age >= tearAt
-		state.lastAge = if tearAt then age else math.huge
-		renderFx(state, layers, tearing)
+		renderTrouble(state, layers)
 	end
 
 	RunService.RenderStepped:Connect(function(dt)

@@ -2,12 +2,13 @@
 -- joueur Mort. La nuit est son milieu : elle y lit les lieux au-dessus de l'ambiance commune (Shared.NightLighting,
 -- inchangée pour les mortels). Les lampes, rougies et renforcées pour elle seule, se lisent comme les endroits où l'on
 -- peut la voir.
--- - Voilée : la vue voilée, teinte froide propre au rôle (violet de nuit), nette jusqu'à 15 studs et brouillée au-delà
---   (profondeur de champ) ; les mortels encore en jeu gardent une silhouette pâle (âme), cachée derrière les murs, en
---   attendant la perception des cœurs (#143).
+-- - Voilée : elle voit à travers la gaze de son voile (Shared.DeathGauze, qui assombrit et porte la trame), avec une
+--   teinte froide légère propre au rôle (violet de nuit), nette jusqu'à 15 studs et brouillée au-delà (profondeur de
+--   champ) ; les mortels encore en jeu gardent une silhouette pâle (âme), cachée derrière les murs, en attendant la
+--   perception des cœurs (#143).
 -- - Révélée : vue normale, nette et sans teinte, plus de silhouettes.
--- Le passage de l'une à l'autre suit le geste (veiledAmount) : la vue s'éclaircit quand la capuche est rabattue, se
--- voile une fois la cape dissoute.
+-- Le passage de l'une à l'autre suit la gaze (veiledAmount) : la vue s'éclaircit pendant que la main la soulève, se
+-- voile pendant qu'elle la ramène sur le visage.
 local DeathRules = require(script.Parent.DeathRules)
 local Match = require(script.Parent.Match)
 
@@ -38,7 +39,8 @@ export type Grade = { Saturation: number, Contrast: number, Brightness: number, 
 
 -- Correction colorimétrique de la Mort : voilée (`veiled`, violet de nuit) et révélée (`revealed`, neutre). Elle
 -- remplace pour elle seule la correction de la nuit, l'effet REPLACES de Lighting (Server.NightAmbience), désactivé
--- localement. Saturation presque neutre pour que les lampes restent rouges face à l'ombre violette ; contraste faible
+-- localement. Teinte voilée allégée depuis la gaze (#142, itération 2 : la gaze violette assombrit déjà, une teinte
+-- forte en plus rendait tout mauve). Saturation presque neutre pour que les lampes restent rouges face à l'ombre violette ; contraste faible
 -- (à 0,3, les marches de bois sombre retombaient au noir). La teinte « brûlée » de la v1 (`dazzled`) est gardée pour
 -- l'éblouissement par la lampe (#145), pas encore branché.
 DeathSight.REPLACES = "NightColor"
@@ -47,7 +49,7 @@ DeathSight.grade = table.freeze({
 		Saturation = -0.1,
 		Contrast = 0.05,
 		Brightness = 0,
-		TintColor = Color3.fromRGB(212, 200, 255),
+		TintColor = Color3.fromRGB(228, 220, 255),
 	}) :: Grade,
 	revealed = table.freeze({
 		Saturation = 0,
@@ -110,13 +112,13 @@ local function smooth(a: number, b: number, t: number): number
 end
 
 -- Cette méthode permet de donner la part voilée de la vue (1 : vue voilée, 0 : vue normale) dans un état de voile,
--- `age` secondes après son début : elle s'éclaircit quand la capuche est rabattue (révélation), se voile une fois la
--- cape dissoute (voile, Shared.DeathDrape).
+-- `age` secondes après son début : elle s'éclaircit pendant que la main soulève la gaze (révélation), se voile pendant
+-- qu'elle la ramène sur le visage (voile, Shared.DeathGauze : REVEAL.grab à REVEAL.gone, VEIL.held à VEIL.release).
 function DeathSight.veiledAmount(state: string?, age: number): number
 	if state == Veil.Revealing then
-		return 1 - smooth(0.35, 0.8, age)
+		return 1 - smooth(0.3, 0.8, age)
 	elseif state == Veil.Veiling then
-		return smooth(1, 1.6, age)
+		return smooth(0.7, 1.3, age)
 	elseif state == Veil.Revealed then
 		return 0
 	end

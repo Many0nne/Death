@@ -116,6 +116,8 @@ return function(T, Loader)
 					"ScytheRaise",
 					"VeilStart",
 					"VeilSweep",
+					"GauzeLow",
+					"GauzeHigh",
 				}
 			do
 				local key = Keys.KEYS[name]
@@ -335,15 +337,25 @@ return function(T, Loader)
 			return P.toCamera(d[bone] * P.BONE[bone].head)
 		end
 
+		-- Cette méthode permet de donner le point de prise de la main gauche à l'écran (fraction) pour un geste à un instant.
+		local function grip(state, age): Vector2?
+			return F.fraction(P.gripPoint(P.fk(P.pose(state, { t = 0, moving = 0, veilAge = age }))))
+		end
+
 		T.it(
-			"révélation : la main gauche monte à la capuche, la rabat hors du cadre par le haut, la faux se dresse",
+			"révélation : la main gauche saisit la gaze en bas du cadre, la soulève jusqu'en haut, la faux se dresse",
 			function()
-				local grab = F.fraction(at(State.Reveal, 0.3, "L_Hand"))
-				assert(grab)
-				T.expect(grab.Y < 0.35, string.format("main en haut du cadre (y %.2f)", grab.Y))
-				local thrown = at(State.Reveal, 0.55, "L_Hand")
-				local f = F.fraction(thrown)
-				T.expect(f == nil or f.Y < 0, "rabattue hors du cadre, par le haut")
+				local low = grip(State.Reveal, 0.3)
+				assert(low)
+				T.expect(low.Y > 0.6 and F.onScreen(low), string.format("prise en bas du cadre (y %.2f)", low.Y))
+				local high = grip(State.Reveal, 0.6)
+				assert(high)
+				T.expect(
+					high.Y < 0.3 and F.onScreen(high),
+					string.format("soulevée en haut du cadre (y %.2f)", high.Y)
+				)
+				local thrown = F.fraction(at(State.Reveal, 0.68, "L_Hand"))
+				T.expect(thrown ~= nil and F.onScreen(thrown), "la main lance la gaze sans sortir du cadre")
 				local raised = F.view(State.Reveal, { t = 0, moving = 0, veilAge = 1.1 })
 				local head = F.fraction(raised.marks.head)
 				T.expect(
@@ -363,11 +375,13 @@ return function(T, Loader)
 			end
 		end)
 
-		T.it("voile : la main gauche part du bord gauche et tire la cape jusqu'au centre du regard", function()
-			local start = P.leftHandAngle(P.fk(P.pose(State.Veil, { t = 0, moving = 0, veilAge = 0.3 })))
-			local sweep = P.leftHandAngle(P.fk(P.pose(State.Veil, { t = 0, moving = 0, veilAge = 0.75 })))
-			T.expect(start < math.rad(-30), string.format("au bord gauche (%.0f°)", math.deg(start)))
-			T.expect(math.abs(sweep) < math.rad(12), string.format("au centre (%.0f°)", math.deg(sweep)))
+		T.it("voile : la main monte en haut du cadre, y reprend la gaze et la ramène jusqu'au bas du cadre", function()
+			local high = grip(State.Veil, 0.62)
+			assert(high)
+			T.expect(high.Y < 0.3 and F.onScreen(high), string.format("reprise en haut du cadre (y %.2f)", high.Y))
+			local low = grip(State.Veil, 1.28)
+			assert(low)
+			T.expect(low.Y > 0.6 and F.onScreen(low), string.format("ramenée en bas du cadre (y %.2f)", low.Y))
 		end)
 
 		T.it("aucun saut : la main gauche avance sans à-coup d'une image à l'autre", function()
@@ -384,14 +398,17 @@ return function(T, Loader)
 	end)
 
 	T.describe("DeathViewmodelPose.look", function()
-		T.it("voilée : bras voilés et allégés ; révélée : tout plein", function()
-			local t0, f0 = P.look(0)
-			local t1, f1 = P.look(1)
-			T.expect(t0 > 0 and f0 < 1, "voilée : discrète")
-			T.expectNear(t1, 0)
-			T.expectNear(f1, 1)
-			local tm = P.look(0.5)
-			T.expect(tm > t1 and tm < t0, "fondu")
-		end)
+		T.it(
+			"voilée : bras assombris, jamais transparents (vus à travers la gaze) ; révélée : tout plein",
+			function()
+				local t0, f0 = P.look(0)
+				local t1, f1 = P.look(1)
+				T.expect(t0 == 0 and f0 < 1, "voilée : assombris")
+				T.expectNear(t1, 0)
+				T.expectNear(f1, 1)
+				local _, fm = P.look(0.5)
+				T.expect(fm > f0 and fm < f1, "fondu")
+			end
+		)
 	end)
 end
