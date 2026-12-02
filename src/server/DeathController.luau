@@ -207,8 +207,8 @@ function DeathController:setRooted(player, rooted: boolean)
 	local saved = self.rooted[player]
 	if rooted and not saved then
 		self.rooted[player] = {
-			jumpHeight = if humanoid then humanoid.JumpHeight else 7.2,
-			jumpPower = if humanoid then humanoid.JumpPower else 50,
+			jumpHeight = if humanoid then humanoid.JumpHeight else 0,
+			jumpPower = if humanoid then humanoid.JumpPower else 0,
 		}
 	elseif not rooted and saved then
 		self.rooted[player] = nil

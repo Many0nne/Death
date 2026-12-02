@@ -5,6 +5,8 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 require(script.NightAmbience).apply(game:GetService("Lighting"))
 local house = require(script.HouseBuilder).build(workspace)
 require(script.WaitingZone).build(workspace)
+-- Pas de saut (#170), pour la Mort comme pour les mortels
+require(script.JumpLock).start(game:GetService("Players"))
 
 -- Les modules de manche s'abonnent aux événements avant le démarrage du service
 local matchService = require(script.MatchService).get()

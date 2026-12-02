@@ -26,7 +26,8 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
 - **Tension** : la Mort sait *à peu près* où l'on est quand on panique ; on ne sait jamais exactement où elle est.
 - **Sans gore** : le coup de faux fait trébucher, chuter, heurter ; jamais de plaie.
 - **Immersif** (codé) : première personne verrouillée pour les deux rôles pendant la manche, sans dézoom. Hors manche
-  (attente, résultat, spectateur), caméra libre. Champ de vision 80°. Un mortel en agonie garde la première personne.
+  (attente, résultat, spectateur), caméra libre. Champ de vision 80°. Un mortel en agonie garde la première personne. **Personne ne saute** (#170,
+  `Server.JumpLock`), ni la Mort ni les mortels : on monte par les escaliers, on peut descendre d'un fenil.
 - **Réalisme sobre** : matériaux réalistes, éclairage avancé, brouillard, palette désaturée.
 
 ## Manche
