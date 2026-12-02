@@ -225,7 +225,8 @@ local BURIED_OCCUPANCY = 0.85
 -- couche enfouie sous le sol ; chaque région de butte est réécrite entièrement (reconstruire la carte ne cumule rien).
 function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
 	local res = 4
-	terrain:SetMaterialColor(Enum.Material.Grass, COLORS.Hill)
+	-- Sol nu (Ground) : l'herbe du Terrain pousserait des touffes, un habillage que le prototype en blocs gris n'a pas
+	terrain:SetMaterialColor(Enum.Material.Ground, COLORS.Hill)
 	for _, hill in layout.hills or {} do
 		local top = math.ceil((hill.height + res) / res) * res
 		local x0 = math.floor((hill.x - hill.radius) / res) * res
@@ -245,7 +246,7 @@ function HouseBuilder.buildTerrain(terrain: Terrain, layout: any)
 						local h = HouseGeometry.groundHeight(layout, x0 + (i - 0.5) * res, z0 + (k - 0.5) * res)
 						occupancy = math.clamp((h - (j - 2) * res) / res, 0, 1)
 					end
-					materials[i][j][k] = if occupancy > 0 then Enum.Material.Grass else Enum.Material.Air
+					materials[i][j][k] = if occupancy > 0 then Enum.Material.Ground else Enum.Material.Air
 					occupancies[i][j][k] = occupancy
 				end
 			end

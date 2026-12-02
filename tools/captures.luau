@@ -142,15 +142,15 @@ local VIEWS: { View } = {
 		name = "yeux-cour-nuit",
 		label = "Aux yeux, dans la cour (nuit)",
 		light = "nuit",
-		camera = { 150, 6, 165 },
-		lookAt = { 240, 5, 215 },
+		camera = { 130, 6, 150 },
+		lookAt = { 230, 5, 215 },
 	},
 	{
 		name = "yeux-cour-jour",
 		label = "Aux yeux, dans la cour (jour)",
 		light = "jour",
-		camera = { 150, 6, 165 },
-		lookAt = { 240, 5, 215 },
+		camera = { 130, 6, 150 },
+		lookAt = { 230, 5, 215 },
 	},
 	{
 		name = "yeux-lisiere-nuit",
@@ -182,17 +182,17 @@ local VIEWS: { View } = {
 	},
 	{
 		name = "repere-jour",
-		label = "Le silo vu du pré du sud (jour)",
+		label = "Le silo vu du pré du sud-ouest (jour)",
 		light = "jour",
-		camera = { 18, 6, 14 },
-		lookAt = { 266, 40, 250 },
+		camera = { 10, 6, 42 },
+		lookAt = { 266, 50, 250 },
 	},
 	{
 		name = "repere-nuit",
-		label = "Le silo vu du pré du sud (nuit)",
+		label = "Le silo vu du pré du sud-ouest (nuit)",
 		light = "nuit",
-		camera = { 18, 6, 14 },
-		lookAt = { 266, 40, 250 },
+		camera = { 10, 6, 42 },
+		lookAt = { 266, 50, 250 },
 	},
 } :: any
 for _, v in VIEWS do

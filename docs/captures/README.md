@@ -37,11 +37,11 @@ l'outil ; la galerie ci-dessous est réécrite par `stamp`. Les zones extérieur
 | Pièce | Niveau | Capture |
 |---|---|---|
 | Salle commune | Rez-de-chaussée | ![](pieces/common.jpg) |
+| Séjour | Rez-de-chaussée | ![](pieces/parlour.jpg) |
 | Couloir | Rez-de-chaussée | ![](pieces/hall.jpg) |
 | Cellier | Rez-de-chaussée | ![](pieces/pantry.jpg) |
-| Séjour | Rez-de-chaussée | ![](pieces/parlour.jpg) |
-| Arrière-cuisine | Rez-de-chaussée | ![](pieces/scullery.jpg) |
 | Escalier | Rez-de-chaussée | ![](pieces/stairs.jpg) |
+| Arrière-cuisine | Rez-de-chaussée | ![](pieces/scullery.jpg) |
 | Palier | Étage | ![](pieces/landing.jpg) |
 | Chambre sud | Étage | ![](pieces/bedroomsouth.jpg) |
 | Chambre nord | Étage | ![](pieces/bedroomnorth.jpg) |
@@ -49,9 +49,24 @@ l'outil ; la galerie ci-dessous est réécrite par `stamp`. Les zones extérieur
 | Grange | Rez-de-chaussée | ![](pieces/nave.jpg) |
 | Remise à foin | Rez-de-chaussée | ![](pieces/bays.jpg) |
 | Mezzanine | Étage | ![](pieces/mezzanine.jpg) |
+| Sellerie | Rez-de-chaussée | ![](pieces/tack.jpg) |
 | Escalier de la grange | Rez-de-chaussée | ![](pieces/barnstairs.jpg) |
+| Étable | Rez-de-chaussée | ![](pieces/stablehall.jpg) |
+| Cases de l'étable | Rez-de-chaussée | ![](pieces/stalls.jpg) |
+| Fenil | Étage | ![](pieces/loft.jpg) |
+| Escalier du fenil | Rez-de-chaussée | ![](pieces/stablestairs.jpg) |
+| Laiterie | Rez-de-chaussée | ![](pieces/dairy.jpg) |
+| Cuisine du commis | Rez-de-chaussée | ![](pieces/bunkkitchen.jpg) |
+| Dortoir | Rez-de-chaussée | ![](pieces/bunkroom.jpg) |
+| Lavoir | Rez-de-chaussée | ![](pieces/washroom.jpg) |
 | Hangar | Rez-de-chaussée | ![](pieces/hangar.jpg) |
-| Étable | Rez-de-chaussée | ![](pieces/stable.jpg) |
+| Atelier | Rez-de-chaussée | ![](pieces/workshop.jpg) |
+| Remise à outils | Rez-de-chaussée | ![](pieces/toolshed.jpg) |
+| Charretterie | Rez-de-chaussée | ![](pieces/cartshed.jpg) |
+| Bergerie | Rez-de-chaussée | ![](pieces/sheepfold.jpg) |
+| Grenier | Rez-de-chaussée | ![](pieces/granary.jpg) |
+| Porcherie | Rez-de-chaussée | ![](pieces/pigsty.jpg) |
+| Poulailler | Rez-de-chaussée | ![](pieces/henhouse.jpg) |
 | Cabane | Rez-de-chaussée | ![](pieces/cabin.jpg) |
 
 <!-- pieces:fin -->
