@@ -154,9 +154,10 @@ function DeathRevealCues.start()
 				breath:Emit(BREATH_PUFF)
 			end
 		end
-		-- lampes qui vacillent
+		-- lampes qui vacillent ; rendues tout de suite si le joueur n'est plus mortel (devenu la Mort, Client.DeathSight
+		-- relève alors leur éclat d'origine)
 		for light, entry in flickering do
-			if not light.Parent or now >= entry.untilAt then
+			if not light.Parent or now >= entry.untilAt or not mortal then
 				light.Brightness = entry.brightness
 				flickering[light] = nil
 			else

@@ -570,7 +570,7 @@ function DeathView.start()
 
 	-- Cette méthode permet de mettre à jour l'apparence de la Mort à chaque frame lorsqu'un joueur (ou un faux joueur)
 	-- a ce rôle : état de voile et geste (Shared.DeathLook.veilFrame), puis corps, voiles, trouble et fumées.
-	local function render(subject: Instance, character: Model, now: number)
+	local function render(subject: Instance, character: Model, now: number, dt: number)
 		local state = tracked[character]
 		if not state then
 			state = {
@@ -637,6 +637,20 @@ function DeathView.start()
 			else math.huge
 		local layers =
 			DeathLook.layers(View.Mortal, frame, DeathLook.troubleSight(subject:GetAttribute(LA.Lit) == true, distance))
+		-- dissipée et reformée ailleurs : rien ne doit trahir où elle reparaît, le temps que son état de voile arrive
+		local position = if state.root then state.root.Position else nil
+		if DeathLook.jumped(state.position, position, dt) then
+			state.jumpUntil = now + DeathLook.JUMP_HOLD
+			if state.fx then
+				for _, emitter in { state.fx.lick, state.fx.trail, state.fx.embers, state.fx.tear } do
+					emitter:Clear()
+				end
+			end
+		end
+		state.position = position
+		if state.jumpUntil and now < state.jumpUntil then
+			layers = DeathLook.hidden()
+		end
 		local body = quantize(layers.body)
 		local applied = state.applied
 		if not applied or applied.body ~= body or applied.modelSmoke ~= layers.modelSmoke then
@@ -650,11 +664,11 @@ function DeathView.start()
 		renderFx(state, layers, tearing)
 	end
 
-	RunService.RenderStepped:Connect(function()
+	RunService.RenderStepped:Connect(function(dt)
 		local now = workspace:GetServerTimeNow()
 		local seen = subjects()
 		for character, subject in seen do
-			render(subject, character, now)
+			render(subject, character, now, dt)
 		end
 		for character in tracked do
 			if not seen[character] then

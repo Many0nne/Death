@@ -131,6 +131,29 @@ function DeathLook.troubleSight(lit: boolean, distance: number): number
 	return s.amount * (1 - smooth(s.near, s.far, distance))
 end
 
+-- Déplacement d'une frame à l'autre au-delà duquel la Mort a été téléportée (dissipée par un faisceau, reformée
+-- ailleurs) : elle glisse à 22 studs/s au plus, moins de 5 studs même à 5 images par seconde ; JUMP_SPEED couvre une
+-- frame plus longue (saccade du client). Après un saut, elle reste cachée JUMP_HOLD secondes, le temps que son état de
+-- voile (remis à voilée par le serveur, Server.DeathController.veilNow) arrive : il peut arriver après sa position.
+DeathLook.JUMP_DISTANCE = 12
+DeathLook.JUMP_SPEED = 44
+DeathLook.JUMP_HOLD = 0.6
+
+-- Cette méthode permet de savoir si la Mort a été téléportée lorsque sa position change d'une frame à l'autre de durée
+-- `dt` (nil : position inconnue, pas de saut).
+function DeathLook.jumped(previous: Vector3?, current: Vector3?, dt: number): boolean
+	if previous == nil or current == nil then
+		return false
+	end
+	return (current - previous).Magnitude > math.max(DeathLook.JUMP_DISTANCE, DeathLook.JUMP_SPEED * dt)
+end
+
+-- Cette méthode permet de cacher tout ce qu'un mortel voit de la Mort lorsqu'elle vient d'être téléportée (couches
+-- vides : ni corps, ni trouble, ni fumée).
+function DeathLook.hidden(): Layers
+	return { body = 1, fill = 1, glass = 1, smoke = 0, modelSmoke = false }
+end
+
 -- Cette méthode permet de rapprocher une valeur de sa cible à chaque frame lorsqu'un fondu est en cours : `riseTime`
 -- secondes pour aller de 0 à 1, `fallTime` pour redescendre (0 : immédiat).
 function DeathLook.approach(current: number, target: number, riseTime: number, fallTime: number, dt: number): number

@@ -253,6 +253,15 @@ function CloakAnimator.start()
 					end
 					-- bras (geste de voile) et manches : le pan suit l'avant-bras dans le monde
 					poseArm(state, frame, dt, clock)
+				elseif state.posed then
+					-- sorti de la vue en plein geste : bras rendus au repos (ils ne restent pas figés)
+					for _, j in state.joints do
+						j.motor.Transform = CFrame.identity
+					end
+					for _, b in state.arm do
+						b.bone.Transform = CFrame.identity
+					end
+					state.posed = false
 				end
 			end
 		end

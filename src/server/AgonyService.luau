@@ -487,7 +487,7 @@ function AgonyService:_onReap(player, id: number, elapsed: number?)
 		return
 	end
 	if not self:_canStrike(player) then
-		self.deps.notify(player, "voilée, impossible de faucher : se révéler d'abord")
+		self.deps.notify(player, "impossible de faucher : seulement révélée")
 		return
 	end
 	if not self:_canReach(player, entry, REAP_DISTANCE) then

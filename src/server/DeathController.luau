@@ -16,6 +16,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeathRules = require(Shared.DeathRules)
 local LightAttributes = require(Shared.LightAttributes)
 local MapTags = require(Shared.MapTags)
+local TrapAttributes = require(Shared.TrapAttributes)
 local Match = require(Shared.Match)
 
 local LA = LightAttributes
@@ -43,6 +44,14 @@ local function defaultDeps()
 		-- animations sur l'instant publié).
 		serverTime = function()
 			return workspace:GetServerTimeNow()
+		end,
+		-- Cette méthode permet de dire au joueur pourquoi sa bascule est refusée lorsqu'il appuie trop tôt (bandeau des
+		-- messages de Client.TrapCues, événement de Server.TrapService).
+		notify = function(player, text)
+			local event = ReplicatedStorage:FindFirstChild(TrapAttributes.NoticeEvent)
+			if event and event:IsA("RemoteEvent") and typeof(player) == "Instance" and player:IsA("Player") then
+				event:FireClient(player, text)
+			end
 		end,
 		-- Cette méthode permet de recevoir les demandes de bascule voilée / révélée lorsque le client de la Mort appuie sur
 		-- sa touche (RemoteEvent LightAttributes.VeilEvent).
@@ -119,7 +128,10 @@ function DeathController:start()
 	end)
 	if self.deps.listenToggle then
 		self.deps.listenToggle(function(player)
-			self:toggleVeil(player)
+			local ok, err = self:toggleVeil(player)
+			if not ok and err and self.deps.notify then
+				self.deps.notify(player, err)
+			end
 		end)
 	end
 end

@@ -234,7 +234,7 @@ return function(T, Loader)
 			env.veiled = true
 			env.trigger(prompt, death)
 			T.expectEqual(env.states[2], "Agony", "voilée : pas de fauchage")
-			T.expect(string.find(env.notices[#env.notices] or "", "voilée", 1, true) ~= nil, "refus annoncé")
+			T.expect(string.find(env.notices[#env.notices] or "", "révélée", 1, true) ~= nil, "refus annoncé")
 			T.expectEqual(service:botCanReap(death, 2), false, "un bot Mort voilé non plus")
 			env.veiled = false
 			T.expectEqual(service:botCanReap(death, 2), true)

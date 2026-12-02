@@ -132,6 +132,10 @@ return function(T, Loader)
 			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Reap)
 			view.veil = "Revealing"
 			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Reap)
+			-- agonisant hors de REVEAL_RANGE : elle se voilerait en chemin (wantedVeil), le souffle passe d'abord
+			view.agonizing = { { id = 7, position = Vector3.new(40, 0, 0) } }
+			view.veil = "Revealed"
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Blow)
 		end)
 
 		T.it("ne bascule que depuis un état stable", function()
