@@ -138,6 +138,57 @@ function Framing.seen(points: { Vector3 }): (number, Vector2?)
 	return n / math.max(#points, 1), if n > 0 then acc / n else nil
 end
 
+-- Pas d'échantillonnage des sommets (stud, tests/lib/DeathHandPoints.luau) : un sommet cache un disque de OCCLUDE fois
+-- son pas autour de lui
+Framing.SPACING = { mains = 0.04, manches = 0.08, faux = 0.16 }
+Framing.OCCLUDE = 0.7
+
+-- Cette méthode permet de relever la part visible d'un ensemble de points (`name`, dans view.sets) et son centre à
+-- l'écran, en tenant compte de ce qui est devant (#150, itération 2 : à l'armé, la pointe de la lame passait derrière le
+-- manche et la main droite) : un point est caché par tout sommet d'un autre ensemble plus proche de la caméra qui se
+-- projette à moins de OCCLUDE fois son pas (ramené à l'écran).
+function Framing.unoccluded(view: View, name: string): (number, Vector2?)
+	local occluders = {}
+	for other, points in view.sets do
+		if other ~= name then
+			local step = if string.find(other, "^main")
+				then Framing.SPACING.mains
+				elseif string.find(other, "^manche [gd]") then Framing.SPACING.manches
+				else Framing.SPACING.faux
+			for _, c in points do
+				local depth = -c.Z
+				local f = if depth >= Framing.NEAR_PLANE then fraction(c) else nil
+				if f and onScreen(f, 0.1) then
+					-- rayon à l'écran, en fraction de la hauteur (le champ vertical couvre 2 tan(FOV / 2) par stud)
+					local r = Framing.OCCLUDE * step / (depth * 2 * math.tan(math.rad(P.FOV / 2)))
+					table.insert(occluders, { f = Vector2.new(f.X * P.ASPECT, f.Y), depth = depth, r = r })
+				end
+			end
+		end
+	end
+	local points = view.sets[name]
+	local n, acc = 0, Vector2.zero
+	for _, c in points do
+		local depth = -c.Z
+		local f = if depth >= Framing.NEAR_PLANE then fraction(c) else nil
+		if f and onScreen(f) then
+			local at = Vector2.new(f.X * P.ASPECT, f.Y)
+			local hidden = false
+			for _, o in occluders do
+				if o.depth < depth and (o.f - at).Magnitude < o.r then
+					hidden = true
+					break
+				end
+			end
+			if not hidden then
+				n += 1
+				acc += f
+			end
+		end
+	end
+	return n / math.max(#points, 1), if n > 0 then acc / n else nil
+end
+
 -- Cette méthode permet de donner l'angle de flexion d'un coude (degrés, 0 : bras tendu) lorsqu'une pose est contrôlée.
 function Framing.elbow(view: View, s: string): number
 	local sh = Framing.joint(view, s .. "_UpperArm")
@@ -408,6 +459,9 @@ function Framing.swingRules(issues)
 		local armed = Framing.swing(age)
 		local blade = Framing.seen(armed.sets["lame"])
 		bad((blade - 0.35) * 10, string.format("armé %.2f s : lame trop visible (%.0f %%)", age, blade * 100))
+		-- et pas cachée par le manche, les mains ou les manches (en jeu, le manche cachait la pointe)
+		local shown = Framing.unoccluded(armed, "lame")
+		bad((0.08 - shown) * 10, string.format("armé %.2f s : lame cachée (%.0f %% à vue)", age, shown * 100))
 		local tip = Framing.tip(armed)
 		if tip == nil or not onScreen(tip) then
 			bad(1, string.format("armé %.2f s : pointe hors du cadre", age))
@@ -431,11 +485,11 @@ function Framing.swingRules(issues)
 			)
 		end
 	end
-	-- frappe (itération 2) : la lame à l'écran sur au moins 6 des 8 images à 60 i/s, de la fin de l'armé au bout de la
+	-- frappe (itération 2) : la lame à l'écran et à vue sur au moins 6 des 8 images à 60 i/s, de la fin de l'armé au bout de la
 	-- frappe ; à mi-frappe (fin de l'armé + 0,05 s), la pointe dans le quart haut droit, sous le bord haut
 	local shown = 0
 	for i = 0, 7 do
-		local share = Framing.seen(Framing.swing(W + i / 60, false).sets["lame"])
+		local share = Framing.unoccluded(Framing.swing(W + i / 60, false), "lame")
 		if share >= 0.05 then
 			shown += 1
 		end

@@ -78,17 +78,28 @@ function Body.bladeGap(view: View): number
 	return best
 end
 
--- Cette méthode permet de mesurer l'aire (studs²) de la lame vue d'un mortel en face d'elle (`yaw` : regard tourné
--- autour d'elle, degrés), à plat : cases de CELL stud touchées par ses sommets.
+-- Regard du mortel qui juge la lisibilité : à MORTAL_DISTANCE studs devant la Mort, les yeux à MORTAL_EYE studs du sol
+Body.MORTAL_DISTANCE = 8
+Body.MORTAL_EYE = 4.6
+
+-- Cette méthode permet de mesurer l'aire de la lame à l'écran d'un mortel qui regarde la Mort (perspective, ramenée à
+-- des studs² à MORTAL_DISTANCE ; `yaw` : regard tourné autour d'elle, degrés) : cases de CELL stud touchées par ses
+-- sommets projetés.
 function Body.area(view: View, yaw: number?): number
 	local r = CFrame.Angles(0, math.rad(yaw or 0), 0)
+	local d = Body.MORTAL_DISTANCE
+	local eye = Body.GROUND + Body.MORTAL_EYE
 	local cells, n = {}, 0
 	for _, p in view.blade do
 		local q = r * p
-		local key = math.floor(q.X / Body.CELL) .. ":" .. math.floor(q.Y / Body.CELL)
-		if not cells[key] then
-			cells[key] = true
-			n += 1
+		local depth = q.Z + d
+		if depth > 0.5 then
+			local x, y = q.X / depth * d, (q.Y - eye) / depth * d
+			local key = math.floor(x / Body.CELL) .. ":" .. math.floor(y / Body.CELL)
+			if not cells[key] then
+				cells[key] = true
+				n += 1
+			end
 		end
 	end
 	return n * Body.CELL * Body.CELL
@@ -175,12 +186,18 @@ function Body.rules(issues)
 			tag .. string.format("pointe à %.2f du bord de la silhouette", math.abs(tip.X) - Body.SILHOUETTE)
 		)
 		bad(ctr.Z - 0.3, tag .. string.format("lame derrière le dos (z %.2f)", ctr.Z))
-		bad(v.marks.head.X - 0.0 < 0 and 1 or 0, tag .. "douille pas au-dessus de l'épaule droite")
+		-- faux levée au-dessus de l'épaule droite : la main droite plus haute que l'épaule, du côté droit
+		local hand = Body.grip(v, "R")
+		bad(
+			math.max(Body.SHOULDER - hand.Y, 0.3 - hand.X),
+			tag .. string.format("main droite en (%.2f ; %.2f), pas levée à droite", hand.X, hand.Y)
+		)
+		-- aussi grande que l'ancienne faux dressée, à la précision de la mesure près (cases de CELL : 5 %)
 		local face = Body.area(v)
-		bad((base - face) * 2, tag .. string.format("lame de face %.2f stud² (référence %.2f)", face, base))
+		bad((0.95 * base - face) * 2, tag .. string.format("lame de face %.2f stud² (référence %.2f)", face, base))
 		for _, yaw in { Body.THREE_QUARTER, -Body.THREE_QUARTER } do
 			local a = Body.area(v, yaw)
-			bad((0.5 * base - a) * 2, tag .. string.format("lame de trois quarts (%d°) %.2f stud²", yaw, a))
+			bad((0.6 * base - a) * 2, tag .. string.format("lame de trois quarts (%d°) %.2f stud²", yaw, a))
 		end
 		local twist = math.deg(v.frame.twist)
 		bad(math.max(25 - twist, twist - 35) / 10, tag .. string.format("buste tourné de %.0f°", twist))

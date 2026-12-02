@@ -612,8 +612,9 @@ SCYTHE = {
     # (Swing2 : bas gauche) et dépassement d'un coup raté (SwingOver : la lame continue vers la gauche et l'arrière,
     # elle entraîne les bras). La lame mène : elle pointe vers où va le coup.
     # (itération 2 : la pointe de la lame déjà dans le coin haut droit au bout de l'armé, lame tournée vers la droite et
-    # l'avant ; derrière, la lame n'entrait à l'écran qu'à mi-frappe)
-    "Swing0": ((1.07, 0.36, -0.98), (0.53, 0.48, 0.7), (0.67, 0.27, -0.69)),
+    # l'avant ; derrière, la lame n'entrait à l'écran qu'à mi-frappe. Mains plus basses : le manche sort par le bord
+    # droit, sous la lame, sinon il cachait la pointe en jeu)
+    "Swing0": ((1.08, 0.12, -1.18), (0.53, 0.5, 0.69), (0.57, 0.39, -0.72)),
     "Swing1": ((0.45, -1.0, -1.55), (-0.28, 0.3, -0.91), (-0.9, -0.35, 0.1)),
     "Swing2": ((0.1, -1.1, -1.4), (-0.75, -0.15, -0.65), (-0.2, -0.9, 0.4)),
     "SwingOver": ((-0.2, -1.15, -1.25), (-0.95, -0.25, 0.15), (0.1, -0.9, 0.4)),
@@ -631,8 +632,9 @@ SCYTHE = {
 # capuchon à +0,86), placements cherchés sous Lune puis vérifiés par tests/lib/BodyFraming.luau :
 # - garde à deux mains (BodyReady, à la place de Reap0 : prise de l'armé, de l'essuie et de la récupération) : la faux
 #   dressée devant le corps, la lame en haut, tournée vers la gauche ;
-# - armé (BodySwing0, buste tourné de 30° vers la droite) : la faux levée par-dessus l'épaule droite, la douille derrière
-#   l'épaule, la lame au-dessus de la tête, pointée vers l'avant et la droite, hors de la silhouette, à plat vers le mortel ;
+# - armé (BodySwing0, buste tourné de 30° vers la droite) : la main droite levée au-dessus de l'épaule droite, le manche
+#   dressé au-dessus de la tête, la lame en l'air au-dessus et devant elle, pointée vers l'avant et la droite, hors de la
+#   silhouette, de plat vers le mortel (vue d'un mortel à 8 studs, plus grande que l'ancienne faux dressée) ;
 # - contact (BodySwing1) : manche vers l'avant et la gauche, la lame devant, à hauteur du torse d'un mortel (4 studs du
 #   sol), à 5 studs devant ;
 # - fin de la frappe (BodySwing2) : la lame en bas à gauche, devant ; dépassement d'un raté (BodySwingOver) : plus à
@@ -641,7 +643,7 @@ SCYTHE = {
 # - éblouie (bodyDazzle) : la faux baissée le long du côté droit, lame vers le sol devant.
 BODY_SCYTHE = {
     "BodyReady": ((0.85, -0.98, -0.68), (0.25, 0.95, -0.15), (-0.8, 0.1, -0.6)),
-    "BodySwing0": ((0.98, 0.6, -0.78), (-0.03, 0.74, 0.67), (0.64, 0.53, -0.56)),
+    "BodySwing0": ((0.47, 0.82, -1.1), (-0.84, 0.53, 0.09), (0.22, 0.49, -0.84)),
     "BodySwing1": ((0.02, -1.38, -2.02), (-0.76, -0.31, -0.58), (0.64, -0.14, -0.76)),
     "BodySwing2": ((-0.01, -2.21, -1.42), (-0.87, -0.33, -0.37), (0.49, -0.48, -0.73)),
     "BodySwingOver": ((-0.51, -2.13, -0.21), (-0.91, -0.34, 0.24), (0.07, -0.69, -0.72)),

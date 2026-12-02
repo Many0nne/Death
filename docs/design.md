@@ -143,8 +143,9 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
       la frappe accélère (2 u^2,5 du chemin, contact à 0,091 s) et la lame reste à l'écran d'un bout à l'autre (à
       mi-frappe, sa pointe est encore dans le quart haut droit).
     - Corps vu des mortels (itération 2) : ses propres poses (`Shared.DeathLook.BODY_KEYS`, les poses du viewmodel
-      jouaient tout à hauteur de tête) : armé, la faux levée par-dessus l'épaule droite, lame au-dessus de la tête, hors
-      de la silhouette (pointe 1,8 stud au-dessus du capuchon, à 4 studs sur le côté) ; frappe à vitesse constante
+      jouaient tout à hauteur de tête) : armé, la main droite levée au-dessus de l'épaule droite, la lame en l'air
+      au-dessus et devant la tête, de plat vers le mortel, hors de la silhouette (pointe 1,75 stud au-dessus du capuchon,
+      2,1 studs hors de la silhouette) ; frappe à vitesse constante
       (contact à 0,06 s), la lame balaie de la droite vers la gauche devant la Mort, à 4,1 studs du sol (torse d'un
       mortel) et 5 studs devant au contact ; essuie, la faux en travers devant elle, lame vers le sol. Mains à moins
       de 0,2 stud du manche (ou de la lame pendant l'essuie), hors des deux passages de la main gauche du manche à la
