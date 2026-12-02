@@ -8,8 +8,8 @@
 -- de la pointe en éventail tant que la main tient le tissu (DeathGauze.folds). La gaze bouge avec la marche (elle
 -- sautille), le souffle (elle s'épaissit et s'éclaircit lentement), le regard qui tourne (elle traîne un peu) et se
 -- balance après avoir été lâchée. Tout ce qui est en 3D (bras, faux, décor) est derrière elle.
--- Itération 4 : la gaze est presque opaque (le tissu remplit l'écran, Client.DeathSight assombrit la scène au-delà de
--- 5 studs et dessine les halos des lumières juste dessous) ; la trame est plus claire que le fond, pour se lire sur une
+-- Itération 4 : la gaze est épaisse (#169 : un peu moins qu'à l'itération 4 ; Client.DeathSight assombrit la scène au-delà
+-- de 5 studs et dessine les halos des lumières juste dessous) ; la trame est plus claire que le fond, pour se lire sur une
 -- scène noire. Le bas de chaque colonne s'arrête au plus haut de ses deux bords (jamais sous l'ourlet) et la bande du
 -- bord, aussi dense que la gaze à l'ourlet, trace seule la ligne de l'ourlet : plus de marches.
 -- Ordre d'affichage : halos (DisplayOrder -2), gaze (-1), HUD et tout le reste (0 et plus). Les pulsations des cœurs
@@ -32,8 +32,9 @@ local TEXTURE = table.freeze({
 local COLOR = Color3.fromRGB(10, 9, 14)
 local SHEET_COLOR = Color3.fromRGB(20, 17, 27)
 local THREAD_COLOR = Color3.fromRGB(58, 52, 72)
--- (itération 4, réglé dans Studio : à 0,3, un mur à 3 studs ne se voyait plus du tout)
-local LOOK = table.freeze({ tint = 0.42, weave = 0.55, folds = 0.25 })
+-- (itération 4, réglé dans Studio : à 0,3, un mur à 3 studs ne se voyait plus du tout ; #169 : à 0,42, la Mort ne
+-- voyait vraiment plus rien, retour de l'utilisateur ; l'itération 3 était à 0,72)
+local LOOK = table.freeze({ tint = 0.56, weave = 0.6, folds = 0.25 })
 -- Taille d'un carreau de trame (pixels : 16 fils, un fil tous les 7 pixels ; plus gros, elle faisait une grille)
 local TILE = 112
 -- Bord épaissi (itération 3) : hauteur de la bande (part de la hauteur de l'écran) et transparence de la bande au bord
