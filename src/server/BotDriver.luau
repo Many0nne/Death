@@ -108,11 +108,8 @@ local function clearSpot(zone: BasePart, x: number, z: number, offset: number, d
 	return nil
 end
 
--- Cette méthode permet de lister les points d'errance lorsque le pilote démarre : centre au sol de chaque pièce
--- intérieure (ou à côté, si un meuble l'occupe), et un point au sol dégagé près de chaque emplacement d'objectif (sur
--- la ferme, la moitié sont dehors, loin des bâtiments : un bot ne voit une clé qu'à KEY_SIGHT). Près d'un emplacement,
--- le point est cherché vers le centre de la zone, puis au sud, au nord, à l'est et à l'ouest ; un point coincé contre
--- un meuble bloquerait le bot.
+-- Cette méthode permet de lister les points d'errance lorsque le pilote démarre : centre dégagé de chaque pièce
+-- intérieure et point dégagé près de chaque emplacement d'objectif (la moitié sont dehors, loin des bâtiments).
 local function wanderSpots(house: Instance): { Vector3 }
 	local spots = {}
 	local zones: { [string]: BasePart } = {}
@@ -136,6 +133,7 @@ local function wanderSpots(house: Instance): { Vector3 }
 		if not zone then
 			continue
 		end
+		-- Vers le centre de la zone d'abord, puis autour : un point coincé contre un meuble bloquerait le bot
 		local toCenter = Vector3.new(zone.Position.X - spot.Position.X, 0, zone.Position.Z - spot.Position.Z)
 		local directions = table.clone(AROUND)
 		if toCenter.Magnitude > KEY_WANDER_OFFSET then
@@ -333,6 +331,18 @@ function BotDriver.start(services)
 	local function perform(bot, st, goal)
 		local ok, err = true, nil
 		if goal.kind == Goal.Key then
+			-- Jamais de clé ramassée à travers un mur : sans vue dégagée au moment d'agir, la clé est laissée un moment
+			local root = bodyOf(bot)
+			for _, key in services.escape.keys() do
+				if key.id == goal.id and root then
+					local eye = root.Position + Vector3.new(0, EYE_HEIGHT, 0)
+					if not LineOfSight.clear(eye, key.position, key.part) then
+						st.memory.since = nil
+						st.refused[goal.id] = os.clock() + REFUSED_TRAP_DELAY -- vue bouchée : un autre angle plus tard
+						return
+					end
+				end
+			end
 			ok, err = services.escape.collect(bot, goal.id)
 		elseif goal.kind == Goal.Car then
 			ok, err = services.escape.startCar(bot)
@@ -425,9 +435,7 @@ function BotDriver.start(services)
 			for _, key in escape.keys() do
 				local near = (key.position - eye).Magnitude <= BotBrain.KEY_SIGHT
 				local skipped = (st.refused[key.id] or 0) > now -- injoignable d'ici (aucun chemin)
-				-- Une fois à portée, la vue doit être dégagée : jamais de clé ramassée à travers un mur
 				local aimed = st.memory.key == BotBrain.goalKey({ kind = Goal.Key, id = key.id } :: any)
-					and BotBrain.flatDistance(position, key.position) > BotBrain.KEY_REACH
 				if near and not skipped and (aimed or LineOfSight.clear(eye, key.position, key.part)) then
 					table.insert(keys, key)
 				end

@@ -178,7 +178,7 @@ function EscapeService.start(matchService, house: Instance)
 			return false, "aucune manche en cours"
 		end
 		if not canAct(player) then
-			return false, "seul un mortel vivant peut démarrer la camionnette"
+			return false, "seul un mortel vivant peut démarrer : " .. string.lower(carName)
 		end
 		local ok, err = objective:startCar()
 		if not ok then
@@ -187,7 +187,7 @@ function EscapeService.start(matchService, house: Instance)
 		carPrompt:SetAttribute(LA.PromptAvailable, false)
 		openExit()
 		publish()
-		print(string.format("[Fuite] %s a démarré la camionnette : sortie ouverte", player.Name))
+		print(string.format("[Fuite] %s a démarré : %s, sortie ouverte", player.Name, string.lower(carName)))
 		return true
 	end
 

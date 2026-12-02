@@ -879,9 +879,8 @@ local function overlaps(a0: number, a1: number, b0: number, b1: number): boolean
 	return a0 < b1 - EPS and b0 < a1 - EPS
 end
 
--- Cette méthode permet de produire le véhicule de fuite en blocs lorsque sa pièce est construite : voiture (caisse,
--- habitacle vitré) ou camionnette (shape = « Van » : cabine basse à l'avant, caisse haute à l'arrière), avec roues,
--- pare-chocs et phares ; capot vers l'est.
+-- Cette méthode permet de produire le véhicule de fuite en blocs lorsque sa pièce est construite : voiture, ou
+-- camionnette (shape = « Van », caisse « Cargo » à l'arrière), capot vers l'est.
 local function carPieces(layout, room, car, out: { Piece })
 	local base = HouseGeometry.floorY(layout, room.level)
 	-- Cette méthode permet d'ajouter un bloc du véhicule lorsque l'on donne sa position relative au centre au sol.
@@ -1903,6 +1902,12 @@ local function checkKinds(layout, errors: { string })
 		table.insert(errors, layout.car.id .. " : forme de véhicule inconnue " .. tostring(layout.car.shape))
 	end
 	for _, s in layout.scenery or {} do
+		if
+			s.kind == "Forest"
+			and (s.x1 - s.x0 < HouseGeometry.TREE.crown or s.z1 - s.z0 < HouseGeometry.TREE.crown)
+		then
+			table.insert(errors, tostring(s.id) .. " : forêt plus étroite qu'un houppier")
+		end
 		if s.kind ~= "Street" and s.kind ~= "Lawn" and s.kind ~= "Forest" then
 			table.insert(errors, tostring(s.id) .. " : type de décor inconnu " .. tostring(s.kind))
 		end
