@@ -559,7 +559,7 @@ return function(T, Loader)
 		end)
 
 		T.it(
-			"ne fait rien gêner par l'habillage : toits, encadrements, touffes et blocs de meubles sans collision",
+			"ne fait gêner le joueur par aucun habillage, les meubles habillés arrêtent la vue comme en gris",
 			function()
 				local roofs, trims = 0, 0
 				for _, d in farm:GetDescendants() do
@@ -569,23 +569,20 @@ return function(T, Loader)
 					if string.find(d.Name, "RoofPanel", 1, true) or string.find(d.Name, "Gable", 1, true) then
 						roofs += 1
 						T.expect(not d.CanCollide and d.CanQuery, d.Name .. " : toit sans collision, arrête la vue")
-					elseif string.find(d.Name, "Frame", 1, true) or string.find(d.Name, "Corner", 1, true) then
+					elseif string.find(d.Name, "FrameJamb", 1, true) or string.find(d.Name, "RoofCorner", 1, true) then
 						trims += 1
 						T.expect(not d.CanCollide and not d.CanQuery, d.Name .. " : habillage qui ne gêne rien")
 					end
 				end
 				T.expect(roofs > 20 and trims > 40, string.format("toits %d, habillages %d", roofs, trims))
-				-- Meuble habillé : le volume reste plein et invisible, ses blocs visibles ne gênent rien
+				-- Meuble habillé : volume plein et invisible (les rayons du jeu le sautent), blocs visibles qui arrêtent la vue
 				local heap = farm:FindFirstChild("ManureHeap", true)
 				T.expect(heap and heap:IsA("Model"), "fumier habillé en modèle")
 				local volume = (heap :: Model).PrimaryPart :: BasePart
 				T.expect(volume.CanCollide and volume.CanQuery and volume.Transparency == 1, "volume plein invisible")
 				for _, d in (heap :: Model):GetChildren() do
 					if d ~= volume and d:IsA("BasePart") then
-						T.expect(
-							not d.CanCollide and not d.CanQuery and d.Transparency == 0,
-							d.Name .. " : bloc visible"
-						)
+						T.expect(not d.CanCollide and d.CanQuery and d.Transparency == 0, d.Name .. " : bloc visible")
 					end
 				end
 			end

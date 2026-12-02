@@ -238,9 +238,9 @@ références : `docs/captures/v165/`).
   goudronné ; bergerie et porcherie en pierre sèche ; appentis (charretterie, porcherie, poulailler). Silo en béton
   cerclé avec échelle, moulin à ailes en lattes, houppiers et buissons irréguliers, clôture doublée d'une barrière.
   **Rien de l'habillage n'arrête le joueur** : toits, pignons et rehausses arrêtent la vue et la lumière, pas le
-  passage (aucun toit ne sert de marchepied) ; encadrements, barrière et blocs visibles des meubles ne gênent rien ;
-  chaque meuble garde son volume plein invisible. Raster de `MapMetrics` inchangé au sol (test `FarmStyle.spec`).
-- **Budget** : 4 465 Parts après l'habillage (2 426 en blocs gris, × 1,84 ; dont 1 132 pour la forêt hors carte).
+  passage (aucun toit ne sert de marchepied) ; encadrements et barrière ne gênent rien ; chaque meuble garde son
+  volume plein invisible (collisions), ses blocs visibles arrêtent la vue (les rayons du jeu sautent un bloc invisible). Raster de `MapMetrics` inchangé au sol (test `FarmStyle.spec`).
+- **Budget** : 4 461 Parts après l'habillage (2 426 en blocs gris, × 1,84 ; dont 1 132 pour la forêt hors carte).
 
 ## Prototype v2 (objectif : savoir si la chasse est amusante)
 - Ferme en blocs gris (#147, #159), puis première passe d'habillage (#165).

@@ -45,7 +45,7 @@ qu'en manche.
 | Lignes de vue au-delà de 115 studs | 0,17 % ; plus longue 262 studs | inchangé |
 | Traversée apparitions → sortie | 374 à 387 studs (23,4 à 24,2 s) | inchangé |
 | Repères hauts vus depuis les points dehors | 44 % | **37 %** (toits à pans, seuil des tests : 35 %) |
-| Parts | 2 426 | 4 465 (× 1,84) |
+| Parts | 2 426 | 4 461 (× 1,84) |
 | Parts qui arrêtent le joueur | 1 422 | 1 507 (+85 : soubassements, découpés dans l'épaisseur des façades existantes) |
 | FPS en Play Solo (Studio, fenêtre sans focus) | 15 | 36 (non comparable : fenêtre et charge du poste différentes) |
 

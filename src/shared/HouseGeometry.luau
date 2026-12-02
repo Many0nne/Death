@@ -874,6 +874,7 @@ local function propPieces(layout, room, prop, out: { Piece }, groups)
 			d.name = uniqueName(used, part.name)
 			d.group = prop.id
 			d.surface = part.surface
+			d.small = part.small
 			table.insert(out, d)
 		end
 	end
@@ -2154,8 +2155,8 @@ end
 
 -- Tolérance des contrôles d'inclusion : un Vector3 est en flottants 32 bits (cotes comme 0,075 arrondies vers 1e-6)
 local CONTAINS_TOLERANCE = 1e-3
--- Débord permis à l'habillage d'un meuble de la ferme hors de son volume (il ne gêne rien) : sur les côtés, au-dessus
--- (montants d'un puits, chapeau d'épouvantail), sous le sol
+-- Débord permis à l'habillage d'un meuble de la ferme hors de son volume (il ne gêne pas le joueur) : sur les côtés,
+-- au-dessus (montants d'un puits, chapeau d'épouvantail), en dessous (bas d'une roue ou d'une traverse inclinée)
 HouseGeometry.DRESSING_SLACK = { side = 1.2, above = 4, below = 0.5 }
 
 -- Cette méthode permet de savoir si une boîte (coins minV, maxV) déborde d'une autre lorsque l'on vérifie qu'un bloc
@@ -2283,7 +2284,7 @@ local function checkFurniture(layout, byId, plan, errors: { string })
 		end
 		if p.kind == "Dressing" then
 			-- Habillage d'un meuble de la ferme : près de son volume (il peut déborder un peu, sans collision : traverse de
-			-- croix, toit de puits), jamais sous le sol
+			-- croix, toit de puits, bas d'une roue), et comme lui dans sa pièce (dedans) ou hors des bâtiments (dehors)
 			local box = colliders[p.group or ""]
 			if not box then
 				table.insert(errors, p.name .. " : habillage sans meuble")
@@ -2294,6 +2295,16 @@ local function checkFurniture(layout, byId, plan, errors: { string })
 				local bMax = box.center + box.size / 2 + Vector3.new(s.side, s.above, s.side)
 				if outside(minV, maxV, bMin, bMax) then
 					table.insert(errors, string.format("%s/%s : habillage loin de son meuble", box.name, p.name))
+				end
+				local room = byId[box.room]
+				local floor = HouseGeometry.floorY(layout, room.level)
+				local low = Vector3.new(minV.X, math.max(minV.Y, floor), minV.Z)
+				local problem = if room.outdoor
+					then naturalPlacement(layout, low, maxV, true)
+					elseif not insideRoom(layout, room, low, maxV) then "sort de " .. room.id
+					else nil
+				if problem then
+					table.insert(errors, string.format("%s/%s : habillage %s", box.name, p.name, problem))
 				end
 			end
 			continue

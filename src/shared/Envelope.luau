@@ -78,6 +78,7 @@ end
 -- description : deux pans (pitch), toit brisé (gambrel : pente basse sur lowerRun studs, puis pente haute) ou appentis
 -- (pente unique, bas du côté fall).
 function Envelope.profile(def, width: number): { { number } }
+	-- Cette méthode permet de donner la tangente d'un angle en degrés lorsque l'on calcule la hauteur d'un pan.
 	local tan = function(degrees: number)
 		return math.tan(math.rad(degrees))
 	end
@@ -464,11 +465,20 @@ local function stackPieces(r: Roof, family, out)
 end
 
 -- Cette méthode permet de produire les planches d'angle d'un bâtiment (poteau habillé à chaque coin du toit, du sol au
--- bas du toit) lorsque sa famille en porte.
-local function cornerPieces(r: Roof, surface: string, out)
+-- bas du toit) lorsque sa famille en porte ; rien sur un coin partagé avec un toit voisin (milieu d'une façade).
+local function cornerPieces(r: Roof, surface: string, roofs: { Roof }, out)
 	local c = Envelope.CORNER
 	for k, corner in { { r.x0, r.z0, 1, 1 }, { r.x1, r.z0, -1, 1 }, { r.x0, r.z1, 1, -1 }, { r.x1, r.z1, -1, -1 } } do
 		local x, z, sx, sz = corner[1], corner[2], corner[3], corner[4]
+		local shared = false
+		for _, o in roofs do
+			if o ~= r and x >= o.x0 - EPS and x <= o.x1 + EPS and z >= o.z0 - EPS and z <= o.z1 + EPS then
+				shared = true
+			end
+		end
+		if shared then
+			continue
+		end
 		local xa, xb = x - sx * c.out, x + sx * (c.size - c.out)
 		local za, zb = z - sz * c.out, z + sz * (c.size - c.out)
 		local p = boxPiece(
@@ -515,7 +525,7 @@ function Envelope.roofPieces(layout, geometry, roofs: { Roof }, families, out)
 		infillPieces(layout, geometry, r, facade, out)
 		stackPieces(r, family, out)
 		if family and family.corner then
-			cornerPieces(r, family.corner, out)
+			cornerPieces(r, family.corner, roofs, out)
 		end
 	end
 end
@@ -634,11 +644,13 @@ function Envelope.doorPieces(layout, geometry, families, out)
 		local leafW = width / 2
 		local top = o.y1 + 0.3
 		local placed = 0
+		local railFrom, railTo = math.huge, -math.huge
 		for k, range in { { o.u0 - leafW, o.u0 }, { o.u1, o.u1 + leafW } } do
 			if not wallFree(layout, geometry, room, door, range[1], range[2]) then
 				continue
 			end
 			placed += 1
+			railFrom, railTo = math.min(railFrom, range[1]), math.max(railTo, range[2])
 			local name = string.format("%sLeaf%d", door.id, k)
 			local leaf =
 				wallBox("Trim", name, room.id, along, line, outward, range[1], range[2], o.y0 + 0.2, top, n0, n1)
@@ -687,8 +699,8 @@ function Envelope.doorPieces(layout, geometry, families, out)
 				along,
 				line,
 				outward,
-				o.u0 - leafW,
-				o.u1 + leafW,
+				math.min(railFrom, o.u0),
+				math.max(railTo, o.u1),
 				top,
 				top + 0.35,
 				F.out,

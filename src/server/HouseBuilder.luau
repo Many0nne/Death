@@ -81,8 +81,10 @@ local INVISIBLE = {
 -- ampoule, fenêtre factice dans un mur, tapis, petits objets des garnitures #38). Les petits objets d'un meuble (livres,
 -- bouteilles) sont traités de même.
 local DECORATIVE = { Fixture = true, Window = true, Decor = true, Clutter = true, Clump = true }
--- Habillage de la ferme (#165) qui ne gêne rien mais porte une ombre : encadrements, planches d'angle, portes de grange,
--- barrière, cerclages, ailes du moulin (Trim), blocs visibles d'un meuble habillé (Dressing)
+-- Habillage de la ferme (#165) qui ne gêne pas le joueur mais porte une ombre : encadrements, planches d'angle, portes
+-- de grange, barrière, cerclages, ailes du moulin (Trim) ne gênent pas non plus les rayons ; les blocs visibles d'un
+-- meuble habillé (Dressing) arrêtent les rayons (lampe torche, vue) comme le meuble gris : les rayons du jeu sautent
+-- son volume plein, invisible (LineOfSight, DeathSight ignorent un bloc transparent)
 local TRIM = { Trim = true, Dressing = true }
 -- Toits, pignons, rehausses, souches : arrêtent les rayons (lampe torche, vue) et la lumière, jamais le joueur (aucun
 -- toit ne sert de marchepied)
@@ -177,7 +179,7 @@ local function makePart(p): BasePart
 	end
 	if TRIM[p.kind] then
 		part.CanCollide = false
-		part.CanQuery = false
+		part.CanQuery = p.kind == "Dressing"
 		part.CanTouch = false
 	end
 	if ROOF[p.kind] then
