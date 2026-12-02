@@ -18,13 +18,17 @@ local HudLayout = require(Shared:WaitForChild("HudLayout"))
 local LightAttributes = require(Shared:WaitForChild("LightAttributes"))
 local Match = require(Shared:WaitForChild("Match"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
+local Scythe = require(Shared:WaitForChild("Scythe"))
+local ScytheAttributes = require(Shared:WaitForChild("ScytheAttributes"))
 local TrapAttributes = require(Shared:WaitForChild("TrapAttributes"))
 
 local DeathVeilControl = require(script.Parent:WaitForChild("DeathVeilControl"))
+local ScytheControl = require(script.Parent:WaitForChild("ScytheControl"))
 
 local MA = MatchAttributes
 local LA = LightAttributes
 local TA = TrapAttributes
+local SA = ScytheAttributes
 
 -- Période de rafraîchissement (secondes) : les textes changent au plus à la seconde, sauf la dissipation
 local REFRESH = 0.1
@@ -323,11 +327,20 @@ function Hud.start()
 			return if private then private:GetAttribute(name) else nil
 		end
 		local readyAt = localPlayer:GetAttribute(LA.VeilReadyAt)
+		-- coup de faux (#144) : phase et temps restant (fin de la récupération ou de l'essuie, d'après la fin de l'armé)
+		local swing = localPlayer:GetAttribute(SA.Swing)
+		local swingAt = localPlayer:GetAttribute(SA.SwingAt)
+		local swingEnd = if type(swingAt) == "number"
+			then Scythe.phaseEnd(swing, swingAt, swingAt + Scythe.WINDUP)
+			else nil
 		local text, alert = HudFormat.veil(
 			localPlayer:GetAttribute(LA.Veil),
 			if type(readyAt) == "number" then readyAt - now else nil,
 			DeathVeilControl.keyLabel(),
-			read(LA.DispelProgress)
+			read(LA.DispelProgress),
+			swing,
+			if swingEnd then swingEnd - now else nil,
+			ScytheControl.keyLabel()
 		)
 		hud.light.Text = text
 		hud.light.TextColor3 = if alert then ALERT else MUTED
@@ -395,7 +408,8 @@ function Hud.start()
 							entry.state,
 							entry.soul,
 							if type(agonyEnd) == "number" then agonyEnd - now else nil,
-							isDeath
+							isDeath,
+							source:GetAttribute(SA.Marked) == true
 						)
 					end
 					label.Text = string.format("%s — %s", entry.name, state)

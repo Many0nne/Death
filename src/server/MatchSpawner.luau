@@ -3,8 +3,9 @@
 -- - un participant qui réapparaît pendant la manche (personnage rechargé) revient à son point, un mortel en agonie
 --   là où il est tombé (un reset ne le met pas hors d'atteinte de la Mort), un mortel mort ou sauvé reste dehors ;
 -- - garde serveur du reset (#48) : un mortel vivant tué par Roblox pendant la manche (`/reset`, Health = 0, chute dans
---   le vide) subit un accident (MatchService:accident : agonie, ou mort sans agonie s'il a déjà été ranimé) ; un
---   agonisant tué ainsi reste en agonie et réapparaît là où il est mort ;
+--   le vide) compte comme un coup de faux (#144, Server.ScytheService:hit : marqué, ou agonie s'il l'était déjà) et
+--   réapparaît là où il est mort (un reset ne le ramène pas à son point d'apparition) ; un agonisant tué ainsi reste
+--   en agonie et réapparaît là où il est mort ;
 -- - un mortel sauvé ou mort quitte la maison aussitôt (spectateur ; l'âme errante dans la maison est prévue en v2), et tout le monde la quitte au retour à l'attente (PhaseChanged Waiting) ;
 -- - un joueur qui rejoint pendant une manche n'a pas de rôle : il reste dans la zone d'attente (spectateur).
 local Players = game:GetService("Players")
@@ -83,6 +84,7 @@ function MatchSpawner.start(matchService, house: Instance)
 	local rng = Random.new()
 	local placements: { [number]: CFrame } = {} -- UserId -> point d'apparition de la manche en cours
 	local fallen: { [number]: CFrame? } = {} -- UserId -> où un mortel est tombé en agonie
+	local diedAt: { [number]: CFrame? } = {} -- UserId -> où un mortel vivant a été tué par Roblox (#48)
 	local returned = 0 -- compteur des retours, pour étaler les joueurs dans la zone d'attente
 
 	-- Cette méthode permet de tirer un index de 1 à n lorsque SpawnPlan répartit les points.
@@ -108,6 +110,7 @@ function MatchSpawner.start(matchService, house: Instance)
 			if state ~= Match.MortalState.Alive then
 				return nil
 			end
+			return diedAt[player.UserId] or spot
 		end
 		return spot
 	end
@@ -132,6 +135,7 @@ function MatchSpawner.start(matchService, house: Instance)
 		end
 		placements = {}
 		fallen = {}
+		diedAt = {}
 		for id, placement in plan do
 			local anchors = if placement.kind == Match.Role.Death then deathSpawns else mortalSpawns
 			placements[id] = anchors[placement.index].CFrame + Vector3.new(0, DROP_HEIGHT, 0)
@@ -148,6 +152,7 @@ function MatchSpawner.start(matchService, house: Instance)
 		if phase == Match.Phase.Waiting then
 			placements = {}
 			fallen = {}
+			diedAt = {}
 			for _, player in Players:GetPlayers() do
 				sendBack(player)
 			end
@@ -169,18 +174,26 @@ function MatchSpawner.start(matchService, house: Instance)
 	end)
 
 	-- Cette méthode permet d'appliquer la garde du reset lorsque le personnage d'un mortel meurt par Roblox pendant la
-	-- manche : accident pour un mortel vivant, lieu de réapparition mis à jour pour un agonisant.
+	-- manche : un coup de faux pour un mortel vivant (#144), lieu de réapparition mis à jour dans les deux états.
 	local function onDied(player: Player)
 		if matchService:getPhase() ~= Match.Phase.Running or matchService:getRole(player) ~= Match.Role.Mortal then
 			return
 		end
 		local state = matchService:getMortalState(player)
 		if state == Match.MortalState.Alive then
-			local ok, err = matchService:accident(player)
-			if ok then
-				print(string.format("[Apparitions] %s tué par Roblox pendant la manche : accident", player.Name))
+			-- noté avant le coup : un mortel resté debout (marqué) réapparaît là où il est mort, pas à son point de départ
+			diedAt[player.UserId] = groundBelow(player)
+			local outcome, err = require(script.Parent.ScytheService).get():hit(player, true)
+			if outcome then
+				print(
+					string.format(
+						"[Apparitions] %s tué par Roblox pendant la manche : coup (%s)",
+						player.Name,
+						outcome
+					)
+				)
 			else
-				warn(string.format("[Apparitions] %s : accident refusé (%s)", player.Name, tostring(err)))
+				warn(string.format("[Apparitions] %s : coup refusé (%s)", player.Name, tostring(err)))
 			end
 		elseif state == Match.MortalState.Agony then
 			fallen[player.UserId] = groundBelow(player) or fallen[player.UserId]
@@ -217,6 +230,7 @@ function MatchSpawner.start(matchService, house: Instance)
 			task.wait()
 			if player.Character == character and spotOf(player) == spot then
 				character:PivotTo(spot)
+				diedAt[player.UserId] = nil
 			end
 		end)
 	end

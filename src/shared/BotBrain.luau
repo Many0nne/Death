@@ -8,7 +8,10 @@
 --   préparation d'un piège commencé ; préparer le piège libre le plus proche des mortels (dans l'ombre, sous la
 --   limite : un piège à la cave, où personne ne passe, ne sert à rien) ; sinon errer. Voilée / révélée (#142) : elle
 --   se révèle en approchant d'un agonisant (REVEAL_RANGE), puis se voile pour tout le reste ; elle n'agit que dans
---   l'état voulu (souffle et pièges voilée, fauchage révélée).
+--   l'état voulu (souffle et pièges voilée, fauchage révélée). Coup de faux (#144) : un mortel vivant à portée de chasse
+--   (HUNT_RANGE), sans agonisant à faucher, elle le poursuit, se révèle en approchant (REVEAL_RANGE) et frappe à
+--   STRIKE_REACH ; puis se voile quand plus personne n'est proche.
+-- - Mortel marqué (#144) : la Mort révélée proche (FLEE_RANGE), il fuit vers le point d'errance le plus éloigné d'elle.
 local DeathRules = require(script.Parent.DeathRules)
 local GameConfig = require(script.Parent.GameConfig)
 local Match = require(script.Parent.Match)
@@ -24,6 +27,8 @@ BotBrain.Goal = table.freeze({
 	Blow = "Blow",
 	Reap = "Reap",
 	Prepare = "Prepare",
+	Strike = "Strike", -- Mort : frapper un mortel vivant de sa faux (#144)
+	Flee = "Flee", -- mortel marqué : fuir la Mort révélée (#144)
 })
 local Goal = BotBrain.Goal
 
@@ -52,6 +57,12 @@ BotBrain.LIGHT_SWITCH_DELAY = 2
 -- pendant la révélation puis la faux dressée (DeathRules.REVEAL_TIME + RAISE_TIME, 2 s à 6 studs/s : 12 studs), d'où un
 -- peu de marge sur la portée du fauchage
 BotBrain.REVEAL_RANGE = 14
+-- Coup de faux d'un bot Mort (#144) : distance horizontale d'où elle frappe (sous Scythe.RANGE : le mortel avance encore
+-- pendant l'armé, elle le suit), distance de chasse (studs, même niveau)
+BotBrain.STRIKE_REACH = 4.5
+BotBrain.HUNT_RANGE = 30
+-- Mortel bot marqué (#144) : distance horizontale à la Mort révélée en deçà de laquelle il fuit (studs)
+BotBrain.FLEE_RANGE = 30
 
 export type Goal = {
 	kind: string,
@@ -93,8 +104,23 @@ function BotBrain.nearest<T>(list: { T }, from: Vector3): T?
 	return best
 end
 
+-- Cette méthode permet de choisir où fuit un mortel marqué lorsque la Mort révélée approche (#144) : le point
+-- d'errance qui l'éloigne le plus d'elle sans trop de chemin (distance à la Mort moins la moitié du trajet) ; nil sans
+-- point.
+function BotBrain.fleeSpot(spots: { Vector3 }, from: Vector3, threat: Vector3): Vector3?
+	local best, bestScore = nil, -math.huge
+	for _, spot in spots do
+		local score = BotBrain.flatDistance(spot, threat) - 0.5 * BotBrain.flatDistance(spot, from)
+		if score > bestScore then
+			best, bestScore = spot, score
+		end
+	end
+	return best
+end
+
 -- Cette méthode permet de choisir l'objectif d'un bot mortel lorsqu'il réfléchit (nil s'il ne joue plus) ; `view` :
--- { state, position, keys = { { id, position } }, car = { position, available }?, exit = { position, open }?, wander }.
+-- { state, position, keys = { { id, position } }, car = { position, available }?, exit = { position, open }?, wander,
+-- marked (#144), death = { position, shown }?, spots (points d'errance) }.
 function BotBrain.mortalGoal(view): Goal?
 	if view.state ~= Match.MortalState.Alive then
 		return nil
@@ -107,6 +133,18 @@ function BotBrain.mortalGoal(view): Goal?
 			hold = 0,
 			approach = BotBrain.EXIT_APPROACH,
 		}
+	end
+	local death = view.death
+	if
+		view.marked
+		and death
+		and death.shown
+		and BotBrain.flatDistance(death.position, view.position) <= BotBrain.FLEE_RANGE
+	then
+		local spot = BotBrain.fleeSpot(view.spots or {}, view.position, death.position)
+		if spot then
+			return { kind = Goal.Flee, position = spot, reach = BotBrain.WANDER_REACH, hold = 0 }
+		end
 	end
 	if view.car and view.car.available then
 		return {
@@ -156,15 +194,25 @@ function BotBrain.closestToMortals(traps: { any }, mortals: { Vector3 }, from: V
 end
 
 -- Cette méthode permet de choisir l'objectif d'un bot Mort lorsqu'il réfléchit ; `view` : { position, blowable, agonizing,
--- traps (TrapService:botTraps), mortals (positions des mortels vivants), wander, veil (son état de voile) }. Déjà
--- révélée (ou en train) près d'un agonisant (REVEAL_RANGE, la portée où elle reste révélée), elle finit de faucher
--- avant de souffler : se voiler puis se révéler à nouveau coûterait 8 s à l'agonisant (#142).
+-- traps (TrapService:botTraps), mortals (positions des mortels vivants), targets (mortels vivants { id, position },
+-- #144), wander, veil (son état de voile) }. Déjà révélée (ou en train) près d'un agonisant ou d'un mortel à frapper
+-- (REVEAL_RANGE, la portée où elle reste révélée), elle finit de faucher ou de frapper avant de souffler : se voiler
+-- puis se révéler à nouveau coûterait 8 s (#142). Ordre : souffle, fauchage, coup de faux, pièges, errance.
 function BotBrain.deathGoal(view): Goal?
 	local dying = BotBrain.nearest(view.agonizing or {}, view.position)
+	local hunted = {}
+	for _, target in view.targets or {} do
+		local flat = BotBrain.flatDistance(target.position, view.position)
+		if flat <= BotBrain.HUNT_RANGE and math.abs(target.position.Y - view.position.Y) <= Traps.LEVEL_HEIGHT then
+			table.insert(hunted, target)
+		end
+	end
+	local target = BotBrain.nearest(hunted, view.position)
 	local shown = DeathRules.isShown(view.veil) or view.veil == DeathRules.Veil.Revealing
 	local close = dying ~= nil and BotBrain.flatDistance(dying.position, view.position) <= BotBrain.REVEAL_RANGE
+	local closeTarget = target ~= nil and BotBrain.flatDistance(target.position, view.position) <= BotBrain.REVEAL_RANGE
 	local blow = BotBrain.nearest(view.blowable or {}, view.position)
-	if blow and not (shown and close) then
+	if blow and not (shown and (close or closeTarget)) then
 		return { kind = Goal.Blow, id = blow.id, position = blow.position, reach = BotBrain.BLOW_REACH, hold = 0 }
 	end
 	if dying then
@@ -174,6 +222,15 @@ function BotBrain.deathGoal(view): Goal?
 			position = dying.position,
 			reach = BotBrain.REAP_REACH,
 			hold = GameConfig.REAP_DURATION,
+		}
+	end
+	if target then
+		return {
+			kind = Goal.Strike,
+			id = target.id,
+			position = target.position,
+			reach = BotBrain.STRIKE_REACH,
+			hold = 0,
 		}
 	end
 	local started, fresh = {}, {}
@@ -197,9 +254,9 @@ function BotBrain.deathGoal(view): Goal?
 end
 
 -- Cette méthode permet de donner l'état de voile que veut un bot Mort pour son objectif lorsqu'il réfléchit (#142) :
--- révélée près d'un agonisant à faucher, voilée sinon (souffle, pièges, errance).
+-- révélée près d'un agonisant à faucher ou d'un mortel à frapper (#144), voilée sinon (souffle, pièges, errance).
 function BotBrain.wantedVeil(goal: Goal?, from: Vector3): string
-	if goal and goal.kind == Goal.Reap and goal.position then
+	if goal and (goal.kind == Goal.Reap or goal.kind == Goal.Strike) and goal.position then
 		if BotBrain.flatDistance(goal.position, from) <= BotBrain.REVEAL_RANGE then
 			return DeathRules.Veil.Revealed
 		end
@@ -220,7 +277,7 @@ function BotBrain.veilAllows(goal: Goal?, current: string?): boolean
 	if not goal then
 		return true
 	end
-	if goal.kind == Goal.Reap then
+	if goal.kind == Goal.Reap or goal.kind == Goal.Strike then
 		return DeathRules.canStrike(current)
 	elseif goal.kind == Goal.Blow or goal.kind == Goal.Prepare then
 		return DeathRules.canBlow(current)

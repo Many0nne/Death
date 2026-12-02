@@ -21,6 +21,24 @@ return function(T, Loader)
 		return current, reached
 	end
 
+	T.describe("DeathLook.swingFrame : coup de faux vu d'un mortel (#144)", function()
+		local Scythe = loader:require("src/shared/Scythe")
+		T.it("la faux se lève pendant l'armé, s'abat, puis revient à la pose du modèle", function()
+			local from, to, w = DeathLook.swingFrame(0)
+			T.expectEqual(from, "Bind")
+			T.expectEqual(w, 0)
+			from, to = DeathLook.swingFrame(Scythe.WINDUP)
+			T.expectEqual(to, "ScytheRaise", "levée au bout de l'armé")
+			from, to, w = DeathLook.swingFrame(Scythe.WINDUP + 0.1)
+			T.expectEqual(from, "ScytheRaise")
+			T.expectEqual(to, "Reap2")
+			T.expect(w > 0 and w < 1, "en train de s'abattre")
+			T.expectEqual((DeathLook.swingFrame(DeathLook.SWING_TIME)), nil, "fini")
+			T.expectEqual((DeathLook.swingFrame(nil)), nil)
+			T.expectEqual((DeathLook.swingFrame(-1)), nil)
+		end)
+	end)
+
 	T.describe("DeathLook.veilFrame : voilée / révélée calées sur le geste (#142)", function()
 		local Veil = {
 			Veiled = "Veiled",

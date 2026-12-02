@@ -406,6 +406,14 @@ function Framing.samples(): { { label: string, state: string, info: any } }
 	for i = 0, 6 do
 		table.insert(out, { label = "flottement " .. i, state = P.State.Rest, info = { t = i * 0.7, moving = 1 } })
 	end
+	-- coup de faux (#144) : armé puis frappe, d'un bout à l'autre du geste
+	for i = 0, 12 do
+		table.insert(out, {
+			label = string.format("coup de faux %.2f s", i * P.SWING_TIME / 12),
+			state = P.State.Swing,
+			info = { t = i * 0.11, moving = 0, swingAge = i * P.SWING_TIME / 12 },
+		})
+	end
 	-- révélation et voile (#142), d'un bout à l'autre du geste
 	for i = 0, 12 do
 		table.insert(out, {

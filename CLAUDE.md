@@ -83,6 +83,12 @@ toujours avec lui.
   le sort du pilote (`Server.BotDriver` : immobile, ne décide plus rien ; on le place par `PivotTo`) : captures et
   vidéos sous des angles fixes. Caméra d'un joueur en première personne : l'orienter côté client
   (`workspace.CurrentCamera.CFrame`), tourner sa racine côté serveur ne suffit pas.
+  **Faux en deux coups (#144, Studio seulement)** : `DebugStrike = true` (sur le Player Mort ou le mannequin d'un bot
+  Mort, révélée) lance un coup comme un clic ; `DebugMark = true` (sur un mortel ou un mannequin de mortel) le marque
+  comme un 1er coup, `false` le relève. En jeu : clic gauche, R2, bouton « Faux » ; via MCP,
+  `Server.DeathController.get():strike(player)`. Attributs publics : `DeathSwing`, `DeathSwingAt`, `DeathSwingHit` sur
+  la Mort, `DeathMarked`, `DeathHit`, `DeathHitAt` sur les mortels (`Shared.ScytheAttributes`). La Mort bot chasse
+  et frappe un mortel vivant proche ; un mortel bot marqué fuit la Mort révélée.
   `Client.AgonyClient` montre à la Mort un bot ranimé et la lutte pour l'âme d'un bot ; `Server.EscapeService` sauve un
   bot mortel à la sortie (`DebugEscape = "Key"` ou `"Car"` sur le mannequin). Code : `Server.DebugBots`, `Server.Roster`.
 - **Manche seul (panneau de debug, Studio seulement)** : en Play Solo, panneau à gauche (`P` le replie, le déplie et
@@ -91,7 +97,7 @@ toujours avec lui.
   « Arrêter » retire les bots. Les bots jouent (`Server.BotDriver`, règles `Shared.BotBrain`) : un mortel bot marche
   (pathfinding), allume sa lampe dans le noir, ramasse les clés, démarre la voiture et file à la sortie ; la Mort bot
   prépare les pièges dans l'ombre (bruit compris), souffle (à portée de souffle) quand un mortel vivant est dans la zone,
-  se révèle en approchant d'un agonisant pour le faucher, puis se voile.
+  se révèle en approchant d'un mortel vivant pour le frapper (#144) ou d'un agonisant pour le faucher, puis se voile.
   Via MCP, les mêmes commandes passent par l'événement `DebugPanelEvent` ou par `Server.DebugPanelService.play`.
   Code : `Client.DebugPanel`, `Server.DebugPanelService`, `Shared.DebugPanel`. Captures : `docs/debug/`.
 

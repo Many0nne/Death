@@ -14,6 +14,12 @@ require(script.LightService).get():start()
 require(script.DeathController).get():start()
 require(script.TrapService).get():start()
 require(script.AgonyService).get():start()
+-- Coups de faux reçus (#144) : marque, agonie au 2e coup, relever ; après AgonyService (massage interrompu)
+require(script.ScytheService).get():start()
+-- La frappe d'une Mort qui tranche : ScytheService décide du touché (branché ici, les deux modules ne se requièrent pas)
+require(script.DeathController).get():setStrikeResolver(function(player)
+	return require(script.ScytheService).get():strike(player)
+end)
 -- Après EscapeService (piles posées sur les emplacements laissés libres par les clés) et LightService (source mobile)
 require(script.FlashlightService).get():start()
 -- Mort dissipée par un faisceau : elle se reforme ailleurs voilée (#142), son vrai corps n'y apparaît pas
@@ -33,6 +39,7 @@ for name, startTool in
 				escape = escape,
 				house = house,
 				death = require(script.DeathController).get(),
+				scythe = require(script.ScytheService).get(),
 			})
 		end,
 		DebugPanelService = function()

@@ -4,10 +4,14 @@
 -- DeathVeilReadyAt, DeathVeilHold), que chaque client traduit en trouble ou en vrai modèle (Client.DeathView), en
 -- gestes (Client.CloakAnimator, Client.DeathViewmodel) et en vue (Client.DeathSight). La lumière ne la gêne en rien.
 -- Pas de collision avec les mortels (groupes de collision) : elle ne peut pas leur barrer le passage.
+-- Coup de faux (#144, règles Shared.Scythe) : demandé par son client (RemoteEvent ScytheAttributes.StrikeEvent), un
+-- bot ou le debug ; armé, puis la frappe tranche et Server.ScytheService décide du touché ; essuie (arrêtée) ou
+-- récupération. Publié par les attributs DeathSwing, DeathSwingAt, DeathSwingHit (Shared.ScytheAttributes).
 --
 -- API, via `DeathController.get()` : :roleOf(player), :getDeath(), :veilOf(player), :isRevealed(player),
 -- :toggleVeil(player), :veilNow(player) (dissipée), :setRooted(player, rooted) (la Mort immobile pendant la lutte pour
--- une âme, #6).
+-- une âme, #6), :strike(player) (coup de faux), :swingOf(player) (phase du coup, nil : prête),
+-- :setStrikeResolver(fn) (qui décide du touché : Server.ScytheService, branché par le point d'entrée du serveur).
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -15,10 +19,13 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local DeathRules = require(Shared.DeathRules)
 local LightAttributes = require(Shared.LightAttributes)
 local MapTags = require(Shared.MapTags)
+local Scythe = require(Shared.Scythe)
+local ScytheAttributes = require(Shared.ScytheAttributes)
 local TrapAttributes = require(Shared.TrapAttributes)
 local Match = require(Shared.Match)
 
 local LA = LightAttributes
+local SA = ScytheAttributes
 local Role = DeathRules.Role
 
 -- Groupes de collision : la Mort traverse les mortels (et inversement), les deux heurtent le décor
@@ -59,6 +66,32 @@ local function defaultDeps()
 			event.Parent = ReplicatedStorage
 			event.OnServerEvent:Connect(handler)
 		end,
+		-- Cette méthode permet de recevoir les demandes de coup de faux lorsque le client de la Mort clique (RemoteEvent
+		-- ScytheAttributes.StrikeEvent, #144).
+		listenStrike = function(handler)
+			local event = Instance.new("RemoteEvent")
+			event.Name = SA.StrikeEvent
+			event.Parent = ReplicatedStorage
+			event.OnServerEvent:Connect(handler)
+		end,
+		-- Cette méthode permet de jouer le sifflement de la faux sur le corps de la Mort lorsque la frappe tranche (son
+		-- provisoire fourni avec le client Roblox, entendu des mortels proches ; #150 fera le vrai).
+		playSwing = function(player)
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if not root then
+				return
+			end
+			local sound = Instance.new("Sound")
+			sound.Name = "ScytheSwing"
+			sound.SoundId = "rbxasset://sounds/swordslash.wav"
+			sound.Volume = 0.9
+			sound.PlaybackSpeed = 0.7
+			sound.RollOffMaxDistance = 60
+			sound.Parent = root
+			sound:Play()
+			game:GetService("Debris"):AddItem(sound, 2)
+		end,
 		-- Corps de la Mort (#73) : modèle revêtu par le joueur Mort, avatar rendu ensuite
 		body = require(script.Parent.DeathBody),
 		defer = task.defer,
@@ -78,6 +111,8 @@ function DeathController.new(deps)
 		characters = {} :: { [any]: Model }, -- Player -> personnage auquel le rôle a été appliqué
 		-- Player -> état de voile, pour chaque joueur Mort (une seule en manche ; plusieurs possibles en bac à sable)
 		veils = {} :: { [any]: DeathRules.VeilState },
+		-- Player -> coup de faux en cours (#144), pour chaque joueur Mort
+		swings = {} :: { [any]: Scythe.Swing },
 		-- Player -> valeurs publiées (état, instants, lumière), pour ne réécrire un attribut que s'il change
 		published = {} :: { [any]: { [string]: any } },
 		-- Player immobilisé (lutte pour une âme) -> saut d'origine à rendre
@@ -117,6 +152,7 @@ function DeathController:start()
 		self.roles[player] = nil
 		self.characters[player] = nil
 		self.veils[player] = nil
+		self.swings[player] = nil
 		self.published[player] = nil
 		self.rooted[player] = nil
 		self.bodyPending[player] = nil
@@ -127,6 +163,14 @@ function DeathController:start()
 	if self.deps.listenToggle then
 		self.deps.listenToggle(function(player)
 			local ok, err = self:toggleVeil(player)
+			if not ok and err and self.deps.notify then
+				self.deps.notify(player, err)
+			end
+		end)
+	end
+	if self.deps.listenStrike then
+		self.deps.listenStrike(function(player)
+			local ok, err = self:strike(player)
 			if not ok and err and self.deps.notify then
 				self.deps.notify(player, err)
 			end
@@ -180,6 +224,7 @@ function DeathController:veilNow(player)
 		DeathRules.forceVeil(veil, DeathRules.Veil.Veiled, now)
 		veil.readyAt = now + DeathRules.REVEAL_COOLDOWN
 		self:_publishVeil(player)
+		self:_cancelSwing(player)
 		self.deps.log(string.format("%s : voilée (dissipée)", player.Name))
 	end
 end
@@ -191,12 +236,57 @@ function DeathController:toggleVeil(player): (boolean, string?)
 	if not veil then
 		return false, "pas la Mort"
 	end
+	local swing = self.swings[player]
+	if swing and Scythe.blocksVeil(swing.phase) then
+		return false, if swing.phase == Scythe.Phase.Wipe then "tu essuies ta faux" else "coup de faux engagé"
+	end
 	local ok, err = DeathRules.toggleVeil(veil, self:_now(), self.rooted[player] ~= nil)
 	if ok then
 		self:_publishVeil(player)
 		self.deps.log(string.format("%s : %s", player.Name, veil.state))
 	end
 	return ok, err
+end
+
+-- Cette méthode permet de lancer un coup de faux lorsque la Mort le demande (clic, bot, debug) : révélée seulement,
+-- pas pendant un autre coup ni pendant la lutte pour une âme ; renvoie si le coup part et la raison d'un refus.
+function DeathController:strike(player): (boolean, string?)
+	local veil = self.veils[player]
+	local swing = self.swings[player]
+	if not veil or not swing then
+		return false, "pas la Mort"
+	end
+	if self.rooted[player] then
+		return false, "ta faux tient une âme"
+	end
+	local ok, err = Scythe.begin(swing, self:_now(), veil.state)
+	if ok then
+		self:_publishSwing(player)
+		self.deps.log(string.format("%s : coup de faux armé", player.Name))
+	end
+	return ok, err
+end
+
+-- Cette méthode permet de brancher qui décide du touché lorsque le serveur démarre (Server.ScytheService:strike :
+-- portée, cône, vue ; marque ou agonie) ; `resolver(player)` renvoie si un mortel est touché.
+function DeathController:setStrikeResolver(resolver: (any) -> boolean)
+	self.deps.landStrike = resolver
+end
+
+-- Cette méthode permet de lire la phase du coup d'un joueur Mort lorsqu'un système en dépend (Scythe.Phase, nil :
+-- prête ou pas la Mort).
+function DeathController:swingOf(player): string?
+	local swing = self.swings[player]
+	return if swing then swing.phase else nil
+end
+
+-- Cette méthode permet d'annuler le coup d'un joueur Mort lorsqu'il cesse d'être révélée pendant l'armé (dissipée).
+function DeathController:_cancelSwing(player)
+	local swing = self.swings[player]
+	if swing and swing.phase then
+		Scythe.cancel(swing)
+		self:_publishSwing(player)
+	end
 end
 
 -- Cette méthode permet d'immobiliser la Mort ou de lui rendre sa vitesse lorsque sa faux tire une âme (lutte pendant
@@ -273,8 +363,47 @@ function DeathController:_publishVeil(player)
 	self:_set(player, LA.VeilHold, if veil then veil.hold else nil)
 end
 
+-- Cette méthode permet de publier le coup de faux d'un joueur Mort lorsqu'il change : phase, début du dernier coup,
+-- touché ou raté (Shared.ScytheAttributes).
+function DeathController:_publishSwing(player)
+	local swing = self.swings[player]
+	self:_set(player, SA.Swing, if swing then swing.phase else nil)
+	self:_set(player, SA.SwingAt, if swing then swing.at else nil)
+	self:_set(player, SA.SwingHit, if swing then swing.hit else nil)
+end
+
+-- Cette méthode permet d'avancer le coup de faux d'un joueur Mort lorsqu'une frame passe : la frappe tranche au bout de
+-- l'armé (touché décidé par Server.ScytheService ; annulée si elle n'est plus révélée), puis la Mort redevient prête.
+function DeathController:_stepSwing(player, veil: DeathRules.VeilState, now: number)
+	local swing = self.swings[player]
+	if not swing then
+		return
+	end
+	if self.deps.isStudio and player:GetAttribute(SA.DebugStrike) ~= nil then
+		player:SetAttribute(SA.DebugStrike, nil)
+		local ok, err = self:strike(player)
+		self.deps.log(string.format("%s : DebugStrike %s", player.Name, if ok then "lancé" else tostring(err)))
+	end
+	local event = Scythe.step(swing, now)
+	if event == "Land" then
+		if not DeathRules.canStrike(veil.state) then
+			Scythe.cancel(swing)
+		else
+			local hit = self.deps.landStrike ~= nil and self.deps.landStrike(player) == true
+			Scythe.land(swing, hit)
+			if self.deps.playSwing then
+				self.deps.playSwing(player)
+			end
+			self.deps.log(string.format("%s : coup de faux %s", player.Name, if hit then "touché" else "raté"))
+		end
+		self:_publishSwing(player)
+	elseif event == "Ready" then
+		self:_publishSwing(player)
+	end
+end
+
 -- Cette méthode permet d'avancer l'état de voile d'un joueur Mort lorsqu'une frame passe (fin de transition, debug),
--- puis de régler sa vitesse selon cet état.
+-- puis son coup de faux, et de régler sa vitesse selon ces états.
 function DeathController:_stepDeath(player, _dt: number)
 	local veil = self.veils[player]
 	local now = self:_now()
@@ -291,6 +420,7 @@ function DeathController:_stepDeath(player, _dt: number)
 	if DeathRules.stepVeil(veil, now) then
 		self:_publishVeil(player)
 	end
+	self:_stepSwing(player, veil, now)
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
@@ -300,7 +430,9 @@ function DeathController:_stepDeath(player, _dt: number)
 	-- Réécrite à chaque frame : un autre script (ou un reset du personnage) ne peut pas la faire dériver ; une transition
 	-- figée par le debug fige aussi la Mort (captures sous des angles fixes)
 	local rooted = self.rooted[player] ~= nil
-	humanoid.WalkSpeed = if rooted or veil.hold then 0 else DeathRules.speedOf(veil.state)
+	local swing = self.swings[player]
+	local swingSpeed = Scythe.speedDuring(if swing then swing.phase else nil)
+	humanoid.WalkSpeed = if rooted or veil.hold then 0 else swingSpeed or DeathRules.speedOf(veil.state)
 	if rooted and humanoid.JumpHeight ~= 0 then
 		humanoid.JumpHeight = 0
 		humanoid.JumpPower = 0
@@ -317,13 +449,17 @@ function DeathController:_applyRole(player, role: string?, character: Model?)
 	if role ~= Role.Death then
 		if self.veils[player] then
 			self.veils[player] = nil
+			self.swings[player] = nil
 			self:_publishVeil(player)
+			self:_publishSwing(player)
 		end
 		self.published[player] = nil
 	elseif previous ~= role then
 		-- la Mort commence voilée
 		self.veils[player] = DeathRules.newVeil(self:_now())
+		self.swings[player] = Scythe.newSwing()
 		self:_publishVeil(player)
+		self:_publishSwing(player)
 	end
 	if previous ~= role then
 		self.deps.log(string.format("%s : rôle lumière %s", player.Name, tostring(role)))

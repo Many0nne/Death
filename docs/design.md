@@ -100,6 +100,33 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   sol). Puis l'agonie actuelle (voir « Agonie »).
 - **Soigner une marque** : un autre mortel le **relève** en 8 s, à côté de lui (interrompu si l'un bouge). Seul, on
   reste marqué.
+- **Codé (#144)** : règles `Shared.Scythe` (valeurs ci-dessous), coup tenu par `Server.DeathController`, touché,
+  marque et relève par `Server.ScytheService` ; le serveur décide de tout, jamais le client.
+  - **Coup** : clic gauche, **R2** à la manette, bouton « Faux » à l'écran tactile (affiché seulement quand le coup est
+    possible, `Client.ScytheControl`) ; le HUD dit « Clic : frapper », « Armé… », « Raté · récupération 1,2 s »,
+    « Touché · essuie la faux 1,8 s ». Touché : portée **7 studs** (distance horizontale entre les racines), cône de
+    **25°** de demi-angle devant elle, élargi de près par le gabarit de la cible (1,5 stud), même étage (5 studs de
+    haut), sans mur entre la faux et le mortel (`Shared.LineOfSight`, `SightBlocker` compris) ; le plus proche dans le
+    cône. Elle garde sa vitesse pendant l'armé ; pas de voile pendant l'armé ni l'essuie ; dissipée pendant l'armé, le
+    coup est annulé.
+  - **Marqué** : poussée à **22 studs/s** pendant 2 s, la vue trébuche (plonge et penche 0,7 s, `Shared.MarkLook`),
+    l'écran se teinte de gris tant qu'il l'est (`Client.MarkView`), son massage en cours s'arrête ; la liste des
+    mortels du HUD dit « Vivant · marqué » à tous. **2e coup** : `MatchService:accident` (agonie, ou mort sans agonie
+    pour un ranimé), la vue chute. Un **ranimé** est marqué (sans geste) ; mort ou sauvé, la marque tombe.
+  - **Relever** : invite « Relever » (E, manette X) sur le marqué debout, 8 s de maintien à 6 studs au plus ; le
+    serveur relève les positions des deux au début et lâche le maintien si l'un dérive de plus de 1,5 stud (invite
+    cachée 0,6 s). On ne voit jamais l'invite posée sur soi.
+  - **Mort par Roblox (#48)** : un mortel vivant tué par Roblox prend un coup sans geste (marqué, ou agonie s'il
+    l'était) et réapparaît là où il est mort.
+  - **Contrat pour l'animation définitive (#150) et le cœur (#143)**, attributs publics (`Shared.ScytheAttributes`) :
+    sur la Mort (Player, ou mannequin d'un bot Mort), `DeathSwing` (`"WindUp"` armé, `"Recover"` récupération,
+    `"Wipe"` essuie ; nil : prête), `DeathSwingAt` (début du dernier coup, horloge du serveur ; la frappe tranche à
+    `DeathSwingAt + 0,4 s`, gardé après le coup), `DeathSwingHit` (touché ou raté, écrit quand la frappe tranche) ;
+    sur chaque mortel, `DeathMarked` (true tant qu'il est marqué, ce que #143 lit pour emballer le cœur),
+    `DeathMarkedAt`, `DeathHit` (`"Mark"` ou `"Down"`) et `DeathHitAt` (dernier coup reçu, pour le geste du touché).
+    Gestes provisoires à remplacer par #150 : viewmodel `Shared.DeathViewmodelPose` état `Swing` (armé vers la faux
+    armée du fauchage, puis la frappe `strikePath`), corps `Shared.DeathLook.swingFrame` (faux levée puis abattue,
+    `Client.CloakAnimator`), sifflement provisoire (`swordslash` du client Roblox) quand la frappe tranche.
 
 ### Pièges : couper la route (secondaire)
 - **Souffle** (codé : 3 charges, une rendue toutes les 45 s, portée 24 studs) : seulement voilée. Il actionne un
@@ -122,7 +149,8 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   saisit l'ourlet de la gaze en bas du cadre, la soulève, la rejette par-dessus la tête, la faux se dresse ; faux
   dressée : la main gauche rejoint le manche, la faux se met en garde, armée haut à droite, et tremble) et
   **remettre le voile** (voile : la main reprend la gaze au-dessus de la tête et la ramène sur le visage, la gaze tombe
-  et se balance) faits en #142 ; à ajouter : **coup de faux** (#144) et **éblouie** (#145).
+  et se balance) faits en #142 ; **coup de faux** provisoire en #144 (armé puis frappe, définitif : #150) ; à
+  ajouter : **éblouie** (#145).
 - **Gaze du voile** (#142, `Shared.DeathGauze`, `Client.DeathGauzeView`) : voilée, la Mort voit à travers le voile de
   sa tête, une gaze **presque opaque** sur tout l'écran (itération 4 : c'est le tissu qui remplit l'écran, plus la
   scène ; trame visible, plus épaisse et plus sombre aux bords et dans les plis, qui bouge avec la marche et le
@@ -165,7 +193,8 @@ La lumière ne bloque plus la Mort : elle **aide à la voir**.
   20 s.
 - Réglages et sources : `src/shared/GameConfig.luau`, `src/shared/Agony.luau` (reptation 4 studs/s, cœur de 90 à 40
   bpm, « Faucher » F 4 s à 8 studs, 16 compressions au rythme parfait, lutte gagnée à environ 55 % de qualité).
-- **Mort par Roblox pendant la manche (#48)** : compte comme un coup de faux (marque, ou agonie si déjà marqué).
+- **Mort par Roblox pendant la manche (#48)** : compte comme un coup de faux (marque, ou agonie si déjà marqué) ; codé
+  en #144.
 
 ## Âmes (validé dans le principe, inchangé)
 - **Âme fauchée** : la Mort la récolte. Dans la manche, elle recharge entièrement son souffle. Hors manche, c'est la

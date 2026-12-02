@@ -224,8 +224,12 @@ function AgonyService:_slow(player, speed: number)
 		return
 	end
 	if not self.saved[player] then
-		self.saved[player] =
-			{ walk = humanoid.WalkSpeed, jumpHeight = humanoid.JumpHeight, jumpPower = humanoid.JumpPower }
+		-- au plus la vitesse d'un mortel : une poussée de vitesse en cours (marqué, #144) n'est pas une vitesse à rendre
+		self.saved[player] = {
+			walk = math.min(humanoid.WalkSpeed, DeathRules.MORTAL_SPEED),
+			jumpHeight = humanoid.JumpHeight,
+			jumpPower = humanoid.JumpPower,
+		}
 	end
 	if humanoid.WalkSpeed ~= speed then
 		humanoid.WalkSpeed = speed
@@ -562,6 +566,15 @@ function AgonyService:press(player)
 	local dying = target and self.rules:get(target)
 	if dying then
 		self.deps.send(player, "Beat", quality, dying.progress, dying.pull)
+	end
+end
+
+-- Cette méthode permet d'arrêter le massage d'un mortel lorsqu'un coup de faux le touche (#144) : l'avancée est
+-- perdue, la lutte éventuelle continue sans lui ; rien s'il ne masse pas.
+function AgonyService:stopMassage(player)
+	if self.massagers[player.UserId] then
+		self.rules:endMassage(player.UserId)
+		self:_releaseMassager(player.UserId)
 	end
 end
 

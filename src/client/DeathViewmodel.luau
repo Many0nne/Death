@@ -13,7 +13,8 @@
 -- - révélation et voile (#142) : l'état de voile publié par le serveur (attributs DeathVeil, DeathVeilAt), le geste
 --   calé sur son instant de début ; avec la gaze du voile sur l'écran (Shared.DeathGauze, Client.DeathGauzeView) :
 --   voilée, elle couvre tout ; la main gauche la soulève par l'ourlet et la rejette par-dessus la tête pour se révéler,
---   la reprend au-dessus de la tête et la ramène sur le visage pour se voiler (l'ourlet suit ses doigts).
+--   la reprend au-dessus de la tête et la ramène sur le visage pour se voiler (l'ourlet suit ses doigts) ;
+-- - coup de faux (#144) : le début du dernier coup publié par le serveur (attribut DeathSwingAt), armé puis frappe.
 -- Voilée, bras et faux sont un peu assombris (vus à travers la gaze) ; révélée, pleins.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -32,6 +33,7 @@ local DeathWelds = require(Shared:WaitForChild("DeathWelds"))
 local LightAttributes = require(Shared:WaitForChild("LightAttributes"))
 local Match = require(Shared:WaitForChild("Match"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
+local ScytheAttributes = require(Shared:WaitForChild("ScytheAttributes"))
 local SleeveMotion = require(Shared:WaitForChild("SleeveMotion"))
 local TrapAttributes = require(Shared:WaitForChild("TrapAttributes"))
 local ViewmodelMotion = require(Shared:WaitForChild("ViewmodelMotion"))
@@ -76,6 +78,7 @@ local DEBUG_LOOP = {
 	[State.Reveal] = DeathRules.REVEAL_TIME + 1,
 	[State.Raise] = DeathRules.RAISE_TIME + 1,
 	[State.Veil] = DeathRules.VEIL_TIME + 1,
+	[State.Swing] = DeathViewmodelPose.SWING_TIME + 1,
 }
 -- État de voile que joue un geste imposé par le debug (la gaze suit le même état)
 local DEBUG_VEIL = {
@@ -429,6 +432,9 @@ function DeathViewmodel.start()
 		local pull = soulPull()
 		-- voilée / révélée (#142) : état publié par le serveur, geste calé sur son instant de début
 		local veil = player:GetAttribute(LightAttributes.Veil)
+		local serverNow = workspace:GetServerTimeNow()
+		-- coup de faux (#144) : calé sur le début du coup publié par le serveur
+		local swingAt = player:GetAttribute(ScytheAttributes.SwingAt)
 		local info = {
 			t = now,
 			moving = 0,
@@ -440,8 +446,9 @@ function DeathViewmodel.start()
 				veil,
 				player:GetAttribute(LightAttributes.VeilAt),
 				player:GetAttribute(LightAttributes.VeilHold),
-				workspace:GetServerTimeNow()
+				serverNow
 			),
+			swingAge = if type(swingAt) == "number" then serverNow - swingAt else nil,
 		}
 		local wanted = DeathViewmodelPose.choose({
 			pull = pull,
@@ -450,6 +457,7 @@ function DeathViewmodel.start()
 			blowAge = info.blowAge,
 			strikeAge = info.strikeAge,
 			veil = veil,
+			swingAge = info.swingAge,
 		})
 		if holding then
 			local hold = math.max(holding.prompt.HoldDuration, 1e-3)
@@ -470,6 +478,8 @@ function DeathViewmodel.start()
 				info.progress = amount or math.min((age % loop) / DeathViewmodelPose.REAP_TIME, 1)
 			elseif forced == State.Strike then
 				info.strikeAge = amount or math.min(age % loop, DeathViewmodelPose.STRIKE_TIME - 1e-3)
+			elseif forced == State.Swing then
+				info.swingAge = amount or math.min(age % loop, DeathViewmodelPose.SWING_TIME - 1e-3)
 			elseif forced == State.Pull then
 				info.pull = amount or (0.5 + 0.5 * math.sin(age))
 			elseif DEBUG_VEIL[forced] then
@@ -500,6 +510,7 @@ function DeathViewmodel.start()
 			-- la frappe part de l'armé presque sans fondu ; depuis un autre état, fondu normal
 			fadeTime = if wanted == State.Strike and state == State.Reap
 				then DeathViewmodelPose.STRIKE_BLEND
+				elseif wanted == State.Swing then DeathViewmodelPose.SWING_BLEND
 				else DeathViewmodelPose.BLEND_TIME
 			state = wanted
 			fadeFrom = shown
