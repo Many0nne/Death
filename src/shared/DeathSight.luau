@@ -2,9 +2,9 @@
 -- joueur Mort. La nuit est son milieu : elle y lit les lieux au-dessus de l'ambiance commune (Shared.NightLighting,
 -- inchangée pour les mortels). Les lampes, rougies et renforcées pour elle seule, se lisent comme les endroits où l'on
 -- peut la voir.
--- - Voilée (itération 4 : elle ne voit presque rien) : la gaze de son voile (Shared.DeathGauze) est presque opaque.
---   Un brouillard sombre propre à son client (`fog`) avale tout au-delà de 4 à 5 studs ; en deçà, murs, sol et
---   obstacles ne sont que des masses sombres, juste de quoi ne pas foncer dedans. Les sources de lumière (lampes,
+-- - Voilée (itération 4, rouverte un peu par #169) : la gaze de son voile (Shared.DeathGauze) est épaisse. Un
+--   brouillard sombre propre à son client (`fog`) avale tout au-delà d'une vingtaine de studs ; en deçà, murs, sol et
+--   obstacles sont des masses sombres et floues, lisibles jusqu'à une douzaine de studs : de quoi se déplacer, pas de quoi chasser à vue. Les sources de lumière (lampes,
 --   lampadaires, lampes torche) transparaissent en halos flous à travers le tissu, à toute distance, sauf derrière un
 --   mur (`halo`) : ce sont ses repères. Les mortels n'ont plus qu'une silhouette pâle de tout près (`silhouetteAt`),
 --   en attendant la perception des cœurs (#143), qui se dessinera par-dessus la gaze.
@@ -68,11 +68,12 @@ DeathSight.grade = table.freeze({
 })
 
 -- Vue voilée (#142) : les masses proches sont floues (DepthOfFieldEffect de Lighting, local à la Mort, intensité au
--- loin pleine voilée, nulle révélée ; itération 4 : nette à 1,5 stud seulement, le brouillard fait le reste)
+-- loin pleine voilée, nulle révélée ; itération 4 : nette à 1,5 stud seulement, le brouillard fait le reste ; #169 :
+-- nette jusqu'à 4 studs, flou plus léger au-delà, pour lire les masses jusqu'au brouillard)
 DeathSight.focus = table.freeze({
 	FocusDistance = 0,
-	InFocusRadius = 1.5,
-	FarIntensity = 0.6,
+	InFocusRadius = 4,
+	FarIntensity = 0.45,
 	NearIntensity = 0,
 })
 
@@ -81,13 +82,16 @@ DeathSight.focus = table.freeze({
 -- voile) : début et fin (studs, voilée), couleur presque noire (celle du tissu), fin au-delà de laquelle il ne compte
 -- plus (studs) et part voilée de la vue à partir de laquelle il remplace l'Atmosphere ; en deçà, l'Atmosphere de la
 -- nuit s'épaissit jusqu'à `haze` (Density), pour que le passage de l'une à l'autre ne saute pas (revue de code)
--- (réglé dans Studio : de 0,5 à 5, un mur à 3 studs était déjà noyé)
+-- (réglé dans Studio : de 0,5 à 5, un mur à 3 studs était déjà noyé ; #169, retour de l'utilisateur : de 1,5 à 5,5,
+-- la Mort ne voyait vraiment plus rien ; de 3,5 à 12, un mur éclairé à 11 studs restait noir ; de 5 à 24, il se lit en
+-- masse sombre avec ses ouvertures, plus rien au-delà d'une vingtaine de studs. Seuil relevé de 0,3 à 0,5 pour que le
+-- brouillard prenne la place de la brume avant 100 studs)
 DeathSight.fog = table.freeze({
-	start = 1.5,
-	finish = 5.5,
+	start = 5,
+	finish = 24,
 	color = Color3.fromRGB(8, 7, 12),
 	far = 2000,
-	threshold = 0.3,
+	threshold = 0.5,
 	haze = 0.75,
 })
 
@@ -105,8 +109,9 @@ DeathSight.halo = table.freeze({
 	beam = 1.5,
 })
 
--- Silhouettes des mortels à travers la gaze (itération 4) : pleines jusqu'à `near` studs, plus rien au-delà de `far`
-DeathSight.prey = table.freeze({ near = 3.5, far = 6 })
+-- Silhouettes des mortels à travers la gaze (itération 4 ; #169 : suivent le brouillard repoussé) : pleines jusqu'à
+-- `near` studs, plus rien au-delà de `far`
+DeathSight.prey = table.freeze({ near = 6, far = 10 })
 
 -- Lampes (PointLight « Light » des parts MapTags.Lamp) vues par la Mort : couleur rouge-orangé et éclat multiplié,
 -- pour que la lumière ressorte sur une ombre devenue claire. Le serveur ne réécrit ni l'une ni l'autre après la

@@ -26,7 +26,8 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
 - **Tension** : la Mort sait *à peu près* où l'on est quand on panique ; on ne sait jamais exactement où elle est.
 - **Sans gore** : le coup de faux fait trébucher, chuter, heurter ; jamais de plaie.
 - **Immersif** (codé) : première personne verrouillée pour les deux rôles pendant la manche, sans dézoom. Hors manche
-  (attente, résultat, spectateur), caméra libre. Champ de vision 80°. Un mortel en agonie garde la première personne.
+  (attente, résultat, spectateur), caméra libre. Champ de vision 80°. Un mortel en agonie garde la première personne. **Personne ne saute** (#170,
+  `Server.JumpLock`), ni la Mort ni les mortels : on monte par les escaliers, on peut descendre d'un fenil.
 - **Réalisme sobre** : matériaux réalistes, éclairage avancé, brouillard, palette désaturée.
 
 ## Manche
@@ -43,7 +44,7 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
 | Vue des mortels | **invisible**, quel que soit l'éclairage ; seules des **traces discrètes, de près**, la trahissent (voir sous le tableau), et un léger trouble dans le faisceau d'une lampe torche | le vrai modèle et la faux, pleinement visibles |
 | Vitesse | 22 studs/s | 18,5 studs/s (un peu plus qu'un mortel qui court) |
 | Frapper | non | oui (faux), 2 s après le début de la révélation (faux dressée) |
-| Ce qu'elle voit | presque rien à travers la **gaze** de son voile : plus rien au-delà de 4 à 5 studs, des masses sombres en deçà ; les **lumières en halos** à toute distance (sauf derrière un mur) ; **perçoit les cœurs** à travers les murs, dessinés par-dessus la gaze | vue normale ; ne perçoit plus les cœurs |
+| Ce qu'elle voit | peu de chose à travers la **gaze** de son voile : plus rien au-delà d'une vingtaine de studs, des masses sombres et floues en deçà (un mur éclairé se lit à une douzaine de studs) ; les **lumières en halos** à toute distance (sauf derrière un mur) ; **perçoit les cœurs** à travers les murs, dessinés par-dessus la gaze | vue normale ; ne perçoit plus les cœurs |
 | Souffle (pièges) | oui | non |
 
 - **Traces de la Mort voilée** (#142, itération 2 ; valeurs de départ, `Shared.DeathLook.TRACES`) : lampes et lampes
@@ -152,12 +153,14 @@ révèle pour les faucher ; les mortels doivent réunir de quoi fuir la ferme av
   et se balance) faits en #142 ; **coup de faux** provisoire en #144 (armé puis frappe, définitif : #150) ; à
   ajouter : **éblouie** (#145).
 - **Gaze du voile** (#142, `Shared.DeathGauze`, `Client.DeathGauzeView`) : voilée, la Mort voit à travers le voile de
-  sa tête, une gaze **presque opaque** sur tout l'écran (itération 4 : c'est le tissu qui remplit l'écran, plus la
-  scène ; trame visible, plus épaisse et plus sombre aux bords et dans les plis, qui bouge avec la marche et le
+  sa tête, une gaze **épaisse** sur tout l'écran (itération 4, rouverte un peu par #169 : on voit d'abord le tissu, la scène
+  derrière ; trame visible, plus épaisse et plus sombre aux bords et dans les plis, qui bouge avec la marche et le
   souffle). L'ourlet suit les doigts de la main qui le tient.
-- **Vue voilée** (#69, #142, `Shared.DeathSight`, `Client.DeathSight`) : elle ne voit presque rien. Un brouillard
-  sombre propre à son client avale tout au-delà de 5 studs ; en deçà, murs, sol, obstacles et mortels ne sont que des
-  masses sombres et floues, de quoi ne pas foncer dedans. Les lumières (lampes, lampadaires, lampes torche) passent à
+- **Vue voilée** (#69, #142, `Shared.DeathSight`, `Client.DeathSight`) : elle voit peu (#169 : un peu plus qu'à l'itération 4,
+  où elle ne voyait plus rien). Un brouillard sombre propre à son client (de 5 à 24 studs) avale tout au-delà ; en deçà,
+  murs, sol et obstacles sont des masses sombres et floues, un mur éclairé se lit à une douzaine de studs, un mortel en
+  silhouette pâle jusqu'à 6 studs (plus rien à 10) : de quoi se déplacer, pas
+  de quoi chasser à vue. Les lumières (lampes, lampadaires, lampes torche) passent à
   travers le tissu en **halos** flous, à toute distance, sauf derrière un mur : ce sont ses repères. Le tout est calé
   sur la gaze qui se lève ou retombe ; révélée, vue normale (sans teinte, brouillard ni halo) ; la teinte « brûlée »
   est gardée pour l'éblouissement (#145). La perception des cœurs (#143) se dessinera **par-dessus** la gaze.
