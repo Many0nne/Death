@@ -27,7 +27,8 @@ local Source = FlashlightBeam.Source
 local ACTION = "Flashlight"
 local RENDER_STEP = "Flashlight"
 -- Juste après la caméra : le faisceau suit la caméra de l'image affichée, pas celle d'avant
-local RENDER_PRIORITY = Enum.RenderPriority.Camera.Value + 1
+-- +2 : après le geste d'un mortel frappé (Client.MarkView, +1), le faisceau part de la vue secouée
+local RENDER_PRIORITY = Enum.RenderPriority.Camera.Value + 2
 -- Regard envoyé au serveur au plus AIM_RATE fois par seconde s'il a bougé (cosinus), et renvoyé toutes les
 -- AIM_REFRESH secondes même immobile : l'événement n'est pas fiable, un paquet perdu ne fige pas le faisceau
 local AIM_RATE = FlashlightRules.AIM_RATE

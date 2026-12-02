@@ -82,10 +82,17 @@ function HudFormat.role(role: string?): string?
 end
 
 -- Cette méthode permet de nommer l'état d'un mortel en manche lorsque le HUD liste les mortels : `agonyLeft` (secondes)
--- complète l'agonie ; le sort de l'âme (fauchée ou échappée) n'est dit qu'à la Mort (`forDeath`), qui suit ses âmes.
-function HudFormat.mortalState(state: string?, soul: string?, agonyLeft: number?, forDeath: boolean?): string
+-- complète l'agonie ; le sort de l'âme (fauchée ou échappée) n'est dit qu'à la Mort (`forDeath`), qui suit ses âmes ;
+-- un vivant marqué par la faux (#144, `marked`) l'est dit à tous (les mortels peuvent le relever).
+function HudFormat.mortalState(
+	state: string?,
+	soul: string?,
+	agonyLeft: number?,
+	forDeath: boolean?,
+	marked: boolean?
+): string
 	if state == State.Alive then
-		return "Vivant"
+		return if marked then "Vivant · marqué" else "Vivant"
 	elseif state == State.Agony then
 		return if agonyLeft then string.format("Agonie · %d s", math.max(0, math.ceil(agonyLeft))) else "Agonie"
 	elseif state == State.Saved then
@@ -128,19 +135,49 @@ function HudFormat.battery(level: number?, on: boolean?): string?
 	return string.format("Lampe %d %% · %s", percent, stateText)
 end
 
+-- Cette méthode permet d'écrire une durée au dixième de seconde à la française (« 1,2 s ») lorsque le HUD affiche un
+-- délai court ; jamais négative.
+local function tenths(seconds: number?): string
+	local text = string.format("%.1f s", math.max(seconds or 0, 0))
+	return (string.gsub(text, "%.", ","))
+end
+
 -- Cette méthode permet de dire à la Mort si elle est voilée ou révélée (#142 ; faux dressée puis « faux prête » :
 -- elle peut frapper), la recharge avant la révélation
 -- suivante (secondes restantes), la touche de bascule et la dissipation en cours (0 à 1) lorsque son HUD se met à
--- jour ; le booléen renvoyé dit s'il faut l'alerte (visible des mortels, ou faisceau).
-function HudFormat.veil(state: string?, readyIn: number?, key: string, dispel: number?): (string, boolean)
+-- jour ; le booléen renvoyé dit s'il faut l'alerte (visible des mortels, ou faisceau). Révélée, le coup de faux (#144) :
+-- `swing` (Shared.Scythe.Phase, nil : prête), `swingLeft` (secondes restantes de la phase), `strikeKey` (touche du
+-- coup ; sans elle, « Faux prête »).
+function HudFormat.veil(
+	state: string?,
+	readyIn: number?,
+	key: string,
+	dispel: number?,
+	swing: string?,
+	swingLeft: number?,
+	strikeKey: string?
+): (string, boolean)
 	if dispel and dispel > 0 then
 		return string.format("Dans le faisceau : dissipation %d %%", math.floor(dispel * 100 + 0.5)), true
+	end
+	if state ~= "Revealed" then
+		swing = nil
+	end
+	if swing == "WindUp" then
+		return "Armé…", true
+	elseif swing == "Recover" then
+		return "Raté · récupération " .. tenths(swingLeft), true
+	elseif swing == "Wipe" then
+		return "Touché · essuie la faux " .. tenths(swingLeft), true
 	end
 	if state == "Revealing" then
 		return "Se révèle…", true
 	elseif state == "Raised" then
 		return "Faux dressée…", true
 	elseif state == "Revealed" then
+		if strikeKey then
+			return string.format("%s : frapper · %s : se voiler", strikeKey, key), true
+		end
 		return string.format("Faux prête · %s : se voiler", key), true
 	elseif state == "Veiling" then
 		return "Se voile…", true

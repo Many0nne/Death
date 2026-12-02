@@ -45,6 +45,12 @@ function LightPrompts.start()
 
 	-- Cette méthode permet d'activer ou non une invite pour le joueur local lorsque son rôle, l'action ou la vue change.
 	local function refresh(prompt: ProximityPrompt)
+		-- Une invite posée sur son propre personnage n'est jamais pour soi (« Relever » sur un marqué, #144)
+		local character = player.Character
+		if character and prompt:IsDescendantOf(character) then
+			prompt.Enabled = false
+			return
+		end
 		local spec = {
 			role = prompt:GetAttribute(LA.PromptRole),
 			state = prompt:GetAttribute(LA.PromptState),
@@ -157,6 +163,10 @@ function LightPrompts.start()
 	player:GetAttributeChangedSignal(LA.LightRole):Connect(refreshAll)
 	player:GetAttributeChangedSignal(MatchAttributes.MortalState):Connect(refreshAll)
 	player:GetAttributeChangedSignal(LA.Veil):Connect(refreshAll)
+	-- nouveau personnage : une invite posée sur lui (« Relever », #144) a pu arriver avant que Character ne le désigne
+	player.CharacterAdded:Connect(function()
+		task.defer(refreshAll)
+	end)
 	local elapsed = 0
 	RunService.Heartbeat:Connect(function(dt)
 		elapsed += dt

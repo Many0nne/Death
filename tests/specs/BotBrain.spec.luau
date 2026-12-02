@@ -160,6 +160,88 @@ return function(T, Loader)
 		end)
 	end)
 
+	T.describe("BotBrain : coup de faux (#144)", function()
+		local Scythe = loader:require("src/shared/Scythe")
+		local mortal = { id = 5, position = Vector3.new(12, 3, 0) }
+
+		T.it("chasse un mortel vivant proche, après le fauchage et avant les pièges", function()
+			local trap =
+				{ id = "A", state = Traps.State.Idle, position = Vector3.new(5, 0, 0), preparable = true, nextStep = 2 }
+			local view = { position = ORIGIN, targets = { mortal }, traps = { trap } }
+			local goal = BotBrain.deathGoal(view)
+			T.expectEqual(goal.kind, Goal.Strike)
+			T.expectEqual(goal.id, 5)
+			T.expectEqual(goal.hold, 0)
+			T.expect(goal.reach < Scythe.RANGE, "frappe sous la portée de la faux")
+			view.agonizing = { { id = 7, position = Vector3.new(50, 3, 0) } }
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Reap, "un agonisant à faucher d'abord")
+			view.agonizing = nil
+			view.targets = { { id = 6, position = Vector3.new(BotBrain.HUNT_RANGE + 5, 3, 0) } }
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Prepare, "trop loin : les pièges")
+			view.targets = { { id = 6, position = Vector3.new(5, 3 + Traps.LEVEL_HEIGHT + 4, 0) } }
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Prepare, "autre étage : les pièges")
+		end)
+
+		T.it("se révèle en approchant de sa cible, frappe révélée seulement", function()
+			local goal = BotBrain.deathGoal({ position = ORIGIN, targets = { mortal } })
+			T.expectEqual(BotBrain.wantedVeil(goal, ORIGIN), "Revealed")
+			T.expectEqual(BotBrain.wantedVeil(goal, Vector3.new(-20, 3, 0)), "Veiled", "loin : voilée, rapide")
+			-- déjà révélée en chasse : elle le reste tant que la cible est à portée de chasse
+			T.expectEqual(BotBrain.wantedVeil(goal, Vector3.new(-10, 3, 0), "Revealed"), "Revealed")
+			T.expectEqual(
+				BotBrain.wantedVeil(goal, Vector3.new(12 - BotBrain.HUNT_RANGE - 5, 3, 0), "Revealed"),
+				"Veiled",
+				"cible hors de chasse : elle se voile"
+			)
+			local reap = { kind = Goal.Reap, id = 7, position = mortal.position, reach = 5, hold = 4 }
+			T.expectEqual(
+				BotBrain.wantedVeil(reap, Vector3.new(-10, 3, 0), "Revealed"),
+				"Veiled",
+				"fauchage : inchangé"
+			)
+			T.expect(BotBrain.veilAllows(goal, "Revealed"))
+			T.expect(not BotBrain.veilAllows(goal, "Raised"), "pas pendant la faux dressée")
+			T.expect(not BotBrain.veilAllows(goal, "Veiled"))
+		end)
+
+		T.it("déjà révélée près de sa cible, frappe avant de souffler", function()
+			local view = {
+				position = ORIGIN,
+				veil = "Revealed",
+				targets = { { id = 5, position = Vector3.new(6, 3, 0) } },
+				blowable = { { id = "B", position = Vector3.new(2, 0, 0) } },
+			}
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Strike)
+			view.veil = "Veiled"
+			T.expectEqual(BotBrain.deathGoal(view).kind, Goal.Blow)
+		end)
+
+		T.it("un mortel marqué fuit la Mort révélée proche, vers le point le plus loin d'elle", function()
+			local spots = { Vector3.new(-40, 0, 0), Vector3.new(15, 0, 0), Vector3.new(0, 0, 25) }
+			local death = { position = Vector3.new(10, 3, 0), shown = true }
+			local goal = BotBrain.mortalGoal(mortalView({ marked = true, death = death, spots = spots }))
+			T.expectEqual(goal.kind, Goal.Flee)
+			T.expectEqual(goal.position, spots[1])
+			T.expectEqual(
+				BotBrain.mortalGoal(mortalView({ marked = false, death = death, spots = spots })).kind,
+				Goal.Wander,
+				"pas marqué : il ne fuit pas"
+			)
+			local veiled = { position = death.position, shown = false }
+			T.expectEqual(
+				BotBrain.mortalGoal(mortalView({ marked = true, death = veiled, spots = spots })).kind,
+				Goal.Wander,
+				"voilée : il ne la voit pas"
+			)
+			local far = { position = Vector3.new(BotBrain.FLEE_RANGE + 10, 3, 0), shown = true }
+			T.expectEqual(
+				BotBrain.mortalGoal(mortalView({ marked = true, death = far, spots = spots })).kind,
+				Goal.Wander,
+				"loin : il ne fuit pas"
+			)
+		end)
+	end)
+
 	T.describe("BotBrain.advance", function()
 		local goal = { kind = Goal.Key, id = "K", position = Vector3.new(10, 0, 0), reach = 4, hold = 1 }
 

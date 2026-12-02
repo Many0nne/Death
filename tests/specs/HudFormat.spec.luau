@@ -146,6 +146,40 @@ return function(T, Loader)
 			T.expectEqual(beam, "Dans le faisceau : dissipation 40 %")
 			T.expectEqual(alertBeam, true)
 		end)
+		T.it("coup de faux (#144) : touche de frappe, armé, récupération, essuie", function()
+			T.expectEqual(
+				(HudFormat.veil("Revealed", nil, "V", nil, nil, nil, "Clic")),
+				"Clic : frapper · V : se voiler"
+			)
+			T.expectEqual(
+				(HudFormat.veil("Revealed", nil, "L1", nil, nil, nil, "R2")),
+				"R2 : frapper · L1 : se voiler"
+			)
+			T.expectEqual((HudFormat.veil("Revealed", nil, "V", nil, "WindUp", 0.3, "Clic")), "Armé…")
+			T.expectEqual(
+				(HudFormat.veil("Revealed", nil, "V", nil, "Recover", 1.24, "Clic")),
+				"Raté · récupération 1,2 s"
+			)
+			local wipe, alert = HudFormat.veil("Revealed", nil, "V", nil, "Wipe", 1.96, "Clic")
+			T.expectEqual(wipe, "Touché · essuie la faux 2,0 s")
+			T.expectEqual(alert, true)
+			T.expectEqual(
+				(HudFormat.veil("Revealed", nil, "V", nil, "Recover", -0.2, "Clic")),
+				"Raté · récupération 0,0 s"
+			)
+			local veiling, alertVeiling = HudFormat.veil("Veiling", nil, "V", nil, "Recover", 1, "Clic")
+			T.expectEqual(veiling, "Se voile…", "se voiler pendant la récupération")
+			T.expectEqual(alertVeiling, true)
+			T.expectEqual(
+				(HudFormat.veil("Veiled", 3, "V", nil, "Recover", 0.5, "Clic")),
+				"Voilée · révélation dans 3 s"
+			)
+		end)
+		T.it("un vivant marqué l'est dit à tous (#144)", function()
+			T.expectEqual(HudFormat.mortalState("Alive", nil, nil, false, true), "Vivant · marqué")
+			T.expectEqual(HudFormat.mortalState("Alive", nil, nil, true, true), "Vivant · marqué")
+			T.expectEqual(HudFormat.mortalState("Agony", nil, 10, true, true), "Agonie · 10 s")
+		end)
 	end)
 
 	T.describe("HudFormat.battery", function()

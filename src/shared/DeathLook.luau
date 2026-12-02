@@ -13,6 +13,7 @@
 -- - La Mort elle-même (vue libre, hors première personne) : son corps et sa faux toujours visibles, voilés de noir
 --   tant qu'elle est voilée, pleins révélée.
 local DeathRules = require(script.Parent.DeathRules)
+local Scythe = require(script.Parent.Scythe)
 
 local DeathLook = {}
 
@@ -101,6 +102,18 @@ DeathLook.VEIL_KEYS = table.freeze({
 	{ at = 1.6, pose = "Bind" },
 })
 
+-- Coup de faux vu d'un mortel (#144, geste provisoire en attendant #150) : la faux se lève pendant l'armé
+-- (Scythe.WINDUP : la menace qui prévient), s'abat d'un coup (Reap2, la frappe du viewmodel), tenue un instant, puis
+-- revient à la pose du modèle ; secondes depuis le début du coup (attribut DeathSwingAt)
+DeathLook.SWING_KEYS = table.freeze({
+	{ at = 0, pose = "Bind" },
+	{ at = Scythe.WINDUP, pose = "ScytheRaise" },
+	{ at = Scythe.WINDUP + 0.15, pose = "Reap2" },
+	{ at = Scythe.WINDUP + 0.45, pose = "Reap2" },
+	{ at = Scythe.WINDUP + 1.05, pose = "Bind" },
+})
+DeathLook.SWING_TIME = DeathLook.SWING_KEYS[#DeathLook.SWING_KEYS].at
+
 export type VeilFrame = {
 	body: number, -- part visible du vrai modèle (0 : caché, 1 : plein)
 	trouble: number, -- part du trouble possible dans un faisceau (0 : aucun, 1 : voilée)
@@ -162,6 +175,15 @@ function DeathLook.veilFrame(state: string?, age: number): VeilFrame
 		return { body = 1, trouble = 0, flare = 0, wrap = 0, from = from, to = to, weight = w }
 	end
 	return { body = 0, trouble = 1, flare = 0, wrap = 0, from = "Bind", to = "Bind", weight = 0 }
+end
+
+-- Cette méthode permet de donner le geste du coup de faux sur le corps `age` secondes après son début lorsqu'un mortel
+-- regarde la Mort frapper : poses clés encadrantes et part de la seconde, nil hors du geste.
+function DeathLook.swingFrame(age: number?): (string?, string?, number)
+	if age == nil or age < 0 or age >= DeathLook.SWING_TIME then
+		return nil, nil, 0
+	end
+	return DeathLook.keyAt(DeathLook.SWING_KEYS, age)
 end
 
 -- Cette méthode permet de donner la part visible du trouble pour un mortel lorsque l'on sait si la Mort est dans le
