@@ -13,7 +13,7 @@
 -- - La Mort elle-même (vue libre, hors première personne) : son corps et sa faux toujours visibles, voilés de noir
 --   tant qu'elle est voilée, pleins révélée.
 local DeathRules = require(script.Parent.DeathRules)
-local Scythe = require(script.Parent.Scythe)
+local ScytheGesture = require(script.Parent.ScytheGesture)
 
 local DeathLook = {}
 
@@ -102,17 +102,10 @@ DeathLook.VEIL_KEYS = table.freeze({
 	{ at = 1.6, pose = "Bind" },
 })
 
--- Coup de faux vu d'un mortel (#144, geste provisoire en attendant #150) : la faux se lève pendant l'armé
--- (Scythe.WINDUP : la menace qui prévient), s'abat d'un coup (Reap2, la frappe du viewmodel), tenue un instant, puis
--- revient à la pose du modèle ; secondes depuis le début du coup (attribut DeathSwingAt)
-DeathLook.SWING_KEYS = table.freeze({
-	{ at = 0, pose = "Bind" },
-	{ at = Scythe.WINDUP, pose = "ScytheRaise" },
-	{ at = Scythe.WINDUP + 0.15, pose = "Reap2" },
-	{ at = Scythe.WINDUP + 0.45, pose = "Reap2" },
-	{ at = Scythe.WINDUP + 1.05, pose = "Bind" },
-})
-DeathLook.SWING_TIME = DeathLook.SWING_KEYS[#DeathLook.SWING_KEYS].at
+-- Coup de faux et éblouie vus d'un mortel (#150) : la chronologie du viewmodel (Shared.ScytheGesture), mêmes poses
+-- clés posées sur le corps, la garde du viewmodel ("Rest") remplacée par la pose du modèle ; le buste tourne
+-- (Frame.twist) et la cape se déploie (Frame.flare), de quoi lire chaque temps de loin pour esquiver.
+DeathLook.BIND = "Bind"
 
 export type VeilFrame = {
 	body: number, -- part visible du vrai modèle (0 : caché, 1 : plein)
@@ -177,13 +170,34 @@ function DeathLook.veilFrame(state: string?, age: number): VeilFrame
 	return { body = 0, trouble = 1, flare = 0, wrap = 0, from = "Bind", to = "Bind", weight = 0 }
 end
 
--- Cette méthode permet de donner le geste du coup de faux sur le corps `age` secondes après son début lorsqu'un mortel
--- regarde la Mort frapper : poses clés encadrantes et part de la seconde, nil hors du geste.
-function DeathLook.swingFrame(age: number?): (string?, string?, number)
-	if age == nil or age < 0 or age >= DeathLook.SWING_TIME then
-		return nil, nil, 0
+-- Cette méthode permet de poser une image du geste sur le corps : la garde du viewmodel devient la pose du modèle.
+local function onBody(frame: ScytheGesture.Frame): ScytheGesture.Frame
+	if frame.from == "Rest" then
+		frame.from = DeathLook.BIND
 	end
-	return DeathLook.keyAt(DeathLook.SWING_KEYS, age)
+	if frame.to == "Rest" then
+		frame.to = DeathLook.BIND
+	end
+	return frame
+end
+
+-- Cette méthode permet de donner le geste du coup de faux sur le corps `age` secondes après son début lorsqu'un mortel
+-- regarde la Mort frapper, selon l'issue du coup (`hit`, nil : pas encore connue, connue à l'âge `known`) ; nil hors du
+-- geste.
+function DeathLook.swingFrame(age: number?, hit: boolean?, known: number?): ScytheGesture.Frame?
+	if age == nil or age < 0 or age >= ScytheGesture.duration(hit) then
+		return nil
+	end
+	return onBody(ScytheGesture.swing(age, hit, known))
+end
+
+-- Cette méthode permet de donner la pose éblouie sur le corps `age` secondes après son début (pour #145) ; nil hors du
+-- geste.
+function DeathLook.dazzleFrame(age: number?): ScytheGesture.Frame?
+	if age == nil or age < 0 or age >= ScytheGesture.DAZZLE.time then
+		return nil
+	end
+	return onBody(ScytheGesture.dazzle(age))
 end
 
 -- Cette méthode permet de donner la part visible du trouble pour un mortel lorsque l'on sait si la Mort est dans le

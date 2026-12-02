@@ -180,6 +180,132 @@
   },
   "jointGapMax": 0.0
  },
+ "Swing0": {
+  "right": {
+   "elbowFlex": 108.7,
+   "pronation": 33.3,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.582,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 77.8,
+   "pronation": -25.6,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.778
+  },
+  "jointGapMax": 0.0
+ },
+ "Swing1": {
+  "right": {
+   "elbowFlex": 78.7,
+   "pronation": 81.8,
+   "wristTurn": 6.9,
+   "wristError": 0.0,
+   "reach": 0.772,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 93.9,
+   "pronation": -32.4,
+   "wristTurn": 50.5,
+   "wristError": 0.0,
+   "reach": 0.682
+  },
+  "jointGapMax": 0.0
+ },
+ "Swing2": {
+  "right": {
+   "elbowFlex": 80.2,
+   "pronation": 47.5,
+   "wristTurn": 42.9,
+   "wristError": 0.0001,
+   "reach": 0.765,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 102.5,
+   "pronation": 85.0,
+   "wristTurn": 15.4,
+   "wristError": 0.0001,
+   "reach": 0.626
+  },
+  "jointGapMax": 0.0
+ },
+ "SwingOver": {
+  "right": {
+   "elbowFlex": 72.7,
+   "pronation": -39.9,
+   "wristTurn": 62.4,
+   "wristError": 0.0,
+   "reach": 0.806,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 85.3,
+   "pronation": 77.3,
+   "wristTurn": 0.0,
+   "wristError": 0.0001,
+   "reach": 0.736
+  },
+  "jointGapMax": 0.0
+ },
+ "WipeA": {
+  "right": {
+   "elbowFlex": 72.1,
+   "pronation": 27.4,
+   "wristTurn": 48.6,
+   "wristError": 0.0,
+   "reach": 0.808,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 89.3,
+   "pronation": -25.4,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.711
+  },
+  "jointGapMax": 0.0
+ },
+ "WipeB": {
+  "right": {
+   "elbowFlex": 72.1,
+   "pronation": 27.4,
+   "wristTurn": 48.6,
+   "wristError": 0.0,
+   "reach": 0.808,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 102.3,
+   "pronation": -21.1,
+   "wristTurn": 0.0,
+   "wristError": 0.0,
+   "reach": 0.627
+  },
+  "jointGapMax": 0.0
+ },
+ "Dazzle": {
+  "right": {
+   "elbowFlex": 55.3,
+   "pronation": 28.7,
+   "wristTurn": 17.3,
+   "wristError": 0.0,
+   "reach": 0.885,
+   "roll": 0
+  },
+  "left": {
+   "elbowFlex": 94.5,
+   "pronation": -85.0,
+   "wristTurn": 27.3,
+   "wristError": 0.0001,
+   "reach": 0.678
+  },
+  "jointGapMax": 0.0
+ },
  "HoodGrab": {
   "right": {
    "elbowFlex": 55.5,

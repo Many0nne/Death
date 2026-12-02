@@ -7,8 +7,11 @@
 -- viewmodel sur le corps (Shared.DeathLook.veilFrame : poses clés de Shared.DeathViewmodelKeys) : la main gauche
 -- rabat la capuche et la faux se dresse, ou la main gauche referme la cape. Les bras passent par les articulations du
 -- rig (Motor6D : la faux, soudée à la main droite, suit) et les os qui ne portent pas de pièce (radius, doigts,
--- manches) par Bone.Transform. Coup de faux (#144, provisoire) : pendant DeathLook.SWING_TIME après DeathSwingAt, les
--- bras jouent la faux levée puis abattue (Shared.DeathLook.swingFrame) à la place du geste de voile.
+-- manches) par Bone.Transform. Coup de faux (#150) : après DeathSwingAt, les bras jouent le geste du viewmodel selon
+-- l'issue du coup (DeathSwingHit ; Shared.DeathLook.swingFrame, Shared.ScytheGesture) à la place du geste de voile :
+-- armé, frappe, hitstop et essuie, ou dépassement et récupération ; la main gauche reste collée au manche
+-- (DeathViewmodelPose.holdLeft), le buste tourne (les bras tournent ensemble autour de l'axe du corps : le reste du
+-- corps est soudé à la racine) et la cape se déploie. Éblouie (#150, pour #145) : imposée par le debug seulement.
 -- Purement visuel et local : le serveur ne voit pas ces rotations. Rien n'est calculé pour une Mort lointaine ou
 -- invisible pour ce joueur (Client.DeathView pose la transparence locale de son corps).
 -- Écrit en PreSimulation : l'Animator du Humanoid remet Bone.Transform à zéro à chaque étape d'animation (mesuré :
@@ -27,6 +30,10 @@ local LightAttributes = require(Shared:WaitForChild("LightAttributes"))
 local SleeveMotion = require(Shared:WaitForChild("SleeveMotion"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
 local ScytheAttributes = require(Shared:WaitForChild("ScytheAttributes"))
+local ScytheGesture = require(Shared:WaitForChild("ScytheGesture"))
+local ViewmodelMotion = require(Shared:WaitForChild("ViewmodelMotion"))
+
+local ScytheTrail = require(script.Parent:WaitForChild("ScytheTrail"))
 
 local LA = LightAttributes
 
@@ -50,6 +57,14 @@ local BIND = "Bind"
 -- Fondu du geste quand l'état de voile change (secondes) : un voile lancé juste après la faux dressée part de la faux
 -- encore levée, pas de la pose du modèle (revue de code, itération 4)
 local STATE_FADE = 0.3
+-- Constante de temps du lissage de la torsion du buste (secondes) : un geste annulé ne la fait pas sauter
+local TWIST_TAU = 0.06
+-- Studio : attribut de debug sur la Mort (Player, ou mannequin d'un bot Mort), posé côté serveur, qui impose un geste
+-- du corps : "Swing:<s>", "SwingHit:<s>", "SwingMiss:<s>" (secondes depuis le début du coup) ou "Dazzle:<s>" (sans
+-- valeur : geste en boucle) ; nil rend la main au jeu
+local DEBUG_ATTRIBUTE = "DebugDeathGesture"
+-- Période de répétition d'un geste imposé sans valeur (secondes)
+local DEBUG_PAUSE = 0.8
 
 local CloakAnimator = {}
 
@@ -68,6 +83,12 @@ type CloakState = {
 	shown: DeathViewmodelPose.Pose?, -- dernière pose du geste (sans les manches)
 	fadeFrom: DeathViewmodelPose.Pose?, -- pose de départ du fondu entre deux états
 	fadeAt: number, -- début de ce fondu (horloge du client)
+	twist: number, -- torsion du buste montrée (radians, lissée)
+	swingAt: number?, -- début du coup suivi (DeathSwingAt)
+	known: number?, -- âge du coup quand son issue est arrivée
+	debugValue: any, -- geste imposé par le debug et instant où il l'a été
+	debugAt: number,
+	trail: Trail?, -- traînée de la lame pendant la frappe (#150)
 }
 
 -- Cette méthode permet de relever les os du corps (bras, mains, manches : ceux de DeathViewmodelPose) et les
@@ -162,6 +183,12 @@ local function collect(character: Model): CloakState?
 		shown = nil,
 		fadeFrom = nil,
 		fadeAt = 0,
+		twist = 0,
+		swingAt = nil,
+		known = nil,
+		debugValue = nil,
+		debugAt = 0,
+		trail = ScytheTrail.attach(character:FindFirstChild("Scythe")),
 	}
 end
 
@@ -197,12 +224,42 @@ local function keyPose(name: string): DeathViewmodelPose.Pose
 	return pose
 end
 
--- Cette méthode permet de poser les bras et les manches d'un corps lorsqu'une frame passe : geste de voile fondu
--- (`frame`, vide hors transition), pan des manches qui suit l'avant-bras dans le monde, puis articulations des bras
--- (Motor6D.Transform) et os sans pièce (Bone.Transform).
-local function poseArm(state: CloakState, frame: DeathLook.VeilFrame, veil: string?, dt: number, clock: number)
-	local gesture = frame.weight > 0 or frame.from ~= BIND
+-- Cette méthode permet de tourner tous les os des bras autour de l'axe du corps (tête de l'os Spine, axe vertical de la
+-- racine) lorsque le buste tourne : l'os Spine (pièce UpperTorso, qui ne bouge pas) reste en place, les articulations
+-- des épaules portent la rotation.
+local function twisted(deltas: { [string]: CFrame }, angle: number): { [string]: CFrame }
+	if math.abs(angle) < 1e-4 then
+		return deltas
+	end
+	local pivot = DeathViewmodelPose.BONE.Spine.head
+	-- un angle Y positif tourne le devant (-Z) vers la gauche : + vers la droite = angle négatif
+	local turn = CFrame.new(pivot) * CFrame.Angles(0, -angle, 0) * CFrame.new(-pivot)
+	for name, d in deltas do
+		if name ~= "Spine" then
+			deltas[name] = turn * d
+		end
+	end
+	return deltas
+end
+
+-- Cette méthode permet de poser les bras et les manches d'un corps lorsqu'une frame passe : geste de voile ou du coup
+-- fondu (`frame`, vide hors transition ; `gesture` : image du coup ou de l'éblouie, prise de la main gauche et torsion),
+-- pan des manches qui suit l'avant-bras dans le monde, puis articulations des bras (Motor6D.Transform) et os sans
+-- pièce (Bone.Transform).
+local function poseArm(
+	state: CloakState,
+	frame: DeathLook.VeilFrame,
+	veil: string?,
+	dt: number,
+	clock: number,
+	gesture: ScytheGesture.Frame?
+)
+	local active = frame.weight > 0 or frame.from ~= BIND or gesture ~= nil
 	local pose = DeathViewmodelPose.blend(keyPose(frame.from), keyPose(frame.to), frame.weight)
+	if gesture and gesture.hold > 0 then
+		-- la main gauche ne glisse pas sur le manche entre deux poses clés
+		DeathViewmodelPose.holdLeft(pose, gesture.hold)
+	end
 	-- changement d'état : fondu depuis la dernière pose montrée (pas de saut d'une frame à l'autre)
 	if veil ~= state.veil then
 		state.fadeFrom = if state.veil ~= nil then state.shown else nil
@@ -214,14 +271,18 @@ local function poseArm(state: CloakState, frame: DeathLook.VeilFrame, veil: stri
 		local k = (clock - state.fadeAt) / STATE_FADE
 		if k < 1 then
 			pose = DeathViewmodelPose.blend(fadeFrom, pose, DeathLook.smooth(0, 1, k))
-			gesture = true
+			active = true
 		else
 			state.fadeFrom = nil
 		end
 	end
 	state.shown = table.clone(pose)
+	state.twist += ((if gesture then gesture.twist else 0) - state.twist) * ViewmodelMotion.smoothing(dt, TWIST_TAU)
+	if math.abs(state.twist) > 1e-3 then
+		active = true
+	end
 	local rootFrame = state.root.CFrame
-	local deltas = DeathViewmodelPose.fk(pose)
+	local deltas = twisted(DeathViewmodelPose.fk(pose), state.twist)
 	for _, s in DeathViewmodelPose.SLEEVES do
 		local chain = state.chains[s.side]
 		if chain then
@@ -230,15 +291,15 @@ local function poseArm(state: CloakState, frame: DeathLook.VeilFrame, veil: stri
 			pose[s.second] = chain.q2
 		end
 	end
-	deltas = DeathViewmodelPose.fk(pose)
-	if gesture or state.posed then
+	deltas = twisted(DeathViewmodelPose.fk(pose), state.twist)
+	if active or state.posed then
 		for _, j in state.joints do
 			local from = deltas[j.from] or CFrame.identity
 			local to = deltas[j.to] or CFrame.identity
 			j.motor.Transform = j.inverse * from:Inverse() * to * j.frame
 		end
 	end
-	state.posed = gesture
+	state.posed = active
 	for _, b in state.arm do
 		local d = deltas[b.name]
 		if d then
@@ -249,10 +310,48 @@ local function poseArm(state: CloakState, frame: DeathLook.VeilFrame, veil: stri
 	end
 end
 
+-- Cette méthode permet de donner le geste du coup de faux ou de l'éblouie d'un corps lorsqu'une frame passe : celui
+-- imposé par le debug (Studio), sinon le coup publié par le serveur (début, issue et instant où elle est arrivée) ; nil
+-- hors geste.
+local function gestureOf(state: CloakState, subject: Instance, now: number, clock: number, studio: boolean)
+	if studio then
+		local value = subject:GetAttribute(DEBUG_ATTRIBUTE)
+		if value ~= state.debugValue then
+			state.debugValue, state.debugAt = value, clock
+		end
+		local forced, amount, hit = DeathViewmodelPose.parseDebug(value)
+		if forced == DeathViewmodelPose.State.Dazzle then
+			local loop = ScytheGesture.DAZZLE.time + DEBUG_PAUSE
+			return DeathLook.dazzleFrame(amount or math.min((clock - state.debugAt) % loop, loop - DEBUG_PAUSE - 1e-3))
+		elseif forced == DeathViewmodelPose.State.Swing then
+			local length = ScytheGesture.duration(hit)
+			local loop = length + DEBUG_PAUSE
+			return DeathLook.swingFrame(amount or math.min((clock - state.debugAt) % loop, length - 1e-3), hit)
+		end
+	end
+	local swingAt = subject:GetAttribute(ScytheAttributes.SwingAt)
+	if swingAt ~= state.swingAt then
+		state.swingAt, state.known = swingAt, nil
+	end
+	if type(swingAt) ~= "number" then
+		return nil
+	end
+	local age = now - swingAt
+	local hit = subject:GetAttribute(ScytheAttributes.SwingHit)
+	-- une issue lue pendant l'armé est celle du coup précédent (elle arrive au plus tôt quand la frappe tranche)
+	if type(hit) ~= "boolean" or age < ScytheGesture.WINDUP - 0.05 then
+		hit = nil
+	elseif state.known == nil then
+		state.known = age
+	end
+	return DeathLook.swingFrame(age, hit, state.known)
+end
+
 -- Cette méthode permet de démarrer l'animation des capes lorsque le client se lance.
 function CloakAnimator.start()
 	local states: { [Model]: CloakState } = {}
 	local clock = 0
+	local studio = RunService:IsStudio()
 
 	RunService.PreSimulation:Connect(function(dt)
 		clock += dt
@@ -275,15 +374,18 @@ function CloakAnimator.start()
 						now
 					)
 					local frame = DeathLook.veilFrame(veil, age)
-					-- coup de faux (#144) : le geste du coup passe avant celui du voile, le temps du coup
-					local swingAt = subject:GetAttribute(ScytheAttributes.SwingAt)
-					local from, to, weight =
-						DeathLook.swingFrame(if type(swingAt) == "number" then now - swingAt else nil)
+					-- coup de faux et éblouie (#150) : le geste passe avant celui du voile, le temps du geste ; la cape se
+					-- déploie avec lui
+					local gesture = gestureOf(state, subject, now, clock, studio)
+					ScytheTrail.set(state.trail, gesture)
 					local gestureKey = veil
-					if from and to then
+					if gesture then
 						frame = table.clone(frame)
-						frame.from, frame.to, frame.weight = from, to, weight
-						gestureKey = tostring(veil) .. "+swing"
+						frame.from, frame.to, frame.weight = gesture.from, gesture.to, gesture.weight
+						frame.flare = math.max(frame.flare, gesture.flare)
+						gestureKey = tostring(veil)
+							.. "+"
+							.. (if gesture.phase == ScytheGesture.Phase.Dazzle then "dazzle" else "swing")
 					end
 					local velocity = state.root.CFrame:VectorToObjectSpace(state.root.AssemblyLinearVelocity)
 					for _, b in state.bones do
@@ -292,8 +394,9 @@ function CloakAnimator.start()
 						b.bone.Transform = b.restInverse * rotation * b.rest
 					end
 					-- bras (geste de voile) et manches : le pan suit l'avant-bras dans le monde
-					poseArm(state, frame, gestureKey, dt, clock)
+					poseArm(state, frame, gestureKey, dt, clock, gesture)
 				elseif state.posed then
+					ScytheTrail.set(state.trail, nil)
 					-- sorti de la vue en plein geste : bras rendus au repos (ils ne restent pas figés)
 					for _, j in state.joints do
 						j.motor.Transform = CFrame.identity
@@ -303,6 +406,7 @@ function CloakAnimator.start()
 					end
 					state.posed = false
 					state.veil, state.shown, state.fadeFrom = nil, nil, nil
+					state.twist = 0
 				end
 			end
 		end

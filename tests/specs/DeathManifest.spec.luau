@@ -54,8 +54,11 @@ return function(T, Loader)
 			local known = knownNames()
 			for _, path in { "src/client/CloakAnimator.luau", "src/server/DeathBody.luau", "src/client/DeathView.luau" } do
 				for _, name in lookedUp(path) do
-					-- les modules partagés (ReplicatedStorage.Shared.X) ne désignent pas le modèle
-					local isModule = name == "Shared" or fs.isFile("src/shared/" .. name .. ".luau")
+					-- les modules partagés (ReplicatedStorage.Shared.X) et les modules voisins du client (script.Parent.X)
+					-- ne désignent pas le modèle
+					local isModule = name == "Shared"
+						or fs.isFile("src/shared/" .. name .. ".luau")
+						or fs.isFile("src/client/" .. name .. ".luau")
 					T.expect(isModule or known[name], path .. " cherche « " .. name .. " », absent du manifeste")
 				end
 			end

@@ -364,6 +364,149 @@ function Framing.pull(issues)
 	bad((0.08 - d) * 10, string.format("à-coup de %.3f stud", d))
 end
 
+-- Cette méthode permet de donner la vue du coup de faux `age` secondes après son début, issue `hit`.
+function Framing.swing(age: number, hit: boolean?): View
+	return Framing.view(P.State.Swing, { t = 0, moving = 0, swingAge = age, swingHit = hit })
+end
+
+-- Cette méthode permet de mesurer la distance (stud) de la prise de la main gauche (tête de la phalange de base du
+-- majeur et de l'index) au point de la lame le plus proche lorsqu'elle essuie la lame.
+function Framing.leftOnBlade(view: View): number
+	local g = (Framing.joint(view, "L_Middle1") + Framing.joint(view, "L_Index1")) / 2
+	local best = math.huge
+	for _, c in view.sets["lame"] do
+		best = math.min(best, (c - g).Magnitude)
+	end
+	return best
+end
+
+-- Cette méthode permet de vérifier le coup de faux (#150) : armé chargé derrière l'épaule droite (lame et douille hors
+-- du cadre, en haut à droite, mains en haut à droite) ; frappe en diagonale de haut-droite vers bas-gauche, la lame
+-- devant le centre de l'écran ; la main gauche sur le manche, sous la droite, de l'armé au bout du dépassement ;
+-- touché : lame figée au hitstop, puis la main gauche sur la lame pendant l'essuie, lame bien visible ; raté : la lame
+-- dépasse plus à gauche que celle du touché au même instant.
+function Framing.swingRules(issues)
+	local G = require("src/shared/ScytheGesture")
+	local function bad(amount: number, why: string)
+		if amount > 0 then
+			table.insert(issues, { why = "coup de faux : " .. why, amount = amount })
+		end
+	end
+	local W, T = G.WINDUP, G.TIMING
+	-- armé
+	for _, age in { T.armed, W - 0.01 } do
+		local armed = Framing.swing(age)
+		local blade = Framing.seen(armed.sets["lame"])
+		bad((blade - 0.05) * 10, string.format("armé %.2f s : lame visible (%.0f %%)", age, blade * 100))
+		local head = armed.marks.head
+		local f = if -head.Z >= Framing.NEAR_PLANE then fraction(head) else nil
+		bad(if f and onScreen(f) then 1 else 0, string.format("armé %.2f s : douille dans le cadre", age))
+		bad(math.max(0.5 - head.X, 0.3 - head.Y), string.format("armé %.2f s : douille pas en haut à droite", age))
+		local _, right = Framing.seen(armed.sets["main droite"])
+		if right == nil then
+			bad(1, "armé : main droite hors du cadre")
+		else
+			bad(
+				math.max(0.62 - right.X, right.Y - 0.45) * 3,
+				string.format("armé : main droite en (%.2f ; %.2f)", right.X, right.Y)
+			)
+		end
+	end
+	-- frappe : la lame passe devant le centre ; la douille va du haut à droite (derrière) au bas à gauche
+	local closest = math.huge
+	for i = 0, 20 do
+		local view = Framing.swing(W + T.sweep * i / 20, false)
+		for _, c in view.sets["lame"] do
+			local f = if -c.Z >= Framing.NEAR_PLANE then fraction(c) else nil
+			if f then
+				closest =
+					math.min(closest, ((f - Vector2.new(0.5, 0.5)) * Framing.VIEWPORT / Framing.VIEWPORT.Y).Magnitude)
+			end
+		end
+	end
+	bad((closest - 0.08) * 3, string.format("la lame ne passe pas devant le centre (%.2f)", closest))
+	local h0, h1 = Framing.swing(W - 0.01).marks.head, Framing.swing(W + T.sweep, false).marks.head
+	bad(h1.X - h0.X + 1, string.format("frappe : la douille ne va pas à gauche (%.2f -> %.2f)", h0.X, h1.X))
+	bad(h1.Y - h0.Y + 1, string.format("frappe : la douille ne descend pas (%.2f -> %.2f)", h0.Y, h1.Y))
+	-- deux mains sur le manche, la gauche sous la droite
+	local held = {}
+	for i = 0, 12 do
+		table.insert(
+			held,
+			{ string.format("armé %.2f s", T.grip + (W - T.grip) * i / 12), T.grip + (W - T.grip) * i / 12 }
+		)
+	end
+	for i = 0, 12 do
+		local age = W + (T.sweep + T.over + T.overHold) * i / 12
+		table.insert(held, { string.format("frappe ratée %.2f s", age), age, false })
+		table.insert(
+			held,
+			{ string.format("frappe touchée %.2f s", age), math.min(age, W + G.CONTACT + T.hitstop + T.finish), true }
+		)
+	end
+	for _, item in held do
+		local view = Framing.swing(item[2], item[3])
+		local slip = Framing.leftSlip(view)
+		bad((slip - 0.25) * 5, string.format("main gauche à %.2f stud du manche (%s)", slip, item[1]))
+		bad(Framing.leftBelow(view) * 5, string.format("main gauche au-dessus de la droite (%s)", item[1]))
+	end
+	-- touché : lame figée au hitstop
+	local stopAt = W + G.CONTACT
+	local a, b = Framing.swing(stopAt + 0.005, true), Framing.swing(stopAt + T.hitstop - 0.005, true)
+	local moved = (a.marks.tip - b.marks.tip).Magnitude
+	bad((moved - 0.02) * 10, string.format("hitstop : la pointe bouge de %.2f stud", moved))
+	-- touché et raté ne se ressemblent pas : le raté dépasse plus à gauche
+	local age = W + T.sweep + T.over
+	local hitHead, missHead = Framing.swing(age, true).marks.head, Framing.swing(age, false).marks.head
+	bad(
+		missHead.X - hitHead.X + 0.5,
+		string.format("raté pas plus à gauche que le touché (%.2f / %.2f)", missHead.X, hitHead.X)
+	)
+	-- essuie : la main gauche sur la lame, lame bien visible
+	local span = G.HIT_TIME - (W + G.CONTACT + T.hitstop + T.finish)
+	local t0 = G.HIT_TIME - span
+	for i = 0, 8 do
+		local at = t0 + T.lower + (span - T.release - T.lower) * i / 8
+		local view = Framing.swing(at, true)
+		local gap = Framing.leftOnBlade(view)
+		bad((gap - 0.35) * 5, string.format("essuie %.2f s : main gauche à %.2f stud de la lame", at, gap))
+		local blade = Framing.seen(view.sets["lame"])
+		bad((0.25 - blade) * 4, string.format("essuie %.2f s : lame peu visible (%.0f %%)", at, blade * 100))
+	end
+end
+
+-- Cette méthode permet de vérifier l'éblouie (#150) : la main gauche levée au-dessus du centre, l'avant-bras en travers
+-- du regard (une partie de la main ou de la manche près du centre), lame cachée.
+function Framing.dazzleRules(issues)
+	local function bad(amount: number, why: string)
+		if amount > 0 then
+			table.insert(issues, { why = "éblouie : " .. why, amount = amount })
+		end
+	end
+	local view = Framing.view(P.State.Dazzle, { t = 0, moving = 0, dazzleAge = P.DAZZLE_TIME / 2 })
+	local _, left = Framing.seen(view.sets["main gauche"])
+	if left == nil then
+		bad(1, "main gauche hors du cadre")
+	else
+		bad(
+			math.max(0.35 - left.X, left.X - 0.8, left.Y - 0.45) * 3,
+			string.format("main gauche en (%.2f ; %.2f)", left.X, left.Y)
+		)
+	end
+	local near = math.huge
+	for _, name in { "main gauche", "manche gauche" } do
+		for _, c in view.sets[name] do
+			local f = if -c.Z >= Framing.NEAR_PLANE then fraction(c) else nil
+			if f then
+				near = math.min(near, ((f - Vector2.new(0.5, 0.5)) * Framing.VIEWPORT / Framing.VIEWPORT.Y).Magnitude)
+			end
+		end
+	end
+	bad((near - 0.12) * 3, string.format("le bras ne passe pas devant le regard (%.2f du centre)", near))
+	local blade = Framing.seen(view.sets["lame"])
+	bad(blade * 10, string.format("lame visible (%.0f %%)", blade * 100))
+end
+
 -- Poses à contrôler pour les règles communes : chaque état, échantillonné sur son avancée
 function Framing.samples(): { { label: string, state: string, info: any } }
 	local out = {}
@@ -406,12 +549,26 @@ function Framing.samples(): { { label: string, state: string, info: any } }
 	for i = 0, 6 do
 		table.insert(out, { label = "flottement " .. i, state = P.State.Rest, info = { t = i * 0.7, moving = 1 } })
 	end
-	-- coup de faux (#144) : armé puis frappe, d'un bout à l'autre du geste
+	-- coup de faux (#150) : armé, frappe, puis essuie (touché) ou dépassement et récupération (raté), d'un bout à
+	-- l'autre du geste ; issue inconnue (lame tenue au bout de la frappe) ; éblouie
+	local G = require("src/shared/ScytheGesture")
+	for _, case in { { "touché", true }, { "raté", false }, { "issue inconnue", nil } } do
+		local length = G.duration(case[2])
+		for i = 0, 40 do
+			local age = i * length / 40
+			table.insert(out, {
+				label = string.format("coup de faux %s %.2f s", case[1], age),
+				state = P.State.Swing,
+				info = { t = i * 0.11, moving = 0, swingAge = age, swingHit = case[2] },
+			})
+		end
+	end
 	for i = 0, 12 do
+		local age = i * P.DAZZLE_TIME / 12
 		table.insert(out, {
-			label = string.format("coup de faux %.2f s", i * P.SWING_TIME / 12),
-			state = P.State.Swing,
-			info = { t = i * 0.11, moving = 0, swingAge = i * P.SWING_TIME / 12 },
+			label = string.format("éblouie %.2f s", age),
+			state = P.State.Dazzle,
+			info = { t = i * 0.13, moving = 0, dazzleAge = age },
 		})
 	end
 	-- révélation et voile (#142), d'un bout à l'autre du geste

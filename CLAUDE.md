@@ -89,6 +89,11 @@ toujours avec lui.
   `Server.DeathController.get():strike(player)`. Attributs publics : `DeathSwing`, `DeathSwingAt`, `DeathSwingHit` sur
   la Mort, `DeathMarked`, `DeathHit`, `DeathHitAt` sur les mortels (`Shared.ScytheAttributes`). La Mort bot chasse
   et frappe un mortel vivant proche ; un mortel bot marqué fuit la Mort révélée.
+  **Geste du coup et éblouie (#150, Studio seulement)** : viewmodel, `DebugViewmodel = "Swing:<s>"` (armé et frappe,
+  issue inconnue), `"SwingHit:<s>"` (hitstop, essuie), `"SwingMiss:<s>"` (dépassement, récupération) ou `"Dazzle:<s>"`
+  (éblouie), secondes depuis le début du geste (sans valeur : en boucle) ; corps vu des mortels, mêmes valeurs dans
+  `DebugDeathGesture` sur le Player Mort ou le mannequin d'un bot Mort (révélée), en contexte `Server`. Chronologie :
+  `Shared.ScytheGesture`.
   `Client.AgonyClient` montre à la Mort un bot ranimé et la lutte pour l'âme d'un bot ; `Server.EscapeService` sauve un
   bot mortel à la sortie (`DebugEscape = "Key"` ou `"Car"` sur le mannequin). Code : `Server.DebugBots`, `Server.Roster`.
 - **Manche seul (panneau de debug, Studio seulement)** : en Play Solo, panneau à gauche (`P` le replie, le déplie et

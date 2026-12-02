@@ -1,7 +1,7 @@
 """Poses clés du viewmodel de la Mort (#111) : images clés sur le rig du corps, doigts compris. Sans interface.
 
   blender -b --factory-startup --python tools/blender/viewmodel_keys.py -- [--no-drape] [--render <dossier>]
-      [--blend <sortie.blend>] [--size <largeur>]
+      [--blend <sortie.blend>] [--size <largeur>] [--only <Pose1,Pose2>]
 
 Construit le modèle (tools/blender/death_model.py), puis pour chaque pose clé de POSES :
 - place la faux (point de prise, direction du manche et de la lame, vus de la caméra du joueur) ; la main droite la
@@ -58,6 +58,10 @@ POLE_SWEEP = (-0.3, -1.0, 0.2)
 # gaze tenue en haut du cadre (#142, itération 2) : coude bien dehors, l'avant-bras entre en diagonale par la gauche
 # (coude bas, la manche couvrait le milieu de l'écran : rendu de contrôle)
 POLE_GAUZE = (-1.0, -0.7, 0.3)
+# essuie (#150) : main gauche sur la lame baissée, coude bas et dehors ; éblouie : avant-bras levé devant les yeux,
+# coude bas (la manche entre par le bas gauche, pas par la liste des mortels en haut à gauche)
+POLE_WIPE = (-0.7, -1.0, 0.1)
+POLE_DAZZLE = (-1.0, -0.5, 0.0)
 # Prise de la main gauche sur le manche, au-dessus de la droite (t du manche) et côté d'où vient son poignet (repère
 # du manche posé dans le modèle : vers l'épaule gauche, un peu en arrière)
 LEFT_GRIP_T = scythe.HAND_T - 0.1
@@ -70,6 +74,12 @@ def cam_to_world(v):
     """Cette méthode permet de passer un point de l'espace caméra (X à droite, Y en haut, -Z devant) au repère Blender
     de la racine."""
     return EYE + Vector((v[0], -v[2], v[1]))
+
+
+def world_to_cam(w):
+    """Cette méthode permet de passer un point du repère Blender de la racine à l'espace caméra (inverse de
+    cam_to_world)."""
+    return (w.x - EYE.x, w.z - EYE.z, -(w.y - EYE.y))
 
 
 def cam_dir(v):
@@ -467,6 +477,9 @@ def build_poses(rest, sc):
                                                   "Pinky": (25, 30, 22), "Thumb": (30, 15, 10)}),
         "grasp": relaxed(rest, -1, 1.0, 1.2, {"Index": (28, 34, 26), "Middle": (30, 36, 28), "Ring": (32, 38, 28),
                                               "Pinky": (35, 40, 28), "Thumb": (40, 20, 15)}),
+        # essuie (#150) : la lame pincée entre le pouce et l'index, les autres doigts repliés dessous
+        "pinch": relaxed(rest, -1, 1.0, 0.7, {"Index": (35, 45, 20), "Middle": (50, 60, 35), "Ring": (60, 70, 40),
+                                              "Pinky": (65, 70, 40), "Thumb": (35, 25, 15)}),
     }
 
     def right_on(s_delta):
@@ -535,8 +548,21 @@ def build_poses(rest, sc):
                        ("PullTug", left_free(*LEFT["pullTug"], "reach_out", POLE_PULL))):
         add(name, rest_scythe, left, (roll,))
     for name, scy in SCYTHE.items():
-        if name.startswith("Reap"):
+        if name.startswith("Reap") or name.startswith("Swing"):
             add(name, scy, left_on)
+    # essuie (#150) : la faux baissée en travers, la main gauche pince la lame près du talon (WipeA) puis glisse
+    # jusqu'au ventre de la lame (WipeB) ; la main suit la lame posée (points de la lame dans l'espace caméra)
+    wipe = sc.delta(*SCYTHE["wipe"])
+    for name, s_blade in (("WipeA", WIPE["from"]), ("WipeB", WIPE["to"])):
+        point = world_to_cam(wipe @ (scythe.placement() @ scythe.blade_point(s_blade, 0.45, 0)))
+        fingers, back, lift = WIPE["fingers"], WIPE["back"], WIPE["lift"]
+        # le poignet en retrait de la prise (milieu des doigts) le long des doigts, puis décalé de `lift`
+        wrist = Vector(point) - Vector(fingers).normalized() * WIPE["reach"] + Vector(lift)
+        add(name, SCYTHE["wipe"], left_free(tuple(wrist), fingers, back, "pinch", POLE_WIPE))
+    # éblouie (#150, pour #145) : l'avant-bras gauche levé devant les yeux, en diagonale depuis le bas gauche (la manche
+    # ne monte pas sur la liste des mortels), paume vers le visage ; la faux baissée
+    add("Dazzle", SCYTHE["dazzle"], left_free(*LEFT["dazzle"], "curled", POLE_DAZZLE), range(-90, 91, 10),
+        hide_blade=True)
     # voilée / révélée (#142) : révélation (la main gauche monte saisir le bord de la capuche, la rabat en arrière, puis
     # s'ouvre sur le côté pendant que la faux se dresse) et voile (la main gauche saisit le bord gauche de la cape et la
     # referme devant la caméra) ; la faux reste au repos sauf quand elle se dresse
@@ -566,7 +592,26 @@ SCYTHE = {
     # révélation (#142) : la faux se dresse devant, à droite, manche penché vers l'avant (la lame entre par le haut du
     # cadre), lame tournée vers la gauche
     "raise": ((0.85, -0.5, -1.55), (-0.12, 0.72, -0.68), (-1.0, 0.1, 0.1)),
+    # coup de faux (#150), deux mains sur le manche : armé (Swing0 : les mains ramènent la faux par-dessus l'épaule
+    # droite, manche vers l'arrière et le haut, la douille et la lame derrière, hors du cadre en haut à droite), contact
+    # (Swing1 : le manche vers l'avant, la lame en travers du centre de l'écran, à hauteur de taille), fin de la frappe
+    # (Swing2 : bas gauche) et dépassement d'un coup raté (SwingOver : la lame continue vers la gauche et l'arrière,
+    # elle entraîne les bras). La lame mène : elle pointe vers où va le coup.
+    "Swing0": ((1.1, 0.42, -0.88), (0.42, 0.5, 0.76), (-0.35, 0.55, -0.75)),
+    "Swing1": ((0.45, -1.0, -1.55), (-0.28, 0.3, -0.91), (-0.9, -0.35, 0.1)),
+    "Swing2": ((0.1, -1.1, -1.4), (-0.75, -0.15, -0.65), (-0.2, -0.9, 0.4)),
+    "SwingOver": ((-0.2, -1.15, -1.25), (-0.95, -0.25, 0.15), (0.1, -0.9, 0.4)),
+    # essuie (#150) : faux baissée en travers, la douille à gauche du centre, la lame qui pend vers le bas et la caméra
+    # (au retour en garde, elle passe par le centre, pas sur la liste des mortels en haut à gauche ; la main droite reste
+    # au-dessus du panneau du rôle)
+    "wipe": ((1.25, -0.2, -1.4), (-0.93, 0.28, -0.23), (0.1, -0.9, 0.35)),
+    # éblouie (#150) : faux baissée, tenue comme au repos un peu plus bas, lame hors de l'écran
+    "dazzle": ((1.3, -0.74, -1.95), (0.25, 1.0, 0.75), (1.0, -0.13, -0.09)),
 }
+# Essuie (#150) : la main gauche pince la lame (point à `from` puis `to` le long de la lame, 0 talon, 1 pointe), doigts
+# vers le haut, dos de la main vers l'avant ; le poignet en retrait de `reach` le long des doigts, décalé de `lift`
+WIPE = {"from": 0.05, "to": 0.28, "fingers": (0.3, 0.2, -0.93), "back": (-0.3, 0.9, 0.0), "reach": 0.35,
+        "lift": (0.0, 0.0, 0.08)}
 # Main gauche libre (espace caméra) : poignet, direction des doigts, dos de la main
 LEFT = {
     # repos (retour de l'utilisateur) : coude plus bas, paume tournée vers la caméra, à demi visible en bas à gauche
@@ -604,6 +649,9 @@ LEFT = {
     # et les doigts tiennent l'ourlet vers les trois quarts de la hauteur ; en haut, vers le cinquième.
     "gauzeLow": ((-0.35, -1.05, -1.35), (0.15, 0.97, 0.1), (0.0, 0.103, -0.995)),
     "gauzeHigh": ((-0.4, 0.08, -1.3), (0.15, 0.95, 0.2), (0.0, 0.206, -0.978)),
+    # éblouie (#150, pour #145) : l'avant-bras gauche levé devant les yeux en diagonale (coude en bas à gauche), la main
+    # au-dessus du centre, doigts vers le haut et la droite, paume vers le visage (le dos de la main face à la lumière)
+    "dazzle": ((0.25, 0.2, -1.0), (0.8, 0.55, 0.0), (0.0, 0.0, -1.0)),
 }
 
 
@@ -792,7 +840,7 @@ def render(rest, frames, out_dir, width):
         close.location = EYE
         close.rotation_euler = (hpos - EYE).normalized().to_track_quat("-Z", "Y").to_euler()
         shots = [(cam, "", None), (out_cam, "_out", None), (close, "_main", None)]
-        if not name.startswith("Reap"):
+        if not name.startswith(("Reap", "Swing", "Dazzle")):
             # main gauche libre : gros plans de profil, côté index et côté auriculaire (courbe des doigts)
             shots += [(side_cam, "_profil_index", 1), (side_cam, "_profil_auriculaire", -1)]
         for c, sfx, toward in shots:
@@ -831,12 +879,15 @@ def profile_camera(rest, camera, toward):
 def args():
     """Cette méthode permet de lire les options passées après `--`."""
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    opts = {"drape": True, "render": None, "blend": None, "size": 806}
+    opts = {"drape": True, "render": None, "blend": None, "size": 806, "only": None}
     k = 0
     while k < len(argv):
         a = argv[k]
         if a == "--no-drape":
             opts["drape"] = False
+        elif a == "--only":
+            opts["only"] = set(argv[k + 1].split(","))
+            k += 1
         elif a in ("--render", "--blend", "--size"):
             opts[a[2:]] = argv[k + 1] if a != "--size" else int(argv[k + 1])
             k += 1
@@ -859,7 +910,8 @@ def main():
     frames = key_rig(rest, poses)
     write_module(rest, poses, sc)
     if opts["render"]:
-        render(rest, frames, opts["render"], opts["size"])
+        only = opts["only"]
+        render(rest, {n: f for n, f in frames.items() if not only or n in only}, opts["render"], opts["size"])
     if opts["blend"]:
         bpy.ops.wm.save_as_mainfile(filepath=opts["blend"])
     print("VIEWMODEL OK")

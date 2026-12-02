@@ -14,7 +14,11 @@
 --   calé sur son instant de début ; avec la gaze du voile sur l'écran (Shared.DeathGauze, Client.DeathGauzeView) :
 --   voilée, elle couvre tout ; la main gauche la soulève par l'ourlet et la rejette par-dessus la tête pour se révéler,
 --   la reprend au-dessus de la tête et la ramène sur le visage pour se voiler (l'ourlet suit ses doigts) ;
--- - coup de faux (#144) : le début du dernier coup publié par le serveur (attribut DeathSwingAt), armé puis frappe.
+-- - coup de faux (#150, Shared.ScytheGesture) : l'armé démarre au clic (Client.ScytheControl.pressedAt), tenu armé
+--   jusqu'au coup publié par le serveur (attribut DeathSwingAt), puis calé sur lui : frappe, puis selon l'issue
+--   (DeathSwingHit) hitstop et essuie, ou dépassement et récupération ; sans coup publié dans CONFIRM_TIME, l'armé
+--   s'annule (retour en garde) ; la vue recule, tourne et tremble avec le geste (posée après la caméra de Roblox) ;
+-- - éblouie (#150, pour #145) : imposée par le debug seulement (DebugViewmodel = "Dazzle:<s>").
 -- Voilée, bras et faux sont un peu assombris (vus à travers la gaze) ; révélée, pleins.
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -34,11 +38,14 @@ local LightAttributes = require(Shared:WaitForChild("LightAttributes"))
 local Match = require(Shared:WaitForChild("Match"))
 local MatchAttributes = require(Shared:WaitForChild("MatchAttributes"))
 local ScytheAttributes = require(Shared:WaitForChild("ScytheAttributes"))
+local ScytheGesture = require(Shared:WaitForChild("ScytheGesture"))
 local SleeveMotion = require(Shared:WaitForChild("SleeveMotion"))
 local TrapAttributes = require(Shared:WaitForChild("TrapAttributes"))
 local ViewmodelMotion = require(Shared:WaitForChild("ViewmodelMotion"))
 
 local DeathGauzeView = require(script.Parent:WaitForChild("DeathGauzeView"))
+local ScytheControl = require(script.Parent:WaitForChild("ScytheControl"))
+local ScytheTrail = require(script.Parent:WaitForChild("ScytheTrail"))
 
 local State = DeathViewmodelPose.State
 
@@ -78,8 +85,17 @@ local DEBUG_LOOP = {
 	[State.Reveal] = DeathRules.REVEAL_TIME + 1,
 	[State.Raise] = DeathRules.RAISE_TIME + 1,
 	[State.Veil] = DeathRules.VEIL_TIME + 1,
-	[State.Swing] = DeathViewmodelPose.SWING_TIME + 1,
+	[State.Dazzle] = DeathViewmodelPose.DAZZLE_TIME + 1,
 }
+-- Armé local au clic (#150) : un clic sans coup publié par le serveur dans ce délai (secondes, plus qu'un aller-retour
+-- réseau) est annulé, le geste revient en garde sans frappe
+local CONFIRM_TIME = 0.6
+-- Constante de temps du lissage de l'écart de la vue (secondes) : un geste annulé ne la fait pas sauter
+local KICK_TAU = 0.04
+-- Pas de rendu : l'écart de la vue est retiré avant la caméra de Roblox et reposé après elle (comme Client.MarkView),
+-- le viewmodel est posé après lui, sur la vue écartée
+local STEP_UNDO = "DeathViewmodelUndo"
+local STEP_RENDER = "DeathViewmodel"
 -- État de voile que joue un geste imposé par le debug (la gaze suit le même état)
 local DEBUG_VEIL = {
 	[State.Reveal] = DeathRules.Veil.Revealing,
@@ -110,6 +126,7 @@ type Mount = {
 	shown: boolean,
 	look: number?,
 	gauze: DeathGauzeView.View,
+	trail: Trail?,
 }
 
 -- Cette méthode permet de rendre une pièce du viewmodel inerte lorsqu'il est monté : ancrée, sans collision, ni
@@ -257,6 +274,8 @@ local function build(): Mount?
 		shown = false,
 		look = nil,
 		gauze = gauze,
+		-- traînée de la lame pendant la frappe (#150)
+		trail = ScytheTrail.attach(scythe),
 	}
 end
 
@@ -357,6 +376,18 @@ function DeathViewmodel.start()
 	local cost, costFrames = 0, 0
 	-- dernier point de prise de la main gauche à l'écran (gaze), gardé si la projection manque une image
 	local lastGrip: Vector2? = nil
+	-- coup de faux (#150) : dernier appui vu, appui en attente du coup publié, début local du coup apparié et sa valeur
+	-- DeathSwingAt ; coup suivi et âge du coup quand son issue est arrivée
+	local lastPress: number? = nil
+	local pending: number? = nil
+	local pendingBase: any = nil
+	local localStart: number? = nil
+	local matchedAt: number? = nil
+	local trackedAt: any = nil
+	local knownAge: number? = nil
+	-- écart de la vue montré (lissé) et posé sur la caméra à cette image
+	local kickShown = CFrame.identity
+	local applied = CFrame.identity
 
 	ProximityPromptService.PromptButtonHoldBegan:Connect(function(prompt)
 		if prompt:GetAttribute(LightAttributes.PromptRole) == DeathRules.Role.Death then
@@ -399,7 +430,59 @@ function DeathViewmodel.start()
 		debugSetAt = os.clock()
 	end)
 
-	RunService.RenderStepped:Connect(function(dt)
+	-- Cette méthode permet de retirer l'écart de la vue posé à l'image précédente lorsque la caméra de Roblox va se mettre
+	-- à jour.
+	RunService:BindToRenderStep(STEP_UNDO, Enum.RenderPriority.Camera.Value - 1, function()
+		local camera = workspace.CurrentCamera
+		if camera and applied ~= CFrame.identity then
+			camera.CFrame = camera.CFrame * applied:Inverse()
+		end
+		applied = CFrame.identity
+	end)
+
+	-- Cette méthode permet de suivre le coup de faux du joueur lorsque l'image est rendue : appui local en attente du coup
+	-- publié (annulé au-delà de CONFIRM_TIME), âge du geste (l'armé part du clic, puis le serveur), issue et instant où
+	-- elle est arrivée.
+	local function swingNow(now: number, serverNow: number): (number?, boolean?, number?)
+		local press = ScytheControl.pressedAt()
+		local swingAt = player:GetAttribute(ScytheAttributes.SwingAt)
+		if press ~= nil and press ~= lastPress then
+			lastPress, pending, pendingBase = press, press, swingAt
+		end
+		if pending and type(swingAt) == "number" and swingAt ~= pendingBase then
+			-- le serveur a publié le coup : l'armé local s'y cale
+			localStart, matchedAt, pending = pending, swingAt, nil
+		elseif pending and now - pending > CONFIRM_TIME then
+			-- refusé (aucun coup publié) : l'armé s'annule, retour en garde sans frappe
+			pending = nil
+		end
+		if swingAt ~= trackedAt then
+			trackedAt, knownAge = swingAt, nil
+		end
+		local W = ScytheGesture.WINDUP
+		if pending then
+			return math.min(now - pending, W - 1e-3), nil, nil
+		end
+		if type(swingAt) ~= "number" then
+			return nil, nil, nil
+		end
+		local age = serverNow - swingAt
+		if localStart and swingAt == matchedAt and age < W then
+			-- armé parti du clic, en avance sur le serveur : tenu armé jusqu'à la frappe du serveur
+			age = math.min(math.max(now - localStart, age), W - 1e-3)
+		end
+		local hit = player:GetAttribute(ScytheAttributes.SwingHit)
+		-- une issue lue pendant l'armé est celle du coup précédent (elle arrive au plus tôt quand la frappe tranche)
+		if type(hit) ~= "boolean" or age < W - 0.05 then
+			return age, nil, nil
+		end
+		if knownAge == nil then
+			knownAge = age
+		end
+		return age, hit, knownAge
+	end
+
+	RunService:BindToRenderStep(STEP_RENDER, Enum.RenderPriority.Camera.Value + 1, function(dt)
 		local camera = workspace.CurrentCamera
 		local active = camera ~= nil
 			and player:GetAttribute(MatchAttributes.Role) == Match.Role.Death
@@ -419,6 +502,7 @@ function DeathViewmodel.start()
 		show(mount, active)
 		if not active then
 			holding, lastLook, strikeAt, blowAt = nil, nil, nil, nil
+			pending, localStart, kickShown = nil, nil, CFrame.identity
 			return
 		end
 		local started = os.clock()
@@ -433,8 +517,8 @@ function DeathViewmodel.start()
 		-- voilée / révélée (#142) : état publié par le serveur, geste calé sur son instant de début
 		local veil = player:GetAttribute(LightAttributes.Veil)
 		local serverNow = workspace:GetServerTimeNow()
-		-- coup de faux (#144) : calé sur le début du coup publié par le serveur
-		local swingAt = player:GetAttribute(ScytheAttributes.SwingAt)
+		-- coup de faux (#150) : armé parti du clic, calé sur le coup publié par le serveur, issue
+		local swingAge, swingHit, swingKnown = swingNow(now, serverNow)
 		local info = {
 			t = now,
 			moving = 0,
@@ -448,7 +532,10 @@ function DeathViewmodel.start()
 				player:GetAttribute(LightAttributes.VeilHold),
 				serverNow
 			),
-			swingAge = if type(swingAt) == "number" then serverNow - swingAt else nil,
+			swingAge = swingAge,
+			swingHit = swingHit,
+			swingKnown = swingKnown,
+			dazzleAge = nil :: number?,
 		}
 		local wanted = DeathViewmodelPose.choose({
 			pull = pull,
@@ -458,20 +545,21 @@ function DeathViewmodel.start()
 			strikeAge = info.strikeAge,
 			veil = veil,
 			swingAge = info.swingAge,
+			swingHit = info.swingHit,
 		})
 		if holding then
 			local hold = math.max(holding.prompt.HoldDuration, 1e-3)
 			info.progress = math.clamp((now - holding.start) / hold, 0, 1)
 		end
 		-- Studio : état imposé pour les captures (gestes répétés en boucle)
-		local forced, amount = nil, nil
+		local forced, amount, variant = nil, nil, nil
 		if studio then
-			forced, amount = DeathViewmodelPose.parseDebug(debugValue)
+			forced, amount, variant = DeathViewmodelPose.parseDebug(debugValue)
 		end
 		if forced then
 			wanted = forced
 			local age = now - debugSetAt
-			local loop = DEBUG_LOOP[forced]
+			local loop = DEBUG_LOOP[forced] or (ScytheGesture.duration(variant) + 1)
 			if forced == State.Blow then
 				info.blowAge = amount or age % loop
 			elseif forced == State.Reap then
@@ -479,7 +567,11 @@ function DeathViewmodel.start()
 			elseif forced == State.Strike then
 				info.strikeAge = amount or math.min(age % loop, DeathViewmodelPose.STRIKE_TIME - 1e-3)
 			elseif forced == State.Swing then
-				info.swingAge = amount or math.min(age % loop, DeathViewmodelPose.SWING_TIME - 1e-3)
+				-- "Swing" : issue inconnue (armé, frappe) ; "SwingHit", "SwingMiss" : issue imposée, connue à la frappe
+				info.swingHit, info.swingKnown = variant, nil
+				info.swingAge = amount or math.min(age % loop, ScytheGesture.duration(variant) - 1e-3)
+			elseif forced == State.Dazzle then
+				info.dazzleAge = amount or math.min(age % loop, DeathViewmodelPose.DAZZLE_TIME - 1e-3)
 			elseif forced == State.Pull then
 				info.pull = amount or (0.5 + 0.5 * math.sin(age))
 			elseif DEBUG_VEIL[forced] then
@@ -521,6 +613,15 @@ function DeathViewmodel.start()
 		local pose =
 			ViewmodelMotion.crossfade(fadeFrom, DeathViewmodelPose.pose(state, info), now - changedAt, fadeTime)
 		shown = pose
+		-- écart de la vue (#150) : recul, rotation et tremblement du geste, lissé, posé sur la caméra après celle de Roblox ;
+		-- le viewmodel suit la vue écartée (le corps tourne avec elle)
+		local gesture = DeathViewmodelPose.gesture(state, info)
+		ScytheTrail.set(mount.trail, gesture)
+		local kick = if gesture then ScytheGesture.viewOffset(gesture, now) else CFrame.identity
+		kickShown = kickShown:Lerp(kick, ViewmodelMotion.smoothing(dt, KICK_TAU))
+		camera.CFrame = cameraCFrame * kickShown
+		applied = kickShown
+		cameraCFrame = camera.CFrame
 		local rootFrame = cameraCFrame * CFrame.new(sway) * DeathViewmodelPose.VIEW
 		-- manches : le pan suit le mouvement de l'avant-bras dans le monde (marche, caméra, gestes)
 		local deltas = DeathViewmodelPose.fk(pose)
